@@ -48,6 +48,10 @@ begin
  insert into public.tournaments(club_id,season_id,name,status,starts_on,ends_on,registration_opens_at,registration_closes_at,audience_opening_managed)
  values(c,s,'Legacy CI','registrations_open',current_date+2,current_date+8,now()-interval '1 hour',now()+interval '1 day',false) returning id into tl;
  if pilotoki_private.publish_tournament_audience_opening(tl)<>0 then raise exception 'Retroactive broadcast'; end if;
+ perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+ if pilotoki_private.tournament_visible_to_current_actor(ti) or not pilotoki_private.tournament_visible_to_current_actor(t) then raise exception 'Outsider visibility incorrect'; end if;
+ perform set_config('request.jwt.claim.sub',player_b::text,true);
+ if not pilotoki_private.tournament_visible_to_current_actor(ti) then raise exception 'Licensed member visibility denied'; end if;
  if has_function_privilege('authenticated','pilotoki_private.publish_tournament_audience_opening(uuid)','EXECUTE') then raise exception 'Publisher exposed'; end if;
 end $check$;
 rollback;
