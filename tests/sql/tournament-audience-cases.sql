@@ -32,7 +32,7 @@ begin
  if pilotoki_private.publish_tournament_audience_opening(ti)<>1 then raise exception 'Internal audience incorrect'; end if;
  if not exists(select 1 from public.communication_deliveries d join public.tournament_notification_events e on e.communication_id=d.communication_id where e.tournament_id=ti and d.profile_id_at_publication=player_b) then raise exception 'Licensed player omitted'; end if;
  insert into public.tournament_series(tournament_id,name,capacity,enabled) values(ti,'CI',8,true) returning id into ts;
- insert into public.tournament_teams(tournament_id,series_id,status) values(ti,ts,'pending') returning id into team;
+ insert into public.tournament_teams(tournament_id,series_id,status,contact_email,contact_phone) values(ti,ts,'pending','audience@example.test','0600000001') returning id into team;
  begin
   insert into public.tournament_team_players(team_id,tournament_id,member_id,role,first_name,last_name,display_order) values(team,ti,member_a,'front','CI','Outside',0);
   raise exception 'External player accepted';
