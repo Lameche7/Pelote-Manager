@@ -77,6 +77,8 @@ jobs:
           git diff -- src/features/platform/components/PlatformClubSwitcher.tsx
           npx prettier --write src/features/admin/pages/AdminPaymentSettingsPage.tsx
           git diff -- src/features/admin/pages/AdminPaymentSettingsPage.tsx
+          npx prettier --write src/features/admin/tournaments/components/TournamentAudiencePanel.tsx
+          git diff -- src/features/admin/tournaments/components/TournamentAudiencePanel.tsx
           npx prettier --write src/features/admin/tournaments/components/TournamentRegistrationAccessPanel.tsx src/features/tournaments/components/TournamentRegistrationAccessGate.tsx src/features/tournaments/pages/TournamentDetailPage.tsx src/features/admin/tournaments/pages/AdminTournamentsPage.tsx
           git diff -- src/features/admin/tournaments/components/TournamentRegistrationAccessPanel.tsx src/features/tournaments/components/TournamentRegistrationAccessGate.tsx src/features/tournaments/pages/TournamentDetailPage.tsx src/features/admin/tournaments/pages/AdminTournamentsPage.tsx
 
@@ -461,3 +463,27 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-stripe-live-transition.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-stripe-live-transition-cases.sql
+
+      - name: Vérifier les audiences des tournois et les notifications
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres <<'SQL'
+          alter table public.clubs add column if not exists name text default 'Club CI';
+          create table if not exists public.club_member_seasons (
+            club_member_id uuid references public.club_members(id),
+            club_season_id uuid references public.club_seasons(id),
+            is_licensed boolean not null default false,
+            primary key(club_member_id,club_season_id)
+          );
+          create table if not exists public.tournament_notification_events (
+            tournament_id uuid references public.tournaments(id),
+            event_kind text not null,
+            communication_id uuid references public.club_communications(id),
+            primary key(tournament_id,event_kind)
+          );
+          create or replace function public.tournament_registration_fee_label(integer)
+          returns text language sql as 'select $1::text';
+          SQL
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-audience-foundation.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-audience-opening.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-audience-visibility.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-audience-cases.sql

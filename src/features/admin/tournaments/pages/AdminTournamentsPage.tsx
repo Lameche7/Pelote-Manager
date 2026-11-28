@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { TournamentRegistrationAccessPanel } from "@/features/admin/tournaments/components/TournamentRegistrationAccessPanel";
+import { TournamentAudiencePanel } from "../components/TournamentAudiencePanel";
 import { supabase } from "@/infrastructure/supabase/client";
 import { TournamentSportingRulesSection } from "@/features/admin/tournaments/components/TournamentSportingRulesSection";
 import {
@@ -293,6 +294,11 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     useState<TournamentSportingRules | null>(null);
   const [refereeingEnabled, setRefereeingEnabled] = useState(false);
   const [networkSpecialty, setNetworkSpecialty] = useState("");
+  const [creationAudience, setCreationAudience] = useState<
+    "external" | "internal"
+  >("external");
+  const [creationNetworkNotification, setCreationNetworkNotification] =
+    useState(true);
   const [creationAccessMode, setCreationAccessMode] = useState<
     "free" | "locked" | "temporary"
   >("free");
@@ -398,6 +404,8 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     : false;
 
   const beginCreate = () => {
+    setCreationAudience("external");
+    setCreationNetworkNotification(true);
     setCreationAccessMode("free");
     setCreationAccessCode("");
     setCreationPublicAt("");
@@ -489,6 +497,21 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
         const id = createdDraftId ?? (await service.create(draft));
         setCreatedDraftId(id);
         if (createdDraftId) await service.update(id, draft);
+        const { error: audienceError } = await supabase.rpc(
+          "admin_set_tournament_audience",
+          {
+            target_tournament_id: id,
+            target_audience: creationAudience,
+            target_network_notification: platformService
+              ? creationNetworkNotification
+              : null,
+          },
+        );
+        if (audienceError) {
+          throw new Error(
+            "Le réglage du type de tournoi a échoué. Réessayez avant de poursuivre.",
+          );
+        }
         // Persist access before the sporting configuration can make registration open.
         const { error: accessError } = await supabase.rpc(
           "admin_set_tournament_registration_access",
@@ -744,6 +767,13 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
               )}
 
             {detail && (
+              <TournamentAudiencePanel
+                key={detail.id}
+                tournamentId={detail.id}
+              />
+            )}
+
+            {detail && (
               <TournamentRegistrationAccessPanel
                 key={detail.id}
                 tournamentId={detail.id}
@@ -901,6 +931,44 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                 </div>
                 {!detail && (
                   <section>
+                    <h4>Type de tournoi et communication</h4>
+                    <div className="tournament-form__grid">
+                      <label>
+                        Type de tournoi
+                        <select
+                          value={creationAudience}
+                          disabled={saving}
+                          onChange={(event) =>
+                            setCreationAudience(
+                              event.target.value as "external" | "internal",
+                            )
+                          }
+                        >
+                          <option value="external">Tournoi externe</option>
+                          <option value="internal">Tournoi interne</option>
+                        </select>
+                      </label>
+                      {creationAudience === "external" && platformService && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={creationNetworkNotification}
+                            disabled={saving}
+                            onChange={(event) =>
+                              setCreationNetworkNotification(
+                                event.target.checked,
+                              )
+                            }
+                          />
+                          Notifier tout le réseau Pilotoki
+                        </label>
+                      )}
+                    </div>
+                    <small>
+                      {creationAudience === "internal"
+                        ? "Inscriptions et notifications réservées aux licenciés du club."
+                        : "Inscriptions ouvertes aux joueurs extérieurs. Diffusion réseau activée par défaut."}
+                    </small>
                     <h4>Accès aux inscriptions</h4>
                     <div className="tournament-form__grid">
                       <label>
