@@ -75,6 +75,8 @@ jobs:
         run: |
           npx prettier --write src/features/platform/components/PlatformClubSwitcher.tsx
           git diff -- src/features/platform/components/PlatformClubSwitcher.tsx
+          npx prettier --write src/features/admin/pages/AdminPaymentSettingsPage.tsx
+          git diff -- src/features/admin/pages/AdminPaymentSettingsPage.tsx
           npx prettier --write src/features/admin/tournaments/components/TournamentRegistrationAccessPanel.tsx src/features/tournaments/components/TournamentRegistrationAccessGate.tsx src/features/tournaments/pages/TournamentDetailPage.tsx src/features/admin/tournaments/pages/AdminTournamentsPage.tsx
           git diff -- src/features/admin/tournaments/components/TournamentRegistrationAccessPanel.tsx src/features/tournaments/components/TournamentRegistrationAccessGate.tsx src/features/tournaments/pages/TournamentDetailPage.tsx src/features/admin/tournaments/pages/AdminTournamentsPage.tsx
 
