@@ -71,4 +71,25 @@ end;
 $$;
 revoke all on function public.admin_set_tournament_audience(uuid,text,boolean) from public,anon,authenticated;
 grant execute on function public.admin_set_tournament_audience(uuid,text,boolean) to authenticated;
+create or replace function public.admin_get_tournament_audience(target_tournament_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare t public.tournaments%rowtype;
+declare platform_allowed boolean;
+begin
+  select * into t from public.tournaments where id=target_tournament_id;
+  if not found or auth.uid() is null then raise exception 'Accès interdit' using errcode='42501'; end if;
+  platform_allowed := coalesce(public.has_active_platform_lease(auth.uid(),t.club_id),false);
+  if not platform_allowed and not coalesce(public.can_administer_club(t.club_id,'tournaments.manage'),false) then
+    raise exception 'Accès interdit' using errcode='42501';
+  end if;
+  return jsonb_build_object('audience',t.audience,'network_notification',t.network_opening_notification,
+    'can_manage_network',platform_allowed,'editable',t.status in ('preparation','configuration'),
+    'opening_sent',exists(select 1 from public.tournament_notification_events e
+      where e.tournament_id=t.id and e.event_kind='registrations_opened'));
+end;
+$$;
+revoke all on function public.admin_get_tournament_audience(uuid) from public,anon,authenticated;
+grant execute on function public.admin_get_tournament_audience(uuid) to authenticated;
+
 commit;
