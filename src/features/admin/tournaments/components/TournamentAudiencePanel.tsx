@@ -84,23 +84,22 @@ export function TournamentAudiencePanel({
               <option value="internal">Tournoi interne</option>
             </select>
           </label>
-          {settings.audience === "external" &&
-            settings.can_manage_network && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={settings.network_notification}
-                  disabled={!settings.editable || saving}
-                  onChange={(event) =>
-                    setSettings({
-                      ...settings,
-                      network_notification: event.target.checked,
-                    })
-                  }
-                />
-                Notifier tout le réseau Pilotoki
-              </label>
-            )}
+          {settings.audience === "external" && settings.can_manage_network && (
+            <label>
+              <input
+                type="checkbox"
+                checked={settings.network_notification}
+                disabled={!settings.editable || saving}
+                onChange={(event) =>
+                  setSettings({
+                    ...settings,
+                    network_notification: event.target.checked,
+                  })
+                }
+              />
+              Notifier tout le réseau Pilotoki
+            </label>
+          )}
           <p>
             {settings.audience === "external" && settings.network_notification
               ? "Audience : tous les comptes Pilotoki."
