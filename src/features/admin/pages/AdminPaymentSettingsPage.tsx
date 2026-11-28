@@ -6,6 +6,22 @@ import {
 import { TournamentStripePolicyPanel } from "@/features/admin/components/TournamentStripePolicyPanel";
 import "./AdminPaymentsPage.css";
 
+function paymentSettingsError(cause: unknown, fallback: string): string {
+  if (typeof cause !== "object" || cause === null) return fallback;
+  if ("code" in cause && cause.code === "42501")
+    return "Vous ne disposez pas des droits nécessaires pour ce club.";
+  if ("message" in cause && typeof cause.message === "string") {
+    if (cause.message.includes("paiement immédiat des tournois"))
+      return "Activez d’abord les paiements Stripe réels du club (ou HelloAsso) avant d’imposer le paiement en ligne des tournois.";
+    if (cause.message.includes("paiement immédiat des licences"))
+      return "Activez HelloAsso pour imposer le paiement en ligne des licences.";
+    if (cause.message === "Paramètres de paiement invalides")
+      return "Vérifiez les modes de paiement et le délai de réservation.";
+    if (cause instanceof Error) return cause.message;
+  }
+  return fallback;
+}
+
 export function AdminPaymentSettingsPage({
   scopedClubId,
 }: {
@@ -27,8 +43,7 @@ export function AdminPaymentSettingsPage({
         if (active) setPolicy(value);
       })
       .catch((e: unknown) => {
-        if (active)
-          setError(e instanceof Error ? e.message : "Chargement impossible.");
+        if (active) setError(paymentSettingsError(e, "Chargement impossible."));
       });
     return () => {
       active = false;
@@ -52,7 +67,12 @@ export function AdminPaymentSettingsPage({
         "Préférences enregistrées. Les flux de paiement existants restent inchangés tant que leur raccordement n'est pas activé.",
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Enregistrement impossible.");
+      setError(
+        paymentSettingsError(
+          e,
+          "Enregistrement impossible. Réessayez après avoir actualisé les paramètres.",
+        ),
+      );
     } finally {
       setSaving(false);
     }
@@ -71,11 +91,7 @@ export function AdminPaymentSettingsPage({
       <header>
         <p className="admin-payments__eyebrow">Administration · Paramètres</p>
         <h1>Paiements du club</h1>
-        <p>
-          Choisissez vos règles pour les licences et les tournois. Cette
-          première étape enregistre les préférences sans modifier les
-          encaissements existants.
-        </p>
+        <p>Configurez les paiements des licences et des tournois.</p>
       </header>
       {error && (
         <p
@@ -95,10 +111,11 @@ export function AdminPaymentSettingsPage({
       )}
       <form
         onSubmit={(event) => void submit(event)}
-        style={{ display: "grid", gap: 20, maxWidth: 720 }}
+        className="admin-payments__settings"
       >
         <fieldset disabled={saving}>
-          <legend>Moyens de paiement envisagés</legend>
+          <legend>Autres moyens de paiement</legend>
+          <p>Activez uniquement les moyens proposés par votre club.</p>
           <label>
             <input
               type="checkbox"
@@ -154,6 +171,10 @@ export function AdminPaymentSettingsPage({
         </fieldset>
         <fieldset disabled={saving}>
           <legend>Inscriptions aux tournois</legend>
+          <p>
+            Activez Stripe réel ou HelloAsso avant d’imposer le paiement en
+            ligne.
+          </p>
           <label>
             Confirmation de l'inscription
             <select
@@ -197,11 +218,12 @@ export function AdminPaymentSettingsPage({
             </label>
           )}
         </fieldset>
-        <p>
-          Note : activer HelloAsso ici ne connecte pas automatiquement le compte
-          d'un autre club. Le raccordement sécurisé sera développé séparément.
-        </p>
-        <button type="submit" disabled={saving}>
+        <p>Chaque club doit connecter son propre compte HelloAsso.</p>
+        <button
+          className="button button--primary"
+          type="submit"
+          disabled={saving}
+        >
           {saving ? "Enregistrement…" : "Enregistrer les préférences"}
         </button>
       </form>

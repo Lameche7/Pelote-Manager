@@ -102,18 +102,24 @@ export function TournamentStripePolicyPanel({ clubId }: { clubId: string }) {
   };
 
   return (
-    <fieldset disabled={saving}>
+    <fieldset className="admin-payments__stripe-settings" disabled={saving}>
       <legend>Carte bancaire – Stripe (tournois)</legend>
       {policy && (
         <>
-          <p>
+          <p className="admin-payments__stripe-status" role="status">
             {policy.connected
-              ? "Compte Stripe vérifié."
+              ? policy.enabled
+                ? "Compte réel vérifié · Paiements autorisés"
+                : "Compte réel vérifié · Paiements désactivés"
               : policy.test_connected
                 ? "Compte Stripe de test vérifié — encaissements fictifs autorisés."
                 : "Compte Stripe non connecté ou non vérifié."}
           </p>
-          <button type="button" onClick={() => void connect()}>
+          <button
+            className="button button--secondary"
+            type="button"
+            onClick={() => void connect()}
+          >
             {policy.connected || policy.test_connected
               ? "Reconnecter Stripe"
               : "Connecter mon compte Stripe"}
@@ -136,14 +142,19 @@ export function TournamentStripePolicyPanel({ clubId }: { clubId: string }) {
             Autoriser les paiements Stripe réels pour les tournois de ce club
           </label>
           <p>
-            Ce réglage est enregistré séparément et ne modifie pas les modalités
-            de paiement des licences.
+            Activez cette option avant de rendre le paiement en ligne des
+            tournois obligatoire. Elle est enregistrée immédiatement et ne
+            modifie pas les modalités de paiement des licences.
           </p>
         </>
       )}
       {!policy && !error && <p role="status">Chargement de Stripe…</p>}
       {error && <p role="alert">{error}</p>}
-      <button type="button" onClick={() => setRevision((value) => value + 1)}>
+      <button
+        className="button button--secondary"
+        type="button"
+        onClick={() => setRevision((value) => value + 1)}
+      >
         Actualiser l’état Stripe
       </button>
     </fieldset>
