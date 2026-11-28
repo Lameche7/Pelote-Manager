@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { TournamentRegistrationAccessPanel } from "@/features/admin/tournaments/components/TournamentRegistrationAccessPanel";
+import { TournamentAudiencePanel } from "../components/TournamentAudiencePanel";
 import { supabase } from "@/infrastructure/supabase/client";
 import { TournamentSportingRulesSection } from "@/features/admin/tournaments/components/TournamentSportingRulesSection";
 import {
@@ -764,6 +765,10 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                   est désormais verrouillé.
                 </p>
               )}
+
+            {detail && (
+              <TournamentAudiencePanel key={detail.id} tournamentId={detail.id} />
+            )}
 
             {detail && (
               <TournamentRegistrationAccessPanel
