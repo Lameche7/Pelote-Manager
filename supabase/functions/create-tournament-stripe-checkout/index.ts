@@ -28,7 +28,9 @@ Deno.serve(async (request) => {
       !url ||
       !serviceKey ||
       !applicationUrl ||
-      !key.startsWith(mode === "live" ? "sk_live_" : "sk_test_")
+      !(mode === "live"
+        ? /^(sk|rk)_live_/.test(key)
+        : key.startsWith("sk_test_"))
     )
       return json({ error: "Paiement Stripe indisponible." }, 503);
     const origin = new URL(applicationUrl);

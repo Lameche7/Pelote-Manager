@@ -29,7 +29,9 @@ Deno.serve(async (request) => {
     const token = request.headers.get("Authorization") ?? "";
     if (
       !["test", "live"].includes(mode ?? "") ||
-      !secret.startsWith(mode === "live" ? "sk_live_" : "sk_test_") ||
+      !(mode === "live"
+        ? /^(sk|rk)_live_/.test(secret)
+        : secret.startsWith("sk_test_")) ||
       !url ||
       !anon ||
       !service
