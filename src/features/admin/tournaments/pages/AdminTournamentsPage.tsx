@@ -767,7 +767,10 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
               )}
 
             {detail && (
-              <TournamentAudiencePanel key={detail.id} tournamentId={detail.id} />
+              <TournamentAudiencePanel
+                key={detail.id}
+                tournamentId={detail.id}
+              />
             )}
 
             {detail && (
@@ -952,7 +955,9 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                             checked={creationNetworkNotification}
                             disabled={saving}
                             onChange={(event) =>
-                              setCreationNetworkNotification(event.target.checked)
+                              setCreationNetworkNotification(
+                                event.target.checked,
+                              )
                             }
                           />
                           Notifier tout le réseau Pilotoki
