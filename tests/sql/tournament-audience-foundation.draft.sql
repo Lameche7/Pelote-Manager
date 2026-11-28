@@ -47,7 +47,7 @@ declare platform_allowed boolean;
 begin
   select * into t from public.tournaments where id=target_tournament_id for update;
   if not found or auth.uid() is null then raise exception 'Accès interdit' using errcode='42501'; end if;
-  platform_allowed := coalesce(public.has_active_platform_lease(auth.uid(),t.club_id),false);
+  platform_allowed := coalesce(pilotoki_private.has_active_platform_lease(auth.uid(),t.club_id),false);
   if not platform_allowed and not coalesce(public.can_administer_club(t.club_id,'tournaments.manage'),false) then
     raise exception 'Accès interdit' using errcode='42501';
   end if;
@@ -79,7 +79,7 @@ declare platform_allowed boolean;
 begin
   select * into t from public.tournaments where id=target_tournament_id;
   if not found or auth.uid() is null then raise exception 'Accès interdit' using errcode='42501'; end if;
-  platform_allowed := coalesce(public.has_active_platform_lease(auth.uid(),t.club_id),false);
+  platform_allowed := coalesce(pilotoki_private.has_active_platform_lease(auth.uid(),t.club_id),false);
   if not platform_allowed and not coalesce(public.can_administer_club(t.club_id,'tournaments.manage'),false) then
     raise exception 'Accès interdit' using errcode='42501';
   end if;
