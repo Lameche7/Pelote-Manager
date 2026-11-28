@@ -172,7 +172,8 @@ export function AdminPaymentSettingsPage({
         <fieldset disabled={saving}>
           <legend>Inscriptions aux tournois</legend>
           <p>
-            Activez Stripe réel ou HelloAsso avant d’imposer le paiement en ligne.
+            Activez Stripe réel ou HelloAsso avant d’imposer le paiement en
+            ligne.
           </p>
           <label>
             Confirmation de l'inscription
@@ -218,7 +219,11 @@ export function AdminPaymentSettingsPage({
           )}
         </fieldset>
         <p>Chaque club doit connecter son propre compte HelloAsso.</p>
-        <button className="button button--primary" type="submit" disabled={saving}>
+        <button
+          className="button button--primary"
+          type="submit"
+          disabled={saving}
+        >
           {saving ? "Enregistrement…" : "Enregistrer les préférences"}
         </button>
       </form>
