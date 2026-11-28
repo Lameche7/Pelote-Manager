@@ -129,3 +129,83 @@
   background: #fee2e2;
   color: #991b1b;
 }
+
+.admin-payments__settings {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 52rem;
+  margin-top: 1.5rem;
+}
+
+.admin-payments__settings fieldset,
+.admin-payments__stripe-settings {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  border: 1px solid #dbe2ea;
+  border-radius: 0.9rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  background: #fff;
+  color: #172033;
+}
+
+.admin-payments__stripe-settings {
+  max-width: 52rem;
+  margin-top: 1.5rem;
+}
+
+.admin-payments__settings legend,
+.admin-payments__stripe-settings legend {
+  padding-inline: 0.5rem;
+  font-weight: 750;
+}
+
+.admin-payments__settings p,
+.admin-payments__stripe-settings p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.admin-payments__settings label,
+.admin-payments__stripe-settings label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  line-height: 1.45;
+}
+
+.admin-payments__settings input[type="checkbox"],
+.admin-payments__stripe-settings input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: #1d4ed8;
+}
+
+.admin-payments__settings select,
+.admin-payments__settings input[type="number"] {
+  max-width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: #f8fafc;
+  color: #172033;
+  font: inherit;
+}
+
+.admin-payments__stripe-status {
+  font-weight: 700;
+}
+
+.admin-payments__stripe-settings > button,
+.admin-payments__settings > button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.admin-payments__stripe-settings [role="alert"] {
+  color: #991b1b;
+}
