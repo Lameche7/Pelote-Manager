@@ -91,9 +91,7 @@ export function AdminPaymentSettingsPage({
       <header>
         <p className="admin-payments__eyebrow">Administration · Paramètres</p>
         <h1>Paiements du club</h1>
-        <p>
-          Configurez les paiements des licences et des tournois.
-        </p>
+        <p>Configurez les paiements des licences et des tournois.</p>
       </header>
       {error && (
         <p
@@ -219,14 +217,8 @@ export function AdminPaymentSettingsPage({
             </label>
           )}
         </fieldset>
-        <p>
-          Chaque club doit connecter son propre compte HelloAsso.
-        </p>
-        <button
-          className="button button--primary"
-          type="submit"
-          disabled={saving}
-        >
+        <p>Chaque club doit connecter son propre compte HelloAsso.</p>
+        <button className="button button--primary" type="submit" disabled={saving}>
           {saving ? "Enregistrement…" : "Enregistrer les préférences"}
         </button>
       </form>
