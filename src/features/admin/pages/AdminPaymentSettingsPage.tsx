@@ -92,8 +92,7 @@ export function AdminPaymentSettingsPage({
         <p className="admin-payments__eyebrow">Administration · Paramètres</p>
         <h1>Paiements du club</h1>
         <p>
-          Configurez les moyens de paiement et les conditions de validation des
-          licences et des inscriptions aux tournois.
+          Configurez les paiements des licences et des tournois.
         </p>
       </header>
       {error && (
@@ -175,8 +174,7 @@ export function AdminPaymentSettingsPage({
         <fieldset disabled={saving}>
           <legend>Inscriptions aux tournois</legend>
           <p>
-            Pour imposer le paiement en ligne, activez au préalable Stripe réel
-            pour ce club ou HelloAsso.
+            Activez Stripe réel ou HelloAsso avant d’imposer le paiement en ligne.
           </p>
           <label>
             Confirmation de l'inscription
@@ -222,8 +220,7 @@ export function AdminPaymentSettingsPage({
           )}
         </fieldset>
         <p>
-          HelloAsso nécessite un raccordement propre au club. Les réglages Stripe
-          des tournois sont enregistrés séparément.
+          Chaque club doit connecter son propre compte HelloAsso.
         </p>
         <button
           className="button button--primary"
