@@ -175,8 +175,8 @@ export function AdminPaymentSettingsPage({
         <fieldset disabled={saving}>
           <legend>Inscriptions aux tournois</legend>
           <p>
-            Pour imposer le paiement en ligne, activez au préalable Stripe
-            réel pour ce club ou HelloAsso.
+            Pour imposer le paiement en ligne, activez au préalable Stripe réel
+            pour ce club ou HelloAsso.
           </p>
           <label>
             Confirmation de l'inscription
