@@ -8,7 +8,7 @@ as $$
     auth.uid() is not null and (
       pilotoki_private.tournament_member_is_licensed(public.profile_club_member_id(auth.uid(),t.club_id),t.club_id)
       or coalesce(public.can_administer_club(t.club_id,'tournaments.manage'),false)
-      or coalesce(public.has_active_platform_lease(auth.uid(),t.club_id),false)
+      or coalesce(pilotoki_private.has_active_platform_lease(auth.uid(),t.club_id),false)
     )
   ))
  );
