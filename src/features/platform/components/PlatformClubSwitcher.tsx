@@ -8,7 +8,11 @@ import { verifyPlatformBusinessIdentity } from "../services/platformBusinessIden
 
 type Club = { id: string; name: string; slug: string };
 
-function SuperAdminClubSwitcher() {
+function SuperAdminClubSwitcher({
+  onVerified,
+}: {
+  onVerified: (verified: boolean) => void;
+}) {
   const location = useLocation();
   const [clubs, setClubs] = useState<Club[]>([]);
   const selectedSlug = new URLSearchParams(location.search).get("club") || "";
@@ -27,6 +31,7 @@ function SuperAdminClubSwitcher() {
       setClubs([]);
       setError("");
       setIdentityLinked(false);
+      onVerified(false);
       const { data: identity, error: identityError } =
         await client.auth.getUser();
       if (!active) return;
@@ -44,6 +49,7 @@ function SuperAdminClubSwitcher() {
       const proof = await verifyPlatformBusinessIdentity();
       if (!active) return;
       setIdentityLinked(proof.linked);
+      onVerified(proof.linked);
 
       const { data, error: catalogueError } = await client.functions.invoke(
         "platform-business-clubs",
@@ -82,7 +88,7 @@ function SuperAdminClubSwitcher() {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [onVerified]);
 
   if (!isVerifiedAdmin) {
     return null;
@@ -113,21 +119,53 @@ export function PlatformClubSwitcher() {
   const navigate = useNavigate();
   const [publicClubs, setPublicClubs] = useState<PublicClub[]>([]);
   const [defaultSlug, setDefaultSlug] = useState("");
+  const [verifiedSuperAdmin, setVerifiedSuperAdmin] = useState(false);
   const activeSlug = new URLSearchParams(location.search).get("club") || "";
   const preferenceKey = user ? `pilotoki-selected-club:${user.id}` : null;
 
   useEffect(() => {
     let active = true;
     setDefaultSlug("");
+    setPublicClubs([]);
     const load = async () => {
       const catalogue = await supabase.rpc("list_network_clubs_v3");
       if (!active || catalogue.error || !Array.isArray(catalogue.data)) return;
-      const available = catalogue.data.filter(
+      const catalogueClubs = catalogue.data.filter(
         (club: PublicClub) =>
           typeof club.name === "string" &&
           typeof club.slug === "string" &&
           /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(club.slug),
       ) as PublicClub[];
+      if (isLoading) return;
+      const [members, admins, modes] = await Promise.all([
+        user && isAuthenticated
+          ? supabase.rpc("list_my_member_clubs")
+          : Promise.resolve({ data: [], error: null }),
+        user && isAuthenticated
+          ? supabase.rpc("get_my_club_access")
+          : Promise.resolve({ data: [], error: null }),
+        Promise.all(
+          catalogueClubs.map(async (club) => {
+            const { data, error } = await supabase.rpc(
+              "get_public_club_calendar_mode",
+              { target_slug: club.slug },
+            );
+            return !error && data === "reservations" ? club.slug : null;
+          }),
+        ),
+      ]);
+      if (!active) return;
+      const affiliations = Array.isArray(members.data) ? members.data : [];
+      const grants = Array.isArray(admins.data) ? admins.data : [];
+      const available = catalogueClubs.filter(
+        (club) =>
+          verifiedSuperAdmin ||
+          modes.includes(club.slug) ||
+          affiliations.some(
+            (member) => member.is_active && member.club_name === club.name,
+          ) ||
+          grants.some((grant) => grant.club_name === club.name),
+      );
       setPublicClubs(available);
       if (!user || !isAuthenticated || isLoading) return;
       const remembered = preferenceKey
@@ -137,16 +175,9 @@ export function PlatformClubSwitcher() {
         setDefaultSlug(remembered || "");
         return;
       }
-      if (remembered && preferenceKey) {
+      if (remembered && preferenceKey && !members.error && !admins.error) {
         window.localStorage.removeItem(preferenceKey);
       }
-      const [members, admins] = await Promise.all([
-        supabase.rpc("list_my_member_clubs"),
-        supabase.rpc("get_my_club_access"),
-      ]);
-      if (!active) return;
-      const affiliations = Array.isArray(members.data) ? members.data : [];
-      const grants = Array.isArray(admins.data) ? admins.data : [];
       const primaryAffiliation = affiliations.find(
         (member) => member.is_active && member.affiliation_type === "primary",
       );
@@ -157,13 +188,13 @@ export function PlatformClubSwitcher() {
       const adminClubName = grants.length === 1 ? grants[0].club_name : null;
       const name = primary?.club_name ?? adminClubName;
       const preferred = available.find((club) => club.name === name);
-      setDefaultSlug(preferred?.slug || "");
+      setDefaultSlug(preferred?.slug || available[0]?.slug || "");
     };
     void load();
     return () => {
       active = false;
     };
-  }, [user, isAuthenticated, isLoading, preferenceKey]);
+  }, [user, isAuthenticated, isLoading, preferenceKey, verifiedSuperAdmin]);
 
   useEffect(() => {
     if (!isAuthenticated || isLoading || location.pathname !== ROUTES.home) {
@@ -203,7 +234,11 @@ export function PlatformClubSwitcher() {
           <span>Club</span>
           <select
             aria-label="Choisir un club"
-            value={activeSlug}
+            value={
+              publicClubs.some((club) => club.slug === activeSlug)
+                ? activeSlug
+                : ""
+            }
             onChange={(event) => {
               const slug = event.target.value;
               if (!publicClubs.some((club) => club.slug === slug)) return;
@@ -215,7 +250,9 @@ export function PlatformClubSwitcher() {
               navigate(`${ROUTES.home}?club=${encodeURIComponent(slug)}`);
             }}
           >
-            {!activeSlug && <option value="">Club par défaut</option>}
+            {!publicClubs.some((club) => club.slug === activeSlug) && (
+              <option value="">Choisir un club</option>
+            )}
             {publicClubs.map((club) => (
               <option key={club.slug} value={club.slug}>
                 {club.name}
@@ -225,7 +262,7 @@ export function PlatformClubSwitcher() {
           <small>Le club sélectionné ne modifie pas vos habilitations.</small>
         </label>
       )}
-      <SuperAdminClubSwitcher />
+      <SuperAdminClubSwitcher onVerified={setVerifiedSuperAdmin} />
     </>
   );
 }

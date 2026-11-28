@@ -50,3 +50,12 @@ test("changer de club ouvre une nouvelle URL publique sans contexte admin", () =
   assert.match(source, /navigate\(`\$\{ROUTES\.home\}\?club=/);
   assert.match(source, /Le club sélectionné ne modifie pas vos habilitations/);
 });
+
+test("le sélecteur filtre les clubs sans réservation hors affiliation", () => {
+  assert.match(source, /get_public_club_calendar_mode/);
+  assert.match(source, /data === "reservations"/);
+  assert.match(source, /verifiedSuperAdmin \|\|/);
+  assert.match(source, /member\.is_active && member\.club_name === club\.name/);
+  assert.match(source, /grant\.club_name === club\.name/);
+  assert.match(source, /publicClubs\.length > 1/);
+});
