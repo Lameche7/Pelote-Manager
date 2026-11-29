@@ -49,7 +49,7 @@ function SuperAdminClubSwitcher({
       const proof = await verifyPlatformBusinessIdentity();
       if (!active) return;
       setIdentityLinked(proof.linked);
-      onVerified(proof.linked);
+      onVerified(true);
 
       const { data, error: catalogueError } = await client.functions.invoke(
         "platform-business-clubs",
@@ -105,6 +105,9 @@ function SuperAdminClubSwitcher({
         <Link to={`${ROUTES.admin}?club=${encodeURIComponent(selectedSlug)}`}>
           Administrer le club sélectionné
         </Link>
+      )}
+      {!identityLinked && (
+        <Link to={ROUTES.platform}>Vérifier la connexion Super Admin</Link>
       )}
       {error && <small role="alert">{error}</small>}
     </div>
@@ -263,6 +266,11 @@ export function PlatformClubSwitcher() {
         </label>
       )}
       <SuperAdminClubSwitcher onVerified={setVerifiedSuperAdmin} />
+      {isAuthenticated && !verifiedSuperAdmin && (
+        <Link className="app-club-selection" to={ROUTES.platform}>
+          Accès Super Admin
+        </Link>
+      )}
     </>
   );
 }
