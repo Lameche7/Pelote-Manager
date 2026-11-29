@@ -456,9 +456,17 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
           : "",
         `Créneaux : ${form.slotDurationMinutes} minutes. Minimum poules : ${form.minimumAvailabilitySlots}, dont ${form.minimumWeekendAvailabilitySlots} le week-end.`,
         `Minimum phase finale : ${form.minimumFinalsAvailabilitySlots} créneaux.`,
-        `Terrains : ${options.resources.filter((r) => resourceIds.includes(r.id)).map((r) => r.name).join(", ")}.`,
-        ...series.filter((s) => s.enabled && s.name.trim()).map((s) => `• ${s.name} : ${s.capacity} équipes maximum.`),
-        ...playWindows.map((w) => `• ${weekdays.find((d) => d.value === w.weekday)?.label ?? ""} : ${w.opensAt}–${w.closesAt}.`),
+        `Terrains : ${options.resources
+          .filter((r) => resourceIds.includes(r.id))
+          .map((r) => r.name)
+          .join(", ")}.`,
+        ...series
+          .filter((s) => s.enabled && s.name.trim())
+          .map((s) => `• ${s.name} : ${s.capacity} équipes maximum.`),
+        ...playWindows.map(
+          (w) =>
+            `• ${weekdays.find((d) => d.value === w.weekday)?.label ?? ""} : ${w.opensAt}–${w.closesAt}.`,
+        ),
         "",
         "3. Format des parties et classement",
         ...(sportingRules
@@ -487,7 +495,21 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     setError("");
     setMessage("");
     try {
-      const draft = toDraft(detail ? form : { ...form, rules: [generatedRules, form.rules.trim() ? `4. Dispositions complémentaires\n${form.rules.trim()}` : ""].filter(Boolean).join("\n\n") });
+      const draft = toDraft(
+        detail
+          ? form
+          : {
+              ...form,
+              rules: [
+                generatedRules,
+                form.rules.trim()
+                  ? `4. Dispositions complémentaires\n${form.rules.trim()}`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
+            },
+      );
       if (detail) {
         await service.update(detail.id, draft);
         await openTournament(detail.id);
@@ -1083,7 +1105,6 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                     }
                   />
                 </label>
-
               </section>
 
               <section>
@@ -1553,8 +1574,20 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
               <h3>7. Règlement du tournoi</h3>
               {!detail && (
                 <>
-                  <p>Le règlement est actualisé automatiquement à partir des paramètres ci-dessus. Ajoutez vos dispositions particulières dans le champ suivant.</p>
-                  <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontFamily: "inherit" }}>{generatedRules}</pre>
+                  <p>
+                    Le règlement est actualisé automatiquement à partir des
+                    paramètres ci-dessus. Ajoutez vos dispositions particulières
+                    dans le champ suivant.
+                  </p>
+                  <pre
+                    style={{
+                      whiteSpace: "pre-wrap",
+                      overflowWrap: "anywhere",
+                      fontFamily: "inherit",
+                    }}
+                  >
+                    {generatedRules}
+                  </pre>
                 </>
               )}
               <label>
@@ -1569,7 +1602,12 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                 />
               </label>
               {detail && editable && (
-                <button className="tournaments-primary" type="submit" form="tournament-general-form" disabled={saving}>
+                <button
+                  className="tournaments-primary"
+                  type="submit"
+                  form="tournament-general-form"
+                  disabled={saving}
+                >
                   Enregistrer le règlement
                 </button>
               )}
