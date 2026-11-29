@@ -443,6 +443,60 @@ function MyFinalsAvailabilityToggle({
   );
 }
 
+function TournamentRulesPanel({ tournamentId }: { tournamentId: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [rules, setRules] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!expanded) return;
+    let active = true;
+    setLoading(true);
+    setError("");
+    setRules(null);
+    tournamentService
+      .getPublic(tournamentId)
+      .then((detail) => {
+        if (!active) return;
+        if (!detail) {
+          setError("Le règlement n’est pas accessible.");
+          return;
+        }
+        setRules(detail.rules);
+      })
+      .catch(() => {
+        if (active) setError("Impossible de charger le règlement.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [expanded, tournamentId]);
+
+  return (
+    <details
+      className="my-tournaments__pool-details"
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary>Consulter le règlement du tournoi</summary>
+      {expanded && (
+        <div>
+          {loading && <p role="status">Chargement du règlement…</p>}
+          {error && <p role="alert">{error}</p>}
+          {!loading && !error && rules !== null && (
+            <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {rules.trim() || "Aucun règlement publié pour ce tournoi."}
+            </p>
+          )}
+        </div>
+      )}
+    </details>
+  );
+}
+
 function TournamentCard({
   tournament,
   focusMatchId,
@@ -508,6 +562,8 @@ function TournamentCard({
           </span>
         </div>
       </header>
+
+      <TournamentRulesPanel tournamentId={tournament.id} />
 
       <div className="my-tournaments__team-block">
         <div>

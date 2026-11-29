@@ -434,6 +434,60 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     setMessage("");
   };
 
+  const generatedRules = form
+    ? [
+        `RÈGLEMENT — ${form.name.trim() || "Tournoi"}`,
+        "1. Inscriptions",
+        creationAudience === "internal"
+          ? "Tournoi interne : les deux joueurs doivent être licenciés au club organisateur."
+          : "Tournoi externe : ouvert aux joueurs extérieurs au club.",
+        `Inscriptions du ${form.registrationOpensAt.replace("T", " ")} au ${form.registrationClosesAt.replace("T", " ")} (heure de Paris).`,
+        `Tarif par équipe : ${form.registrationFeeEuros.toLocaleString("fr-FR", { style: "currency", currency: "EUR" })}.`,
+        creationAccessMode === "temporary"
+          ? `Accès prioritaire sur code jusqu’au ${creationPublicAt.replace("T", " ")} (heure de Paris).`
+          : creationAccessMode === "locked"
+            ? "Inscription sur code d’accès."
+            : "Inscriptions libres, sous réserve des conditions d’éligibilité.",
+        "",
+        "2. Organisation et disponibilités",
+        `Poules : du ${form.poolStartsOn} au ${form.poolEndsOn}.`,
+        form.finalsStartsOn && form.finalsEndsOn
+          ? `Phase finale : du ${form.finalsStartsOn} au ${form.finalsEndsOn}.`
+          : "",
+        `Créneaux : ${form.slotDurationMinutes} minutes. Minimum poules : ${form.minimumAvailabilitySlots}, dont ${form.minimumWeekendAvailabilitySlots} le week-end.`,
+        `Minimum phase finale : ${form.minimumFinalsAvailabilitySlots} créneaux.`,
+        `Terrains : ${options.resources
+          .filter((r) => resourceIds.includes(r.id))
+          .map((r) => r.name)
+          .join(", ")}.`,
+        ...series
+          .filter((s) => s.enabled && s.name.trim())
+          .map((s) => `• ${s.name} : ${s.capacity} équipes maximum.`),
+        ...playWindows.map(
+          (w) =>
+            `• ${weekdays.find((d) => d.value === w.weekday)?.label ?? ""} : ${w.opensAt}–${w.closesAt}.`,
+        ),
+        "",
+        "3. Format des parties et classement",
+        ...(sportingRules
+          ? [
+              sportingRules.matchFormat === "best_of_three_sets"
+                ? `Deux manches gagnantes de ${sportingRules.mainSetPoints} points ; manche décisive de ${sportingRules.decidingSetPoints} points.`
+                : `Une partie en ${sportingRules.singleGamePoints} points.`,
+              sportingRules.matchFormat === "best_of_three_sets"
+                ? `Barème : victoire 2–0 = ${sportingRules.baseWinPoints + sportingRules.offensiveBonusPoints} pts ; victoire 2–1 = ${sportingRules.baseWinPoints} pts ; défaite 1–2 = ${sportingRules.baseLossPoints + sportingRules.defensiveBonusPoints} pts ; défaite 0–2 = ${sportingRules.baseLossPoints} pts.`
+                : `Barème : victoire ${sportingRules.baseWinPoints} pts, bonus offensif +${sportingRules.offensiveBonusPoints} si écart ≥ ${sportingRules.offensiveBonusMargin} ; défaite ${sportingRules.baseLossPoints} pts, bonus défensif +${sportingRules.defensiveBonusPoints} si écart ≤ ${sportingRules.defensiveBonusMargin}.`,
+              sportingRules.rankingMode === "points_per_match"
+                ? "Classement : points de classement par partie."
+                : "Classement : total des points de classement.",
+              sportingRules.goalAverageMode === "point_difference_per_match"
+                ? "Goal-average : différence de points par partie."
+                : "Goal-average : différence totale de points.",
+            ]
+          : []),
+      ].join("\n")
+    : "";
+
   const submitGeneral = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form) return;
@@ -441,7 +495,21 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     setError("");
     setMessage("");
     try {
-      const draft = toDraft(form);
+      const draft = toDraft(
+        detail
+          ? form
+          : {
+              ...form,
+              rules: [
+                generatedRules,
+                form.rules.trim()
+                  ? `4. Dispositions complémentaires\n${form.rules.trim()}`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
+            },
+      );
       if (detail) {
         await service.update(detail.id, draft);
         await openTournament(detail.id);
@@ -1037,17 +1105,6 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                     }
                   />
                 </label>
-                <label>
-                  Règlement / informations sportives
-                  <textarea
-                    rows={4}
-                    disabled={!editable || saving}
-                    value={form.rules}
-                    onChange={(event) =>
-                      setForm({ ...form, rules: event.target.value })
-                    }
-                  />
-                </label>
               </section>
 
               <section>
@@ -1511,6 +1568,49 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                   <p>Aucune plage horaire configurée.</p>
                 )}
               </div>
+            </section>
+
+            <section className="tournament-config">
+              <h3>7. Règlement du tournoi</h3>
+              {!detail && (
+                <>
+                  <p>
+                    Le règlement est actualisé automatiquement à partir des
+                    paramètres ci-dessus. Ajoutez vos dispositions particulières
+                    dans le champ suivant.
+                  </p>
+                  <pre
+                    style={{
+                      whiteSpace: "pre-wrap",
+                      overflowWrap: "anywhere",
+                      fontFamily: "inherit",
+                    }}
+                  >
+                    {generatedRules}
+                  </pre>
+                </>
+              )}
+              <label>
+                {detail ? "Règlement publié" : "Dispositions complémentaires"}
+                <textarea
+                  rows={detail ? 14 : 6}
+                  disabled={!editable || saving}
+                  value={form.rules}
+                  onChange={(event) =>
+                    setForm({ ...form, rules: event.target.value })
+                  }
+                />
+              </label>
+              {detail && editable && (
+                <button
+                  className="tournaments-primary"
+                  type="submit"
+                  form="tournament-general-form"
+                  disabled={saving}
+                >
+                  Enregistrer le règlement
+                </button>
+              )}
             </section>
 
             {detail && editable && (
