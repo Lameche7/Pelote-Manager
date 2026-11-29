@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Menu, X } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { platformSupabase } from "@/infrastructure/platform/platformClient";
 import { supabase } from "@/infrastructure/supabase/client";
@@ -34,6 +35,10 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
   const [club, setClub] = useState<Club | null>(null);
   const [modules, setModules] = useState<ClubModules | null>(null);
   const [error, setError] = useState("");
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  useEffect(() => {
+    setMobileNavigationOpen(false);
+  }, [location.pathname, slug]);
   useEffect(() => {
     let active = true;
     let renewal: ReturnType<typeof setTimeout> | undefined;
@@ -150,9 +155,30 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
       : []),
   ];
   const path = location.pathname;
+  const currentLabel = links.find((link) => link.to === path)?.label ?? "Administration";
   return (
     <div className="admin-shell">
-      <aside className="admin-shell__sidebar">
+      <div className="admin-shell__mobile-bar">
+        <div>
+          <span>Administration · {club.name}</span>
+          <strong>{currentLabel}</strong>
+        </div>
+        <button
+          type="button"
+          className="admin-shell__menu-toggle"
+          aria-label={mobileNavigationOpen ? "Fermer le menu" : "Ouvrir le menu"}
+          aria-controls="platform-admin-navigation"
+          aria-expanded={mobileNavigationOpen}
+          onClick={() => setMobileNavigationOpen((open) => !open)}
+        >
+          {mobileNavigationOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          <span>{mobileNavigationOpen ? "Fermer" : "Menu"}</span>
+        </button>
+      </div>
+      <aside
+        id="platform-admin-navigation"
+        className={`admin-shell__sidebar${mobileNavigationOpen ? " admin-shell__sidebar--open" : ""}`}
+      >
         <header>
           <span>Back Office · Super Admin</span>
           <strong>Administration</strong>
@@ -163,7 +189,8 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
             <NavLink
               key={link.to}
               end
-              className="admin-shell__link"
+              className={({ isActive }) => `admin-shell__link${isActive ? " admin-shell__link--active" : ""}`}
+              onClick={() => setMobileNavigationOpen(false)}
               to={`${link.to}?club=${encodeURIComponent(slug)}`}
             >
               {link.label}
