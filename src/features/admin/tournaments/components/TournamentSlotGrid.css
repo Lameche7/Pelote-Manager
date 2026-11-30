@@ -1,0 +1,45 @@
+.tournament-slot-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+.tournament-slot-grid__row {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+.tournament-slot-grid__hours {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.2rem, 1fr));
+  gap: 0.3rem;
+}
+.tournament-slot-grid .tournament-slot-grid__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.4rem 0.2rem;
+  border: 1px solid #d5dce2;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.tournament-slot-grid__cell:has(input:checked) {
+  background: #e2f2e9;
+  border-color: #31805b;
+}
+.tournament-slot-grid .tournament-slot-grid__cell input {
+  width: auto;
+  min-height: 0;
+  accent-color: #17634a;
+}
+.tournament-slot-grid__weekend {
+  display: grid;
+  gap: 0.8rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #d5dce2;
+}
+@media (max-width: 40rem) {
+  .tournament-slot-grid__row {
+    grid-template-columns: 1fr;
+  }
+}
