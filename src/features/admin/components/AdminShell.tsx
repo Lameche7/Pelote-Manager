@@ -17,7 +17,10 @@ import {
   parseClubModules,
   type ClubModules,
 } from "@/features/admin/config/clubModules";
-import { useTournamentNavigation, isProgressiveAdminLinkVisible } from "@/features/admin/config/useTournamentNavigation";
+import {
+  useTournamentNavigation,
+  isProgressiveAdminLinkVisible,
+} from "@/features/admin/config/useTournamentNavigation";
 import { isAdminRouteEnabled } from "@/features/admin/config/clubModuleNavigation";
 import { PlatformScopedAdmin } from "@/features/platform/components/PlatformScopedAdmin";
 import "./AdminShell.css";
@@ -196,13 +199,18 @@ function ClubAdminNavigation({
   useEffect(() => {
     setMobileNavigationOpen(false);
   }, [location.pathname]);
-  const hasTournament = useTournamentNavigation(clubId, !!modules?.tournaments && hasPermission(ADMIN_PERMISSIONS.tournaments));
+  const hasTournament = useTournamentNavigation(
+    clubId,
+    !!modules?.tournaments && hasPermission(ADMIN_PERMISSIONS.tournaments),
+  );
   if (failed)
     return <p role="alert">Configuration des fonctionnalités indisponible.</p>;
   if (!modules)
     return <p role="status">Chargement des fonctionnalités du club…</p>;
   const routeEnabled = (path: string) => isAdminRouteEnabled(path, modules);
-  const menuEnabled = (path: string) => routeEnabled(path) && isProgressiveAdminLinkVisible(path, modules, hasTournament);
+  const menuEnabled = (path: string) =>
+    routeEnabled(path) &&
+    isProgressiveAdminLinkVisible(path, modules, hasTournament);
   const visibleLinks: Array<{ label: string; to: string }> = [];
   adminNavigation.forEach((item) => {
     if (!isEnabled(item)) return;
