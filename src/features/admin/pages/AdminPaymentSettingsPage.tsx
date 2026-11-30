@@ -4,6 +4,8 @@ import {
   type ClubPaymentPolicy,
 } from "@/features/admin/services/clubPaymentPolicyService";
 import { TournamentStripePolicyPanel } from "@/features/admin/components/TournamentStripePolicyPanel";
+import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
+import { ADMIN_PERMISSIONS } from "@/features/admin/config/adminPermissions";
 import "./AdminPaymentsPage.css";
 
 function paymentSettingsError(cause: unknown, fallback: string): string {
@@ -27,6 +29,8 @@ export function AdminPaymentSettingsPage({
 }: {
   scopedClubId?: string;
 } = {}) {
+  const { access, hasPermission } = useAdminAccess();
+  const stripeClubId = scopedClubId ?? (hasPermission(ADMIN_PERMISSIONS.paymentsManage) ? access?.clubId : undefined);
   const [policy, setPolicy] = useState<ClubPaymentPolicy | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -106,8 +110,8 @@ export function AdminPaymentSettingsPage({
           {message}
         </p>
       )}
-      {scopedClubId && (
-        <TournamentStripePolicyPanel key={scopedClubId} clubId={scopedClubId} />
+      {stripeClubId && (
+        <TournamentStripePolicyPanel key={stripeClubId} clubId={stripeClubId} />
       )}
       <form
         onSubmit={(event) => void submit(event)}
