@@ -43,3 +43,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+.tournament-slot-grid__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
