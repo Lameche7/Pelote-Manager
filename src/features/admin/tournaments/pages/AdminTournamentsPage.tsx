@@ -10,6 +10,8 @@ import {
   type TournamentDraft,
   type TournamentOptions,
   type TournamentPlayWindow,
+  type TournamentSlotMode,
+  type TournamentSlotExclusion,
   type TournamentSeries,
   type TournamentSportingRules,
   type TournamentStatus,
@@ -19,6 +21,10 @@ import {
   TournamentSlotGrid,
   supportsHourlyGrid,
 } from "../components/TournamentSlotGrid";
+import {
+  TournamentDatedSlotGrid,
+  datedSlots,
+} from "../components/TournamentDatedSlotGrid";
 import "./AdminTournamentsPage.css";
 
 const CLUB_TIME_ZONE = "Europe/Paris";
@@ -294,6 +300,10 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
   const [resourceIds, setResourceIds] = useState<string[]>([]);
   const [series, setSeries] = useState<TournamentSeries[]>([]);
   const [playWindows, setPlayWindows] = useState<TournamentPlayWindow[]>([]);
+  const [slotMode, setSlotMode] = useState<TournamentSlotMode>("type");
+  const [slotExclusions, setSlotExclusions] = useState<
+    TournamentSlotExclusion[]
+  >([]);
   const [sportingRules, setSportingRules] =
     useState<TournamentSportingRules | null>(null);
   const [refereeingEnabled, setRefereeingEnabled] = useState(false);
@@ -334,6 +344,8 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
       setResourceIds(loaded.resources.map((resource) => resource.id));
       setSeries(loaded.series);
       setPlayWindows(loaded.playWindows);
+      setSlotMode(loaded.slotMode);
+      setSlotExclusions(loaded.slotExclusions);
       setSportingRules(loadedSportingRules);
       setRefereeingEnabled(loadedRefereeingEnabled);
       if (platformService) {
@@ -420,6 +432,8 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     setResourceIds([]);
     setSeries([]);
     setPlayWindows([]);
+    setSlotMode("type");
+    setSlotExclusions([]);
     setSportingRules(blankSportingRules());
     setRefereeingEnabled(false);
     setNetworkSpecialty("");
@@ -433,10 +447,94 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     setResourceIds([]);
     setSeries([]);
     setPlayWindows([]);
+    setSlotMode("type");
+    setSlotExclusions([]);
     setSportingRules(null);
     setRefereeingEnabled(false);
     setError("");
     setMessage("");
+  };
+
+  const globalSupported = !detail || detail.slotGlobalSupported;
+  const calendarSlots = form
+    ? datedSlots(
+        [
+          { phase: "pools", start: form.poolStartsOn, end: form.poolEndsOn },
+          {
+            phase: "finals",
+            start: form.finalsStartsOn,
+            end: form.finalsEndsOn,
+          },
+        ],
+        playWindows,
+        form.slotDurationMinutes,
+      )
+    : [];
+  const exclusionKey = (slot: TournamentSlotExclusion) =>
+    [slot.phase, slot.play_date, slot.starts_at].join("|");
+  const calendarKeys = new Set(calendarSlots.map(exclusionKey));
+  const activeExclusions =
+    slotMode === "global"
+      ? slotExclusions.filter((slot) => calendarKeys.has(exclusionKey(slot)))
+      : [];
+  const slotConfiguration = globalSupported
+    ? { slotMode, slotExclusions: activeExclusions }
+    : {};
+
+  const excludedKeys = new Set(activeExclusions.map(exclusionKey));
+  const offeredSlots = calendarSlots.filter(
+    (slot) => !excludedKeys.has(exclusionKey(slot)),
+  );
+  const poolCount = offeredSlots.filter(
+    (slot) => slot.phase === "pools",
+  ).length;
+  const weekendCount = offeredSlots.filter((slot) => {
+    const day = new Date(slot.play_date + "T00:00:00Z").getUTCDay();
+    return slot.phase === "pools" && (day === 0 || day === 6);
+  }).length;
+  const finalsCount = offeredSlots.filter(
+    (slot) => slot.phase === "finals",
+  ).length;
+  const minimumError =
+    form &&
+    globalSupported &&
+    slotMode === "global" &&
+    (poolCount < form.minimumAvailabilitySlots ||
+      weekendCount < form.minimumWeekendAvailabilitySlots ||
+      finalsCount < form.minimumFinalsAvailabilitySlots)
+      ? "Le nombre de créneaux proposés est inférieur aux minimums demandés."
+      : "";
+  const scheduleRules =
+    slotMode === "global"
+      ? [
+          "Planning personnalisé par date : seules les disponibilités affichées dans le formulaire d’inscription sont proposées.",
+          `Créneaux proposés : ${poolCount} en poules (dont ${weekendCount} le week-end), ${finalsCount} en phases finales.`,
+          ...activeExclusions.map(
+            (slot) =>
+              `• Exclusion ${slot.phase === "pools" ? "poules" : "finales"} : ${slot.play_date} à ${slot.starts_at}.`,
+          ),
+        ]
+      : [];
+
+  const scheduleBlock = [
+    "[Calendrier des disponibilités — Pilotoki]",
+    slotMode === "global"
+      ? "Planning global personnalisé."
+      : "Semaine type répétée sur les périodes du tournoi.",
+    ...playWindows.map(
+      (w) =>
+        `• ${weekdays.find((d) => d.value === w.weekday)?.label ?? ""} : ${w.opensAt}–${w.closesAt}.`,
+    ),
+    ...scheduleRules,
+    "[Fin du calendrier des disponibilités]",
+  ].join("\n");
+
+  const refreshScheduleRules = (rules: string) => {
+    const marker =
+      /\[Calendrier des disponibilités — Pilotoki\][\s\S]*?\[Fin du calendrier des disponibilités\]/;
+    return marker.test(rules)
+      ? rules.replace(marker, () => scheduleBlock)
+      : [rules.trim(), scheduleBlock].filter(Boolean).join("\n\n");
   };
 
   const generatedRules = form
@@ -468,10 +566,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
         ...series
           .filter((s) => s.enabled && s.name.trim())
           .map((s) => `• ${s.name} : ${s.capacity} équipes maximum.`),
-        ...playWindows.map(
-          (w) =>
-            `• ${weekdays.find((d) => d.value === w.weekday)?.label ?? ""} : ${w.opensAt}–${w.closesAt}.`,
-        ),
+        scheduleBlock,
         "",
         "3. Format des parties et classement",
         ...(sportingRules
@@ -496,6 +591,10 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
   const submitGeneral = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form) return;
+    if (!detail && minimumError) {
+      setError(minimumError);
+      return;
+    }
     setSaving(true);
     setError("");
     setMessage("");
@@ -609,6 +708,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
           resourceIds,
           series,
           playWindows,
+          ...slotConfiguration,
         });
         await loadList();
         await openTournament(id);
@@ -632,6 +732,10 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
 
   const saveConfiguration = async () => {
     if (!detail) return;
+    if (minimumError) {
+      setError(minimumError);
+      return;
+    }
     setSaving(true);
     setError("");
     setMessage("");
@@ -640,6 +744,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
         resourceIds,
         series,
         playWindows,
+        ...slotConfiguration,
       });
       await openTournament(detail.id);
       await loadList();
@@ -1456,6 +1561,35 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
               </div>
             </section>
 
+            {globalSupported && (
+              <section className="tournament-config">
+                <h3>Mode de disponibilité</h3>
+                <div className="tournament-slot-grid__actions">
+                  <button
+                    type="button"
+                    aria-pressed={slotMode === "type"}
+                    disabled={!editable || saving}
+                    onClick={() => setSlotMode("type")}
+                  >
+                    Semaine type
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={slotMode === "global"}
+                    disabled={!editable || saving}
+                    onClick={() => setSlotMode("global")}
+                  >
+                    Planning global
+                  </button>
+                </div>
+                <p>
+                  {slotMode === "global"
+                    ? "Définissez la semaine type ci-dessous, puis ajustez chaque semaine réelle."
+                    : "Les mêmes créneaux seront proposés chaque semaine. Enregistrer ce mode supprime les exceptions datées."}
+                </p>
+              </section>
+            )}
+
             {supportsHourlyGrid(playWindows, form.slotDurationMinutes) ? (
               <section className="tournament-config">
                 <h3>6. Horaires des créneaux</h3>
@@ -1595,6 +1729,26 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
               </section>
             )}
 
+            {globalSupported && slotMode === "global" && (
+              <section className="tournament-config">
+                <h3>Personnalisation du planning global</h3>
+                <TournamentDatedSlotGrid
+                  key={detail?.id ?? "new"}
+                  slots={calendarSlots}
+                  exclusions={activeExclusions}
+                  onChange={setSlotExclusions}
+                  disabled={!editable || saving}
+                />
+                <p>
+                  Poules : {poolCount} / {form.minimumAvailabilitySlots} minimum
+                  ; week-end : {weekendCount} /{" "}
+                  {form.minimumWeekendAvailabilitySlots} minimum ; finales :{" "}
+                  {finalsCount} / {form.minimumFinalsAvailabilitySlots} minimum.
+                </p>
+                {minimumError && <p role="alert">{minimumError}</p>}
+              </section>
+            )}
+
             <section className="tournament-config">
               <h3>7. Règlement du tournoi</h3>
               {!detail && (
@@ -1626,6 +1780,28 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                   }
                 />
               </label>
+              {detail && editable && globalSupported && (
+                <div>
+                  <p>
+                    Après avoir enregistré les horaires, actualisez le bloc
+                    calendrier du règlement. Le reste du texte est conservé.
+                    Pour un ancien règlement, vérifiez les horaires historiques
+                    éventuellement présents dans le texte.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        rules: refreshScheduleRules(form.rules),
+                      })
+                    }
+                  >
+                    Actualiser le calendrier du règlement
+                  </button>
+                </div>
+              )}
               {detail && editable && (
                 <button
                   className="tournaments-primary"
