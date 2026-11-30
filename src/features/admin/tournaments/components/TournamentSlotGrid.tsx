@@ -38,10 +38,11 @@ export function supportsHourlyGrid(
 }
 
 function selected(windows: TournamentPlayWindow[], day: number, hour: number) {
-  return windows.some(
-    (w) =>
-      w.weekday === day && w.opensAt <= time(hour) && w.closesAt >= time(hour + 1),
-  );
+  return windows.some((w) => {
+    const sameDay = w.weekday === day;
+    const coversHour = w.opensAt <= time(hour) && w.closesAt >= time(hour + 1);
+    return sameDay && coversHour;
+  });
 }
 
 function replaceDay(
@@ -118,9 +119,8 @@ export function TournamentSlotGrid({
   );
   return (
     <div className="tournament-slot-grid">
-      <p>
-        Chaque case correspond à une partie d’une heure. 23h se termine à minuit.
-      </p>
+      <p>Chaque case correspond à une partie d’une heure.</p>
+      <p>Le créneau de 23h se termine à minuit.</p>
       {weekdays.map(row)}
       <div className="tournament-slot-grid__actions">
         <button
