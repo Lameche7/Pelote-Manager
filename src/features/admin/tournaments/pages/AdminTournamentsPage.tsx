@@ -15,7 +15,10 @@ import {
   type TournamentStatus,
   type TournamentSummary,
 } from "@/features/admin/tournaments/services/tournamentAdminService";
-import { TournamentSlotGrid, supportsHourlyGrid } from "../components/TournamentSlotGrid";
+import {
+  TournamentSlotGrid,
+  supportsHourlyGrid,
+} from "../components/TournamentSlotGrid";
 import "./AdminTournamentsPage.css";
 
 const CLUB_TIME_ZONE = "Europe/Paris";
@@ -1469,127 +1472,127 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                 />
               </section>
             ) : (
-            <section className="tournament-config">
-              <header>
-                <div>
-                  <h3>6. Horaires des créneaux</h3>
-                  <p>
-                    Ces plages sont appliquées aux dates de poules et aux dates
-                    de phase finale. Une réduction qui supprimerait un créneau
-                    déjà choisi sera refusée.
-                  </p>
-                </div>
-                {editable && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() =>
-                      setPlayWindows((current) => [
-                        ...current,
-                        {
-                          weekday: 1,
-                          opensAt: "18:00",
-                          closesAt: "22:00",
-                          displayOrder: current.length,
-                        },
-                      ])
-                    }
-                  >
-                    + Ajouter une plage
-                  </button>
-                )}
-              </header>
-              <div className="tournament-repeat-list">
-                {playWindows.map((item, index) => (
-                  <div
-                    className="tournament-repeat-row tournament-repeat-row--window"
-                    key={item.id ?? `window-${index}`}
-                  >
-                    <select
-                      aria-label={`Jour plage ${index + 1}`}
-                      disabled={!editable || saving}
-                      value={item.weekday}
-                      onChange={(event) =>
-                        setPlayWindows((current) =>
-                          current.map((windowItem, itemIndex) =>
-                            itemIndex === index
-                              ? {
-                                  ...windowItem,
-                                  weekday: Number(event.target.value),
-                                }
-                              : windowItem,
-                          ),
-                        )
+              <section className="tournament-config">
+                <header>
+                  <div>
+                    <h3>6. Horaires des créneaux</h3>
+                    <p>
+                      Ces plages sont appliquées aux dates de poules et aux
+                      dates de phase finale. Une réduction qui supprimerait un
+                      créneau déjà choisi sera refusée.
+                    </p>
+                  </div>
+                  {editable && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() =>
+                        setPlayWindows((current) => [
+                          ...current,
+                          {
+                            weekday: 1,
+                            opensAt: "18:00",
+                            closesAt: "22:00",
+                            displayOrder: current.length,
+                          },
+                        ])
                       }
                     >
-                      {weekdays.map((weekday) => (
-                        <option key={weekday.value} value={weekday.value}>
-                          {weekday.label}
-                        </option>
-                      ))}
-                    </select>
-                    <label>
-                      Début
-                      <input
-                        type="time"
+                      + Ajouter une plage
+                    </button>
+                  )}
+                </header>
+                <div className="tournament-repeat-list">
+                  {playWindows.map((item, index) => (
+                    <div
+                      className="tournament-repeat-row tournament-repeat-row--window"
+                      key={item.id ?? `window-${index}`}
+                    >
+                      <select
+                        aria-label={`Jour plage ${index + 1}`}
                         disabled={!editable || saving}
-                        value={item.opensAt}
+                        value={item.weekday}
                         onChange={(event) =>
                           setPlayWindows((current) =>
                             current.map((windowItem, itemIndex) =>
                               itemIndex === index
                                 ? {
                                     ...windowItem,
-                                    opensAt: event.target.value,
+                                    weekday: Number(event.target.value),
                                   }
                                 : windowItem,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
-                    <label>
-                      Fin
-                      <input
-                        type="time"
-                        disabled={!editable || saving}
-                        value={item.closesAt}
-                        onChange={(event) =>
-                          setPlayWindows((current) =>
-                            current.map((windowItem, itemIndex) =>
-                              itemIndex === index
-                                ? {
-                                    ...windowItem,
-                                    closesAt: event.target.value,
-                                  }
-                                : windowItem,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
-                    {editable && (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() =>
-                          setPlayWindows((current) =>
-                            current.filter(
-                              (_, itemIndex) => itemIndex !== index,
                             ),
                           )
                         }
                       >
-                        Retirer
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {playWindows.length === 0 && (
-                  <p>Aucune plage horaire configurée.</p>
-                )}
-              </div>
-            </section>
+                        {weekdays.map((weekday) => (
+                          <option key={weekday.value} value={weekday.value}>
+                            {weekday.label}
+                          </option>
+                        ))}
+                      </select>
+                      <label>
+                        Début
+                        <input
+                          type="time"
+                          disabled={!editable || saving}
+                          value={item.opensAt}
+                          onChange={(event) =>
+                            setPlayWindows((current) =>
+                              current.map((windowItem, itemIndex) =>
+                                itemIndex === index
+                                  ? {
+                                      ...windowItem,
+                                      opensAt: event.target.value,
+                                    }
+                                  : windowItem,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        Fin
+                        <input
+                          type="time"
+                          disabled={!editable || saving}
+                          value={item.closesAt}
+                          onChange={(event) =>
+                            setPlayWindows((current) =>
+                              current.map((windowItem, itemIndex) =>
+                                itemIndex === index
+                                  ? {
+                                      ...windowItem,
+                                      closesAt: event.target.value,
+                                    }
+                                  : windowItem,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                      {editable && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() =>
+                            setPlayWindows((current) =>
+                              current.filter(
+                                (_, itemIndex) => itemIndex !== index,
+                              ),
+                            )
+                          }
+                        >
+                          Retirer
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {playWindows.length === 0 && (
+                    <p>Aucune plage horaire configurée.</p>
+                  )}
+                </div>
+              </section>
             )}
 
             <section className="tournament-config">
