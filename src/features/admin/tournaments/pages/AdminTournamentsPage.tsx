@@ -498,6 +498,26 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
       ]
     : [];
 
+  const scheduleBlock = [
+    "[Calendrier des disponibilités — Pilotoki]",
+    slotMode === "global"
+      ? "Planning global personnalisé."
+      : "Semaine type répétée sur les périodes du tournoi.",
+    ...playWindows.map(
+      (w) =>
+        `• ${weekdays.find((d) => d.value === w.weekday)?.label ?? ""} : ${w.opensAt}–${w.closesAt}.`,
+    ),
+    ...scheduleRules,
+    "[Fin du calendrier des disponibilités]",
+  ].join("\n");
+
+  const refreshScheduleRules = (rules: string) => {
+    const marker = /\[Calendrier des disponibilités — Pilotoki\][\s\S]*?\[Fin du calendrier des disponibilités\]/;
+    return marker.test(rules)
+      ? rules.replace(marker, () => scheduleBlock)
+      : [rules.trim(), scheduleBlock].filter(Boolean).join("\n\n");
+  };
+
   const generatedRules = form
     ? [
         `RÈGLEMENT — ${form.name.trim() || "Tournoi"}`,
@@ -527,11 +547,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
         ...series
           .filter((s) => s.enabled && s.name.trim())
           .map((s) => `• ${s.name} : ${s.capacity} équipes maximum.`),
-        ...scheduleRules,
-        ...playWindows.map(
-          (w) =>
-            `• ${weekdays.find((d) => d.value === w.weekday)?.label ?? ""} : ${w.opensAt}–${w.closesAt}.`,
-        ),
+        scheduleBlock,
         "",
         "3. Format des parties et classement",
         ...(sportingRules
@@ -556,6 +572,10 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
   const submitGeneral = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form) return;
+    if (!detail && minimumError) {
+      setError(minimumError);
+      return;
+    }
     setSaving(true);
     setError("");
     setMessage("");
@@ -1726,6 +1746,14 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                   }
                 />
               </label>
+              {detail && editable && globalSupported && (
+                <div>
+                  <p>Après avoir enregistré les horaires, actualisez le bloc calendrier du règlement. Le reste du texte est conservé. Pour un ancien règlement, vérifiez les horaires historiques éventuellement présents dans le texte.</p>
+                  <button type="button" disabled={saving} onClick={() => setForm({ ...form, rules: refreshScheduleRules(form.rules) })}>
+                    Actualiser le calendrier du règlement
+                  </button>
+                </div>
+              )}
               {detail && editable && (
                 <button
                   className="tournaments-primary"
