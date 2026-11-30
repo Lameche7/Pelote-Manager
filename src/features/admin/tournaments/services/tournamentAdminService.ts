@@ -413,7 +413,12 @@ export const tournamentAdminService = {
         target_id: id,
         payload: {
           resource_ids: value.resourceIds,
-          ...(value.slotMode ? { slot_mode: value.slotMode, slot_exclusions: value.slotExclusions ?? [] } : {}),
+          ...(value.slotMode
+            ? {
+                slot_mode: value.slotMode,
+                slot_exclusions: value.slotExclusions ?? [],
+              }
+            : {}),
           series: value.series.map((series, index) => ({
             id: series.id ?? null,
             name: series.name.trim(),
@@ -566,7 +571,12 @@ export function createPlatformTournamentAdminService(clubId: string) {
           target_id: id,
           payload: {
             resource_ids: value.resourceIds,
-            ...(value.slotMode ? { slot_mode: value.slotMode, slot_exclusions: value.slotExclusions ?? [] } : {}),
+            ...(value.slotMode
+              ? {
+                  slot_mode: value.slotMode,
+                  slot_exclusions: value.slotExclusions ?? [],
+                }
+              : {}),
             series: value.series.map((series, index) => ({
               id: series.id ?? null,
               name: series.name.trim(),
