@@ -565,7 +565,9 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
         }
         const id = createdDraftId ?? (await service.create(draft));
         setCreatedDraftId(id);
-        window.dispatchEvent(new Event("pilotoki:tournament-navigation-changed"));
+        window.dispatchEvent(
+          new Event("pilotoki:tournament-navigation-changed"),
+        );
         if (createdDraftId) await service.update(id, draft);
         const { error: audienceError } = await supabase.rpc(
           "admin_set_tournament_audience",
