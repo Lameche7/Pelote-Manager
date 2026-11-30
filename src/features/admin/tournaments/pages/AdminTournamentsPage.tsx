@@ -15,6 +15,7 @@ import {
   type TournamentStatus,
   type TournamentSummary,
 } from "@/features/admin/tournaments/services/tournamentAdminService";
+import { TournamentSlotGrid, supportsHourlyGrid } from "../components/TournamentSlotGrid";
 import "./AdminTournamentsPage.css";
 
 const CLUB_TIME_ZONE = "Europe/Paris";
@@ -1452,6 +1453,22 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
               </div>
             </section>
 
+            {supportsHourlyGrid(playWindows, form.slotDurationMinutes) ? (
+              <section className="tournament-config">
+                <h3>6. Horaires des créneaux</h3>
+                <p>
+                  Sélectionnez les heures de début des parties. Ces créneaux
+                  sont appliqués aux poules et aux phases finales. Une réduction
+                  supprimant un créneau déjà choisi sera refusée.
+                </p>
+                <TournamentSlotGrid
+                  key={detail?.id ?? "new"}
+                  windows={playWindows}
+                  setWindows={setPlayWindows}
+                  disabled={!editable || saving}
+                />
+              </section>
+            ) : (
             <section className="tournament-config">
               <header>
                 <div>
@@ -1573,6 +1590,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                 )}
               </div>
             </section>
+            )}
 
             <section className="tournament-config">
               <h3>7. Règlement du tournoi</h3>
