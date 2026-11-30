@@ -11,6 +11,11 @@ import {
   parseClubModules,
   type ClubModules,
 } from "@/features/admin/config/clubModules";
+import {
+  useTournamentNavigation,
+  isProgressiveAdminLinkVisible,
+} from "@/features/admin/config/useTournamentNavigation";
+import { isAdminRouteEnabled } from "@/features/admin/config/clubModuleNavigation";
 import { ROUTES } from "@/shared/config";
 import { PlatformScopedDashboard } from "./PlatformScopedDashboard";
 import { AdminTournamentPoolsPage } from "@/features/admin/tournaments/pages/AdminTournamentPoolsPage";
@@ -123,6 +128,11 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
     };
   }, [slug]);
 
+  const hasTournament = useTournamentNavigation(
+    club?.id,
+    !!modules?.tournaments && !error,
+    true,
+  );
   if (error)
     return (
       <section className="simple-page" role="alert">
@@ -153,9 +163,14 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
           { to: ROUTES.adminTournamentResults, label: "Résultats" },
         ]
       : []),
-  ];
+  ].filter(
+    (link) =>
+      isAdminRouteEnabled(link.to, modules) &&
+      isProgressiveAdminLinkVisible(link.to, modules, hasTournament),
+  );
   const path = location.pathname;
-  const currentLabel = links.find((link) => link.to === path)?.label ?? "Administration";
+  const currentLabel =
+    links.find((link) => link.to === path)?.label ?? "Administration";
   return (
     <div className="admin-shell">
       <div className="admin-shell__mobile-bar">
@@ -166,18 +181,26 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
         <button
           type="button"
           className="admin-shell__menu-toggle"
-          aria-label={mobileNavigationOpen ? "Fermer le menu" : "Ouvrir le menu"}
+          aria-label={
+            mobileNavigationOpen ? "Fermer le menu" : "Ouvrir le menu"
+          }
           aria-controls="platform-admin-navigation"
           aria-expanded={mobileNavigationOpen}
           onClick={() => setMobileNavigationOpen((open) => !open)}
         >
-          {mobileNavigationOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          {mobileNavigationOpen ? (
+            <X aria-hidden="true" />
+          ) : (
+            <Menu aria-hidden="true" />
+          )}
           <span>{mobileNavigationOpen ? "Fermer" : "Menu"}</span>
         </button>
       </div>
       <aside
         id="platform-admin-navigation"
-        className={`admin-shell__sidebar${mobileNavigationOpen ? " admin-shell__sidebar--open" : ""}`}
+        className={`admin-shell__sidebar${
+          mobileNavigationOpen ? " admin-shell__sidebar--open" : ""
+        }`}
       >
         <header>
           <span>Back Office · Super Admin</span>
@@ -189,7 +212,9 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
             <NavLink
               key={link.to}
               end
-              className={({ isActive }) => `admin-shell__link${isActive ? " admin-shell__link--active" : ""}`}
+              className={({ isActive }) =>
+                `admin-shell__link${isActive ? " admin-shell__link--active" : ""}`
+              }
               onClick={() => setMobileNavigationOpen(false)}
               to={`${link.to}?club=${encodeURIComponent(slug)}`}
             >
@@ -207,7 +232,11 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
             modules={modules}
           />
         ) : path === ROUTES.adminPaymentSettings && modules.payments ? (
-          <AdminPaymentSettingsPage key={club.id} scopedClubId={club.id} />
+          <AdminPaymentSettingsPage
+            key={club.id}
+            scopedClubId={club.id}
+            licencesEnabled={modules.licences}
+          />
         ) : path === ROUTES.adminTournamentPlanning && modules.tournaments ? (
           <AdminTournamentPlanningPage key={club.id} scopedClubId={club.id} />
         ) : path === ROUTES.adminTournamentPools && modules.tournaments ? (

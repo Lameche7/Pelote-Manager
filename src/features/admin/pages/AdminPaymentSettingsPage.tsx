@@ -6,6 +6,11 @@ import {
 import { TournamentStripePolicyPanel } from "@/features/admin/components/TournamentStripePolicyPanel";
 import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
 import { ADMIN_PERMISSIONS } from "@/features/admin/config/adminPermissions";
+import { supabase } from "@/infrastructure/supabase/client";
+import {
+  FULL_CLUB_MODULES,
+  parseClubModules,
+} from "@/features/admin/config/clubModules";
 import "./AdminPaymentsPage.css";
 
 function paymentSettingsError(cause: unknown, fallback: string): string {
@@ -26,11 +31,38 @@ function paymentSettingsError(cause: unknown, fallback: string): string {
 
 export function AdminPaymentSettingsPage({
   scopedClubId,
+  licencesEnabled,
 }: {
   scopedClubId?: string;
+  licencesEnabled?: boolean;
 } = {}) {
   const { access, hasPermission } = useAdminAccess();
-  const stripeClubId = scopedClubId ?? (hasPermission(ADMIN_PERMISSIONS.paymentsManage) ? access?.clubId : undefined);
+  const stripeClubId =
+    scopedClubId ??
+    (hasPermission(ADMIN_PERMISSIONS.paymentsManage)
+      ? access?.clubId
+      : undefined);
+  const [localLicencesEnabled, setLocalLicencesEnabled] = useState<
+    boolean | null
+  >(null);
+  useEffect(() => {
+    setLocalLicencesEnabled(null);
+    if (licencesEnabled !== undefined || scopedClubId || !access?.clubId)
+      return;
+    let active = true;
+    void supabase
+      .rpc("admin_get_club_modules", { target_club_id: access.clubId })
+      .then(({ data, error }) => {
+        if (active && !error)
+          setLocalLicencesEnabled(
+            parseClubModules(data ?? FULL_CLUB_MODULES)?.licences ?? false,
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [access?.clubId, scopedClubId, licencesEnabled]);
+  const showLicences = licencesEnabled ?? localLicencesEnabled ?? false;
   const [policy, setPolicy] = useState<ClubPaymentPolicy | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -95,7 +127,11 @@ export function AdminPaymentSettingsPage({
       <header>
         <p className="admin-payments__eyebrow">Administration · Paramètres</p>
         <h1>Paiements du club</h1>
-        <p>Configurez les paiements des licences et des tournois.</p>
+        <p>
+          {showLicences
+            ? "Configurez les paiements des licences et des tournois."
+            : "Configurez les paiements des tournois."}
+        </p>
       </header>
       {error && (
         <p
@@ -153,26 +189,28 @@ export function AdminPaymentSettingsPage({
             Virement
           </label>
         </fieldset>
-        <fieldset disabled={saving}>
-          <legend>Licences</legend>
-          <label>
-            Validation de la demande
-            <select
-              value={policy.licenceConfirmation}
-              onChange={(e) =>
-                patch({
-                  licenceConfirmation: e.target
-                    .value as ClubPaymentPolicy["licenceConfirmation"],
-                })
-              }
-            >
-              <option value="deferred">Paiement différé autorisé</option>
-              <option value="payment_required">
-                Paiement en ligne obligatoire
-              </option>
-            </select>
-          </label>
-        </fieldset>
+        {showLicences && (
+          <fieldset disabled={saving}>
+            <legend>Licences</legend>
+            <label>
+              Validation de la demande
+              <select
+                value={policy.licenceConfirmation}
+                onChange={(e) =>
+                  patch({
+                    licenceConfirmation: e.target
+                      .value as ClubPaymentPolicy["licenceConfirmation"],
+                  })
+                }
+              >
+                <option value="deferred">Paiement différé autorisé</option>
+                <option value="payment_required">
+                  Paiement en ligne obligatoire
+                </option>
+              </select>
+            </label>
+          </fieldset>
+        )}
         <fieldset disabled={saving}>
           <legend>Inscriptions aux tournois</legend>
           <p>
