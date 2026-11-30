@@ -21,7 +21,10 @@ import {
   TournamentSlotGrid,
   supportsHourlyGrid,
 } from "../components/TournamentSlotGrid";
-import { TournamentDatedSlotGrid, datedSlots } from "../components/TournamentDatedSlotGrid";
+import {
+  TournamentDatedSlotGrid,
+  datedSlots,
+} from "../components/TournamentDatedSlotGrid";
 import "./AdminTournamentsPage.css";
 
 const CLUB_TIME_ZONE = "Europe/Paris";
@@ -298,7 +301,9 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
   const [series, setSeries] = useState<TournamentSeries[]>([]);
   const [playWindows, setPlayWindows] = useState<TournamentPlayWindow[]>([]);
   const [slotMode, setSlotMode] = useState<TournamentSlotMode>("type");
-  const [slotExclusions, setSlotExclusions] = useState<TournamentSlotExclusion[]>([]);
+  const [slotExclusions, setSlotExclusions] = useState<
+    TournamentSlotExclusion[]
+  >([]);
   const [sportingRules, setSportingRules] =
     useState<TournamentSportingRules | null>(null);
   const [refereeingEnabled, setRefereeingEnabled] = useState(false);
@@ -455,7 +460,11 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     ? datedSlots(
         [
           { phase: "pools", start: form.poolStartsOn, end: form.poolEndsOn },
-          { phase: "finals", start: form.finalsStartsOn, end: form.finalsEndsOn },
+          {
+            phase: "finals",
+            start: form.finalsStartsOn,
+            end: form.finalsEndsOn,
+          },
         ],
         playWindows,
         form.slotDurationMinutes,
@@ -464,9 +473,10 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
   const exclusionKey = (slot: TournamentSlotExclusion) =>
     [slot.phase, slot.play_date, slot.starts_at].join("|");
   const calendarKeys = new Set(calendarSlots.map(exclusionKey));
-  const activeExclusions = slotMode === "global"
-    ? slotExclusions.filter((slot) => calendarKeys.has(exclusionKey(slot)))
-    : [];
+  const activeExclusions =
+    slotMode === "global"
+      ? slotExclusions.filter((slot) => calendarKeys.has(exclusionKey(slot)))
+      : [];
   const slotConfiguration = globalSupported
     ? { slotMode, slotExclusions: activeExclusions }
     : {};
@@ -475,28 +485,36 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
   const offeredSlots = calendarSlots.filter(
     (slot) => !excludedKeys.has(exclusionKey(slot)),
   );
-  const poolCount = offeredSlots.filter((slot) => slot.phase === "pools").length;
+  const poolCount = offeredSlots.filter(
+    (slot) => slot.phase === "pools",
+  ).length;
   const weekendCount = offeredSlots.filter((slot) => {
     const day = new Date(slot.play_date + "T00:00:00Z").getUTCDay();
     return slot.phase === "pools" && (day === 0 || day === 6);
   }).length;
-  const finalsCount = offeredSlots.filter((slot) => slot.phase === "finals").length;
+  const finalsCount = offeredSlots.filter(
+    (slot) => slot.phase === "finals",
+  ).length;
   const minimumError =
-    form && globalSupported && slotMode === "global" &&
+    form &&
+    globalSupported &&
+    slotMode === "global" &&
     (poolCount < form.minimumAvailabilitySlots ||
       weekendCount < form.minimumWeekendAvailabilitySlots ||
       finalsCount < form.minimumFinalsAvailabilitySlots)
       ? "Le nombre de créneaux proposés est inférieur aux minimums demandés."
       : "";
-  const scheduleRules = slotMode === "global"
-    ? [
-        "Planning personnalisé par date : seules les disponibilités affichées dans le formulaire d’inscription sont proposées.",
-        `Créneaux proposés : ${poolCount} en poules (dont ${weekendCount} le week-end), ${finalsCount} en phases finales.`,
-        ...activeExclusions.map(
-          (slot) => `• Exclusion ${slot.phase === "pools" ? "poules" : "finales"} : ${slot.play_date} à ${slot.starts_at}.`,
-        ),
-      ]
-    : [];
+  const scheduleRules =
+    slotMode === "global"
+      ? [
+          "Planning personnalisé par date : seules les disponibilités affichées dans le formulaire d’inscription sont proposées.",
+          `Créneaux proposés : ${poolCount} en poules (dont ${weekendCount} le week-end), ${finalsCount} en phases finales.`,
+          ...activeExclusions.map(
+            (slot) =>
+              `• Exclusion ${slot.phase === "pools" ? "poules" : "finales"} : ${slot.play_date} à ${slot.starts_at}.`,
+          ),
+        ]
+      : [];
 
   const scheduleBlock = [
     "[Calendrier des disponibilités — Pilotoki]",
@@ -512,7 +530,8 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
   ].join("\n");
 
   const refreshScheduleRules = (rules: string) => {
-    const marker = /\[Calendrier des disponibilités — Pilotoki\][\s\S]*?\[Fin du calendrier des disponibilités\]/;
+    const marker =
+      /\[Calendrier des disponibilités — Pilotoki\][\s\S]*?\[Fin du calendrier des disponibilités\]/;
     return marker.test(rules)
       ? rules.replace(marker, () => scheduleBlock)
       : [rules.trim(), scheduleBlock].filter(Boolean).join("\n\n");
@@ -1546,10 +1565,20 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
               <section className="tournament-config">
                 <h3>Mode de disponibilité</h3>
                 <div className="tournament-slot-grid__actions">
-                  <button type="button" aria-pressed={slotMode === "type"} disabled={!editable || saving} onClick={() => setSlotMode("type")}>
+                  <button
+                    type="button"
+                    aria-pressed={slotMode === "type"}
+                    disabled={!editable || saving}
+                    onClick={() => setSlotMode("type")}
+                  >
                     Semaine type
                   </button>
-                  <button type="button" aria-pressed={slotMode === "global"} disabled={!editable || saving} onClick={() => setSlotMode("global")}>
+                  <button
+                    type="button"
+                    aria-pressed={slotMode === "global"}
+                    disabled={!editable || saving}
+                    onClick={() => setSlotMode("global")}
+                  >
                     Planning global
                   </button>
                 </div>
@@ -1710,7 +1739,12 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                   onChange={setSlotExclusions}
                   disabled={!editable || saving}
                 />
-                <p>Poules : {poolCount} / {form.minimumAvailabilitySlots} minimum ; week-end : {weekendCount} / {form.minimumWeekendAvailabilitySlots} minimum ; finales : {finalsCount} / {form.minimumFinalsAvailabilitySlots} minimum.</p>
+                <p>
+                  Poules : {poolCount} / {form.minimumAvailabilitySlots} minimum
+                  ; week-end : {weekendCount} /{" "}
+                  {form.minimumWeekendAvailabilitySlots} minimum ; finales :{" "}
+                  {finalsCount} / {form.minimumFinalsAvailabilitySlots} minimum.
+                </p>
                 {minimumError && <p role="alert">{minimumError}</p>}
               </section>
             )}
@@ -1748,8 +1782,22 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
               </label>
               {detail && editable && globalSupported && (
                 <div>
-                  <p>Après avoir enregistré les horaires, actualisez le bloc calendrier du règlement. Le reste du texte est conservé. Pour un ancien règlement, vérifiez les horaires historiques éventuellement présents dans le texte.</p>
-                  <button type="button" disabled={saving} onClick={() => setForm({ ...form, rules: refreshScheduleRules(form.rules) })}>
+                  <p>
+                    Après avoir enregistré les horaires, actualisez le bloc
+                    calendrier du règlement. Le reste du texte est conservé.
+                    Pour un ancien règlement, vérifiez les horaires historiques
+                    éventuellement présents dans le texte.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        rules: refreshScheduleRules(form.rules),
+                      })
+                    }
+                  >
                     Actualiser le calendrier du règlement
                   </button>
                 </div>
