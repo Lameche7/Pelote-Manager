@@ -471,6 +471,33 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     ? { slotMode, slotExclusions: activeExclusions }
     : {};
 
+  const excludedKeys = new Set(activeExclusions.map(exclusionKey));
+  const offeredSlots = calendarSlots.filter(
+    (slot) => !excludedKeys.has(exclusionKey(slot)),
+  );
+  const poolCount = offeredSlots.filter((slot) => slot.phase === "pools").length;
+  const weekendCount = offeredSlots.filter((slot) => {
+    const day = new Date(slot.play_date + "T00:00:00Z").getUTCDay();
+    return slot.phase === "pools" && (day === 0 || day === 6);
+  }).length;
+  const finalsCount = offeredSlots.filter((slot) => slot.phase === "finals").length;
+  const minimumError =
+    form && globalSupported && slotMode === "global" &&
+    (poolCount < form.minimumAvailabilitySlots ||
+      weekendCount < form.minimumWeekendAvailabilitySlots ||
+      finalsCount < form.minimumFinalsAvailabilitySlots)
+      ? "Le nombre de créneaux proposés est inférieur aux minimums demandés."
+      : "";
+  const scheduleRules = slotMode === "global"
+    ? [
+        "Planning personnalisé par date : seules les disponibilités affichées dans le formulaire d’inscription sont proposées.",
+        `Créneaux proposés : ${poolCount} en poules (dont ${weekendCount} le week-end), ${finalsCount} en phases finales.`,
+        ...activeExclusions.map(
+          (slot) => `• Exclusion ${slot.phase === "pools" ? "poules" : "finales"} : ${slot.play_date} à ${slot.starts_at}.`,
+        ),
+      ]
+    : [];
+
   const generatedRules = form
     ? [
         `RÈGLEMENT — ${form.name.trim() || "Tournoi"}`,
@@ -500,6 +527,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
         ...series
           .filter((s) => s.enabled && s.name.trim())
           .map((s) => `• ${s.name} : ${s.capacity} équipes maximum.`),
+        ...scheduleRules,
         ...playWindows.map(
           (w) =>
             `• ${weekdays.find((d) => d.value === w.weekday)?.label ?? ""} : ${w.opensAt}–${w.closesAt}.`,
@@ -665,6 +693,10 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
 
   const saveConfiguration = async () => {
     if (!detail) return;
+    if (minimumError) {
+      setError(minimumError);
+      return;
+    }
     setSaving(true);
     setError("");
     setMessage("");
@@ -1658,6 +1690,8 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                   onChange={setSlotExclusions}
                   disabled={!editable || saving}
                 />
+                <p>Poules : {poolCount} / {form.minimumAvailabilitySlots} minimum ; week-end : {weekendCount} / {form.minimumWeekendAvailabilitySlots} minimum ; finales : {finalsCount} / {form.minimumFinalsAvailabilitySlots} minimum.</p>
+                {minimumError && <p role="alert">{minimumError}</p>}
               </section>
             )}
 
