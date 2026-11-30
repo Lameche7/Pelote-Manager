@@ -11,6 +11,8 @@ import {
   parseClubModules,
   type ClubModules,
 } from "@/features/admin/config/clubModules";
+import { useTournamentNavigation, isProgressiveAdminLinkVisible } from "@/features/admin/config/useTournamentNavigation";
+import { isAdminRouteEnabled } from "@/features/admin/config/clubModuleNavigation";
 import { ROUTES } from "@/shared/config";
 import { PlatformScopedDashboard } from "./PlatformScopedDashboard";
 import { AdminTournamentPoolsPage } from "@/features/admin/tournaments/pages/AdminTournamentPoolsPage";
@@ -123,6 +125,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
     };
   }, [slug]);
 
+  const hasTournament = useTournamentNavigation(club?.id, !!modules?.tournaments && !error, true);
   if (error)
     return (
       <section className="simple-page" role="alert">
@@ -153,7 +156,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
           { to: ROUTES.adminTournamentResults, label: "Résultats" },
         ]
       : []),
-  ];
+  ].filter(link => isAdminRouteEnabled(link.to, modules) && isProgressiveAdminLinkVisible(link.to, modules, hasTournament));
   const path = location.pathname;
   const currentLabel = links.find((link) => link.to === path)?.label ?? "Administration";
   return (
@@ -207,7 +210,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
             modules={modules}
           />
         ) : path === ROUTES.adminPaymentSettings && modules.payments ? (
-          <AdminPaymentSettingsPage key={club.id} scopedClubId={club.id} />
+          <AdminPaymentSettingsPage key={club.id} scopedClubId={club.id} licencesEnabled={modules.licences} />
         ) : path === ROUTES.adminTournamentPlanning && modules.tournaments ? (
           <AdminTournamentPlanningPage key={club.id} scopedClubId={club.id} />
         ) : path === ROUTES.adminTournamentPools && modules.tournaments ? (
