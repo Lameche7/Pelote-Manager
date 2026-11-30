@@ -181,7 +181,9 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
         <button
           type="button"
           className="admin-shell__menu-toggle"
-          aria-label={mobileNavigationOpen ? "Fermer le menu" : "Ouvrir le menu"}
+          aria-label={
+            mobileNavigationOpen ? "Fermer le menu" : "Ouvrir le menu"
+          }
           aria-controls="platform-admin-navigation"
           aria-expanded={mobileNavigationOpen}
           onClick={() => setMobileNavigationOpen((open) => !open)}
