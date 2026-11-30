@@ -10,6 +10,8 @@ import {
   type TournamentDraft,
   type TournamentOptions,
   type TournamentPlayWindow,
+  type TournamentSlotMode,
+  type TournamentSlotExclusion,
   type TournamentSeries,
   type TournamentSportingRules,
   type TournamentStatus,
@@ -19,6 +21,7 @@ import {
   TournamentSlotGrid,
   supportsHourlyGrid,
 } from "../components/TournamentSlotGrid";
+import { TournamentDatedSlotGrid, datedSlots } from "../components/TournamentDatedSlotGrid";
 import "./AdminTournamentsPage.css";
 
 const CLUB_TIME_ZONE = "Europe/Paris";
@@ -294,6 +297,8 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
   const [resourceIds, setResourceIds] = useState<string[]>([]);
   const [series, setSeries] = useState<TournamentSeries[]>([]);
   const [playWindows, setPlayWindows] = useState<TournamentPlayWindow[]>([]);
+  const [slotMode, setSlotMode] = useState<TournamentSlotMode>("type");
+  const [slotExclusions, setSlotExclusions] = useState<TournamentSlotExclusion[]>([]);
   const [sportingRules, setSportingRules] =
     useState<TournamentSportingRules | null>(null);
   const [refereeingEnabled, setRefereeingEnabled] = useState(false);
@@ -334,6 +339,8 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
       setResourceIds(loaded.resources.map((resource) => resource.id));
       setSeries(loaded.series);
       setPlayWindows(loaded.playWindows);
+      setSlotMode(loaded.slotMode);
+      setSlotExclusions(loaded.slotExclusions);
       setSportingRules(loadedSportingRules);
       setRefereeingEnabled(loadedRefereeingEnabled);
       if (platformService) {
@@ -420,6 +427,8 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     setResourceIds([]);
     setSeries([]);
     setPlayWindows([]);
+    setSlotMode("type");
+    setSlotExclusions([]);
     setSportingRules(blankSportingRules());
     setRefereeingEnabled(false);
     setNetworkSpecialty("");
@@ -433,11 +442,34 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     setResourceIds([]);
     setSeries([]);
     setPlayWindows([]);
+    setSlotMode("type");
+    setSlotExclusions([]);
     setSportingRules(null);
     setRefereeingEnabled(false);
     setError("");
     setMessage("");
   };
+
+  const globalSupported = !detail || detail.slotGlobalSupported;
+  const calendarSlots = form
+    ? datedSlots(
+        [
+          { phase: "pools", start: form.poolStartsOn, end: form.poolEndsOn },
+          { phase: "finals", start: form.finalsStartsOn, end: form.finalsEndsOn },
+        ],
+        playWindows,
+        form.slotDurationMinutes,
+      )
+    : [];
+  const exclusionKey = (slot: TournamentSlotExclusion) =>
+    [slot.phase, slot.play_date, slot.starts_at].join("|");
+  const calendarKeys = new Set(calendarSlots.map(exclusionKey));
+  const activeExclusions = slotMode === "global"
+    ? slotExclusions.filter((slot) => calendarKeys.has(exclusionKey(slot)))
+    : [];
+  const slotConfiguration = globalSupported
+    ? { slotMode, slotExclusions: activeExclusions }
+    : {};
 
   const generatedRules = form
     ? [
@@ -609,6 +641,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
           resourceIds,
           series,
           playWindows,
+          ...slotConfiguration,
         });
         await loadList();
         await openTournament(id);
@@ -640,6 +673,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
         resourceIds,
         series,
         playWindows,
+        ...slotConfiguration,
       });
       await openTournament(detail.id);
       await loadList();
@@ -1456,6 +1490,25 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
               </div>
             </section>
 
+            {globalSupported && (
+              <section className="tournament-config">
+                <h3>Mode de disponibilité</h3>
+                <div className="tournament-slot-grid__actions">
+                  <button type="button" aria-pressed={slotMode === "type"} disabled={!editable || saving} onClick={() => setSlotMode("type")}>
+                    Semaine type
+                  </button>
+                  <button type="button" aria-pressed={slotMode === "global"} disabled={!editable || saving} onClick={() => setSlotMode("global")}>
+                    Planning global
+                  </button>
+                </div>
+                <p>
+                  {slotMode === "global"
+                    ? "Définissez la semaine type ci-dessous, puis ajustez chaque semaine réelle."
+                    : "Les mêmes créneaux seront proposés chaque semaine. Enregistrer ce mode supprime les exceptions datées."}
+                </p>
+              </section>
+            )}
+
             {supportsHourlyGrid(playWindows, form.slotDurationMinutes) ? (
               <section className="tournament-config">
                 <h3>6. Horaires des créneaux</h3>
@@ -1592,6 +1645,19 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                     <p>Aucune plage horaire configurée.</p>
                   )}
                 </div>
+              </section>
+            )}
+
+            {globalSupported && slotMode === "global" && (
+              <section className="tournament-config">
+                <h3>Personnalisation du planning global</h3>
+                <TournamentDatedSlotGrid
+                  key={detail?.id ?? "new"}
+                  slots={calendarSlots}
+                  exclusions={activeExclusions}
+                  onChange={setSlotExclusions}
+                  disabled={!editable || saving}
+                />
               </section>
             )}
 
