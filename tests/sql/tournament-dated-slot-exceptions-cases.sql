@@ -114,5 +114,40 @@ begin
       raise exception 'Rejected update failed to restore availability';
     end if;
   end;
+  perform set_config('ci.dated_tournament',t::text,true);
+  perform set_config('ci.dated_configuration',cfg::text,true);
+end $check$;
+reset role;
+-- Simulate a scheduled match whose start is not identical to the excluded slot.
+insert into public.tournament_matches(id,tournament_id,phase)
+values('99000000-0000-0000-0000-000000000001',current_setting('ci.dated_tournament')::uuid,'pools');
+insert into public.tournament_match_planning(match_id,tournament_id,resource_id,play_date,starts_at,ends_at)
+values('99000000-0000-0000-0000-000000000001',current_setting('ci.dated_tournament')::uuid,
+'71000000-0000-0000-0000-000000000002','2027-02-15','18:30','19:30');
+set local role authenticated;
+do $check$
+declare
+  c uuid := '00000000-0000-0000-0000-000000000002';
+  t uuid := current_setting('ci.dated_tournament')::uuid;
+  cfg jsonb := current_setting('ci.dated_configuration')::jsonb;
+begin
+  begin
+    perform public.platform_admin_save_tournament_configuration(c,t,cfg ||
+      '{"slot_mode":"global","slot_exclusions":[{"phase":"pools","play_date":"2027-02-15","starts_at":"18:00"}]}'::jsonb);
+    raise exception 'Overlapping scheduled match not protected' using errcode='XX000';
+  exception when raise_exception then
+    if sqlerrm not like '%partie programmée%' then raise; end if;
+  end;
+  begin
+    perform pilotoki_private.save_tournament_slot_exclusions(t,'{"slot_mode":"type"}');
+    raise exception 'Private writer accessible to authenticated user' using errcode='XX000';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.platform_admin_save_tournament_configuration('00000000-0000-0000-0000-000000000001',t,cfg ||
+      '{"slot_mode":"type"}'::jsonb);
+    raise exception 'Cross-club configuration accepted' using errcode='XX000';
+  exception when insufficient_privilege or no_data_found then null;
+  end;
 end $check$;
 rollback;
