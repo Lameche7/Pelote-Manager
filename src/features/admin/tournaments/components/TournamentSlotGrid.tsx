@@ -15,8 +15,9 @@ const weekdays = [1, 2, 3, 4, 5];
 const allDays = [...weekdays, 6, 0];
 const time = (hour: number) => String(hour).padStart(2, "0") + ":00";
 const hours = (day: number) =>
-  Array.from({ length: day === 0 || day === 6 ? 15 : 8 }, (_, i) =>
-    i + (day === 0 || day === 6 ? 9 : 16),
+  Array.from(
+    { length: day === 0 || day === 6 ? 15 : 8 },
+    (_, i) => i + (day === 0 || day === 6 ? 9 : 16),
   );
 
 export function supportsHourlyGrid(
