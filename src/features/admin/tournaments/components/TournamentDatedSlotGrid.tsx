@@ -143,7 +143,10 @@ export function TournamentDatedSlotGrid({
                 <strong>{formatDate(day)}</strong>
                 <div className="tournament-slot-grid__hours">
                   {group.map((slot) => (
-                    <label key={key(slot)} className="tournament-slot-grid__cell">
+                    <label
+                      key={key(slot)}
+                      className="tournament-slot-grid__cell"
+                    >
                       <input
                         type="checkbox"
                         disabled={disabled}
@@ -161,17 +164,29 @@ export function TournamentDatedSlotGrid({
             );
           })}
           <div className="tournament-slot-grid__actions">
-            <button type="button" disabled={disabled} onClick={() => change(shown, true)}>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => change(shown, true)}
+            >
               Tout réactiver cette semaine
             </button>
-            <button type="button" disabled={disabled} onClick={() => change(shown, false)}>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => change(shown, false)}
+            >
               Tout exclure cette semaine
             </button>
           </div>
-          <p role="status">{count(shown)} / {shown.length} créneaux proposés cette semaine.</p>
+          <p role="status">
+            {count(shown)} / {shown.length} créneaux proposés cette semaine.
+          </p>
         </>
       ) : (
-        <p>Aucun créneau type dans cette phase. Vérifiez les dates et horaires.</p>
+        <p>
+          Aucun créneau type dans cette phase. Vérifiez les dates et horaires.
+        </p>
       )}
     </div>
   );
