@@ -68,6 +68,13 @@ export type TournamentPlayWindow = {
   displayOrder: number;
 };
 
+export type TournamentSlotMode = "type" | "global";
+export type TournamentSlotExclusion = {
+  phase: "pools" | "finals";
+  play_date: string;
+  starts_at: string;
+};
+
 export type TournamentResource = TournamentResourceOption & {
   displayOrder: number;
 };
@@ -123,6 +130,9 @@ export type TournamentDetail = TournamentDraft & {
   resources: TournamentResource[];
   series: TournamentSeries[];
   playWindows: TournamentPlayWindow[];
+  slotMode: TournamentSlotMode;
+  slotExclusions: TournamentSlotExclusion[];
+  slotGlobalSupported: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -258,6 +268,13 @@ const mapDetail = (value: unknown): TournamentDetail => {
       row.minimum_finals_availability_slots ?? 35,
     ),
     slotDurationMinutes: Number(row.slot_duration_minutes ?? 60),
+    slotMode: row.slot_mode === "global" ? "global" : "type",
+    slotExclusions: asRows(row.slot_exclusions).map((slot) => ({
+      phase: slot.phase === "finals" ? "finals" : "pools",
+      play_date: String(slot.play_date),
+      starts_at: String(slot.starts_at).slice(0, 5),
+    })),
+    slotGlobalSupported: row.slot_global_supported === true,
     status: row.status as TournamentStatus,
     timezone: String(row.timezone ?? "Europe/Paris"),
     resources: asRows(row.resources).map((resource) => ({
@@ -386,6 +403,8 @@ export const tournamentAdminService = {
       resourceIds: string[];
       series: TournamentSeries[];
       playWindows: TournamentPlayWindow[];
+      slotMode?: TournamentSlotMode;
+      slotExclusions?: TournamentSlotExclusion[];
     },
   ): Promise<void> {
     const { error } = await supabase.rpc(
@@ -394,6 +413,7 @@ export const tournamentAdminService = {
         target_id: id,
         payload: {
           resource_ids: value.resourceIds,
+          ...(value.slotMode ? { slot_mode: value.slotMode, slot_exclusions: value.slotExclusions ?? [] } : {}),
           series: value.series.map((series, index) => ({
             id: series.id ?? null,
             name: series.name.trim(),
@@ -535,6 +555,8 @@ export function createPlatformTournamentAdminService(clubId: string) {
         resourceIds: string[];
         series: TournamentSeries[];
         playWindows: TournamentPlayWindow[];
+        slotMode?: TournamentSlotMode;
+        slotExclusions?: TournamentSlotExclusion[];
       },
     ): Promise<void> {
       const { error } = await supabase.rpc(
@@ -544,6 +566,7 @@ export function createPlatformTournamentAdminService(clubId: string) {
           target_id: id,
           payload: {
             resource_ids: value.resourceIds,
+            ...(value.slotMode ? { slot_mode: value.slotMode, slot_exclusions: value.slotExclusions ?? [] } : {}),
             series: value.series.map((series, index) => ({
               id: series.id ?? null,
               name: series.name.trim(),
