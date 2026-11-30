@@ -186,9 +186,15 @@ begin
   end if;
   if exists (
     select 1 from pilotoki_private.tournament_slot_exclusions e
+    join public.tournament_matches m
+      on m.tournament_id = e.tournament_id and m.phase = e.phase
     join public.tournament_match_planning p
-      on p.tournament_id = e.tournament_id and p.play_date = e.play_date
-      and p.starts_at = e.starts_at
+      on p.match_id = m.id and p.play_date = e.play_date
+      and (p.play_date + p.starts_at) <
+        (e.play_date + e.starts_at + make_interval(mins => t.slot_duration_minutes))
+      and (p.play_date + p.starts_at + case
+        when p.ends_at <= p.starts_at then interval '1 day' + (p.ends_at - p.starts_at)
+        else p.ends_at - p.starts_at end) > (e.play_date + e.starts_at)
     where e.tournament_id = target_id
   ) then
     raise exception 'Un créneau exclu contient déjà une partie programmée' using errcode = 'P0001';
@@ -209,9 +215,10 @@ begin
     count(*) filter (where phase = 'finals')
   into pool_count, weekend_count, finals_count
   from public.tournament_generated_slots(target_id);
-  if pool_count < t.minimum_availability_slots
+  if requested_mode = 'global' and (
+    pool_count < t.minimum_availability_slots
     or weekend_count < t.minimum_weekend_availability_slots
-    or finals_count < t.minimum_finals_availability_slots then
+    or finals_count < t.minimum_finals_availability_slots) then
     raise exception 'Nombre de créneaux proposés inférieur aux minimums demandés' using errcode = '22023';
   end if;
   insert into pilotoki_private.tournament_slot_modes (tournament_id, mode)
