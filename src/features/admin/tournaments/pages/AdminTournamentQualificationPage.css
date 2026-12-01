@@ -1004,7 +1004,6 @@
   color: #0f172a;
 }
 
-
 /* Keep the weekly calendar scroll local; prevent grid min-content from widening
    the qualifications page, including native selects with long team labels. */
 .tournament-qualification-page,
