@@ -1003,3 +1003,67 @@
 .final-day-lineup__row strong {
   color: #0f172a;
 }
+
+
+/* Keep the weekly calendar scroll local; prevent grid min-content from widening
+   the qualifications page, including native selects with long team labels. */
+.tournament-qualification-page,
+.tournament-qualification-page > *,
+.final-stage-control,
+.final-stage-control > *,
+.final-stage-full-planning,
+.final-stage-full-planning > *,
+.final-stage-full-planning__quick,
+.final-stage-full-planning__recommendations,
+.final-stage-full-planning__series-grid > *,
+.final-stage-full-planning__stage,
+.final-weekly-overview,
+.final-weekly-overview > *,
+.final-weekly-overview__scroll {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.tournament-qualification-page select,
+.tournament-qualification-page input,
+.final-stage-full-planning button {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.final-stage-full-planning button.final-stage-queue__card {
+  width: 100%;
+  justify-self: stretch;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  border-left: 5px solid var(--series-color, #64748b);
+}
+.final-stage-full-planning button.final-stage-queue__card:hover:not(:disabled) {
+  background: #17243a;
+}
+.final-weekly-overview__scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+@media (max-width: 760px) {
+  .tournament-qualification-page,
+  .final-stage-control,
+  .final-stage-full-planning,
+  .final-weekly-overview,
+  .final-stage-full-planning__series-grid,
+  .final-stage-queue__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .final-stage-full-planning__quick select,
+  .qualification-selector select {
+    width: 100%;
+  }
+  .final-stage-full-planning__quick button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .final-weekly-overview__navigation {
+    width: 100%;
+  }
+}
