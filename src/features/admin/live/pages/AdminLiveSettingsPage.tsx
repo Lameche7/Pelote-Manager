@@ -60,6 +60,7 @@ export function AdminLiveSettingsPage() {
   const [upstreamListMessage, setUpstreamListMessage] = useState("");
   const [upstreamError, setUpstreamError] = useState("");
   const [prepareError, setPrepareError] = useState("");
+  const [googleExpired, setGoogleExpired] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -342,11 +343,14 @@ export function AdminLiveSettingsPage() {
         }
       }
     } catch (reason: unknown) {
-      setPrepareError(
+      const detail =
         reason instanceof Error
           ? reason.message
-          : "Impossible de préparer le direct YouTube.",
-      );
+          : "Impossible de préparer le direct YouTube.";
+      if (detail.includes("autorisation YouTube a expiré")) {
+        setGoogleExpired(true);
+      }
+      setPrepareError(detail);
     } finally {
       setPreparing(false);
     }
@@ -567,27 +571,30 @@ export function AdminLiveSettingsPage() {
             </p>
             <p role="status">
               <strong>Connexion Google :</strong>{" "}
-              {settings.connectionStatus === "connected"
-                ? "Chaîne autorisée"
-                : "Autorisation nécessaire"}
+              {googleExpired
+                ? "Autorisation expirée"
+                : settings.connectionStatus === "connected"
+                  ? "Chaîne autorisée"
+                  : "Autorisation nécessaire"}
             </p>
-            {settings.connectionStatus !== "connected" &&
-              settings.canConnectGoogle && (
-                <button
-                  type="button"
-                  disabled={
-                    !googleConfigured ||
-                    connecting ||
-                    saving ||
-                    !settings.youtubeChannelId
-                  }
-                  onClick={() => void connectGoogle()}
-                >
-                  {connecting
-                    ? "Ouverture de Google…"
+            {settings.canConnectGoogle && (
+              <button
+                type="button"
+                disabled={
+                  !googleConfigured ||
+                  connecting ||
+                  saving ||
+                  !settings.youtubeChannelId
+                }
+                onClick={() => void connectGoogle()}
+              >
+                {connecting
+                  ? "Ouverture de Google…"
+                  : settings.connectionStatus === "connected" || googleExpired
+                    ? "Reconnecter Google"
                     : "Connecter la chaîne avec Google"}
-                </button>
-              )}
+              </button>
+            )}
             {!googleConfigured && (
               <p className="admin-live-settings__hint" role="status">
                 Connexion Google non configurée côté serveur. Le bouton sera
@@ -755,6 +762,15 @@ export function AdminLiveSettingsPage() {
               <p role="alert" className="admin-live-settings__error">
                 {prepareError}
               </p>
+            )}
+            {googleExpired && settings.canConnectGoogle && (
+              <button
+                type="button"
+                disabled={!googleConfigured || connecting || saving}
+                onClick={() => void connectGoogle()}
+              >
+                {connecting ? "Ouverture de Google…" : "Reconnecter Google"}
+              </button>
             )}
             {prepared && (
               <p role="status" className="admin-live-settings__success">
