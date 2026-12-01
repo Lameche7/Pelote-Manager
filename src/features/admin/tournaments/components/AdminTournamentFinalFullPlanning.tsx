@@ -579,13 +579,21 @@ export function AdminTournamentFinalFullPlanning({
         );
       }
       const warnings = [
-        quickOutsideRoundWindow ? "Ce créneau dépasse la période normale de ce tour." : "",
-        !quickCommon ? "Les disponibilités déclarées ne sont pas communes." : "",
+        quickOutsideRoundWindow
+          ? "Ce créneau dépasse la période normale de ce tour. Confirmer cette dérogation administrateur ?"
+          : "",
+        !quickCommon
+          ? "Les disponibilités déclarées ne sont pas communes."
+          : "",
       ].filter(Boolean);
-      if (!window.confirm([
-        ...warnings,
-        "Programmer officiellement cette rencontre et notifier les joueurs ?",
-      ].join("\n")))
+      if (
+        !window.confirm(
+          [
+            ...warnings,
+            "Programmer officiellement cette rencontre et notifier les joueurs ?",
+          ].join("\n"),
+        )
+      )
         return "Programmation annulée.";
       await tournamentFinalStageAdminService.setExceptionalManualSlot(
         tournamentId,
