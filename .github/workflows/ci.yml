@@ -486,3 +486,37 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-dated-slot-exceptions.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-dated-slot-exceptions-cases.sql
+
+  tournament-concurrency-sql:
+    name: Inscriptions simultanées (PostgreSQL éphémère)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer la base fictive et le verrou de capacité
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -c "alter system set max_connections = 150;"
+          docker restart ${{ job.services.postgres.id }}
+          for i in $(seq 1 30); do
+            if pg_isready -h localhost -U postgres; then break; fi
+            sleep 1
+          done
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-concurrency-fixture.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f supabase/migrations/20261202150000_guard_tournament_series_capacity.sql
+      - name: Simuler les vagues concurrentes
+        run: python3 tests/sql/tournament-concurrency-load.py
