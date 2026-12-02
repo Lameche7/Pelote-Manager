@@ -383,6 +383,28 @@ export const licenceService = {
   listAdminRequests: async () =>
     value<AdminLicenceRequest[]>(await rpc("admin_list_licence_requests")),
 
+  uploadAdminDocument: async (request: AdminLicenceRequest, file: File) => {
+    if (
+      !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(
+        file.type,
+      )
+    ) {
+      throw new Error("Choisissez un PDF ou une image JPEG, PNG ou WebP.");
+    }
+    const path = `requests/${request.profileId}/${request.id}/admin-${crypto.randomUUID()}`;
+    const { error } = await supabase.storage
+      .from("licence-documents")
+      .upload(path, file, { upsert: false, contentType: file.type });
+    if (error) throw new Error(error.message);
+    const result = await rpc("admin_attach_licence_document", {
+      target_request_id: request.id,
+      target_path: path,
+      original_name: file.name,
+      mime_type: file.type,
+    });
+    if (result.error) throw new Error(result.error.message);
+  },
+
   review: async (
     requestId: string,
     action: "approve" | "reject" | "mark_licensed",
