@@ -10,27 +10,45 @@ const sql = readFileSync(
   "utf8",
 );
 const service = readFileSync(
-  new URL("../src/features/licences/services/licenceService.ts", import.meta.url),
+  new URL(
+    "../src/features/licences/services/licenceService.ts",
+    import.meta.url,
+  ),
   "utf8",
 );
 
 test("admin attachment checks authorization, ownership and terminal states", () => {
   assert.equal((sql.match(/create or replace function/g) ?? []).length, 1);
   assert.match(sql, /auth\.uid\(\) is null/);
-  assert.match(sql, /has_club_permission\(request_row\.club_id, 'members.manage'\)/);
+  assert.match(
+    sql,
+    /has_club_permission\(request_row\.club_id, 'members.manage'\)/,
+  );
   assert.match(sql, /where id = target_request_id for update/);
-  assert.match(sql, /request_row\.status in \('approved','licensed','cancelled'\)/);
+  assert.match(
+    sql,
+    /request_row\.status in \('approved','licensed','cancelled'\)/,
+  );
   assert.match(sql, /o\.owner_id = auth\.uid\(\)::text/);
-  assert.match(sql, /revoke all on function .* from public, anon, authenticated/);
+  assert.match(
+    sql,
+    /revoke all on function .* from public, anon, authenticated/,
+  );
 });
 
 test("admin replacement uses a new object and preserves existing payments", () => {
   const upload = service.split("uploadAdminDocument:")[1].split("review:")[0];
   assert.match(upload, /crypto\.randomUUID\(\)/);
   assert.match(upload, /upsert: false/);
-  assert.ok(upload.indexOf("if (error) throw") < upload.indexOf("admin_attach_licence_document"));
+  assert.ok(
+    upload.indexOf("if (error) throw") <
+      upload.indexOf("admin_attach_licence_document"),
+  );
   assert.match(sql, /p\.status = 'paid'/);
-  assert.doesNotMatch(sql, /(?:update|delete from|insert into) public\.payments/i);
+  assert.doesNotMatch(
+    sql,
+    /(?:update|delete from|insert into) public\.payments/i,
+  );
   assert.match(sql, /when has_paid then 'ready_for_review'/);
 });
 
