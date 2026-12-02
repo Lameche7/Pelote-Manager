@@ -335,7 +335,9 @@ export function TournamentRegistrationForm({
           series.id === draft.seriesId && canSelectSeries(series, registration),
       )
     ) {
-      onError("Cette série est complète ou indisponible. Choisissez une série disponible.");
+      onError(
+        "Cette série est complète ou indisponible. Choisissez une série disponible.",
+      );
       return;
     }
     if (!rulesAccepted) {
@@ -473,7 +475,9 @@ export function TournamentRegistrationForm({
                 key={series.id}
                 value={series.id}
                 disabled={!canSelectSeries(series, registration)}
-                style={series.remainingSlots <= 0 ? { color: "#b91c1c" } : undefined}
+                style={
+                  series.remainingSlots <= 0 ? { color: "#b91c1c" } : undefined
+                }
               >
                 {series.name} ·{" "}
                 {series.remainingSlots <= 0
