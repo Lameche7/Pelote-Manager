@@ -69,6 +69,7 @@ export function AdminLicencesPage() {
   const [reviewDetails, setReviewDetails] = useState<ReviewDetailsDraft | null>(
     null,
   );
+  const [documentRequestId, setDocumentRequestId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -190,6 +191,34 @@ export function AdminLicencesPage() {
         caught instanceof Error
           ? caught.message
           : "Impossible d’ouvrir le document.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const uploadDocument = async (
+    event: FormEvent<HTMLFormElement>,
+    request: AdminLicenceRequest,
+  ) => {
+    event.preventDefault();
+    if (busy) return;
+    const file = (event.currentTarget.elements.namedItem("document") as HTMLInputElement)
+      .files?.[0];
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await licenceService.uploadAdminDocument(request, file);
+      setDocumentRequestId(null);
+      setMessage("Document enregistré. Le paiement reste inchangé.");
+      await load();
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Impossible d’enregistrer le document.",
       );
     } finally {
       setBusy(false);
@@ -489,6 +518,18 @@ export function AdminLicencesPage() {
                     <Download aria-hidden="true" /> Voir le document
                   </button>
                 )}
+                {!["approved", "licensed", "cancelled"].includes(request.status) && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => setDocumentRequestId(request.id)}
+                  >
+                    {request.documentPath
+                      ? "Remplacer le document"
+                      : "Ajouter un document"}
+                  </button>
+                )}
                 {request.status === "ready_for_review" && (
                   <>
                     <button
@@ -536,6 +577,36 @@ export function AdminLicencesPage() {
                     </button>
                   ))}
               </footer>
+
+              {documentRequestId === request.id && (
+                <form
+                  className="admin-licences__panel"
+                  onSubmit={(event) => void uploadDocument(event, request)}
+                >
+                  <label>
+                    Document du licencié
+                    <input
+                      name="document"
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png,image/webp"
+                      required
+                    />
+                  </label>
+                  <footer>
+                    <button type="submit" disabled={busy}>
+                      Enregistrer le document
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => setDocumentRequestId(null)}
+                    >
+                      Annuler
+                    </button>
+                  </footer>
+                </form>
+              )}
 
               {reviewDetails?.requestId === request.id && (
                 <form
