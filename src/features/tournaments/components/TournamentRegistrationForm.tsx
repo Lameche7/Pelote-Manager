@@ -43,6 +43,18 @@ const registrationPlayers = (
   };
 };
 
+const ownsReservedPlace = (
+  registration: MyTournamentRegistration | null,
+  seriesId: string,
+) =>
+  registration?.seriesId === seriesId &&
+  (registration.status === "pending" || registration.status === "accepted");
+
+const canSelectSeries = (
+  series: PublicTournamentDetail["series"][number],
+  registration: MyTournamentRegistration | null,
+) => series.remainingSlots > 0 || ownsReservedPlace(registration, series.id);
+
 const buildDraft = (
   tournament: PublicTournamentDetail,
   registration: MyTournamentRegistration | null,
@@ -50,7 +62,15 @@ const buildDraft = (
 ): MyTournamentRegistrationDraft => {
   const { submitter, partner } = registrationPlayers(registration, identity);
   return {
-    seriesId: registration?.seriesId ?? tournament.series[0]?.id ?? "",
+    seriesId:
+      tournament.series.find(
+        (series) =>
+          series.id === registration?.seriesId &&
+          canSelectSeries(series, registration),
+      )?.id ??
+      tournament.series.find((series) => canSelectSeries(series, registration))
+        ?.id ??
+      "",
     submitterRole: submitter?.role ?? "front",
     submitterFirstName: identity.firstName || submitter?.firstName || "",
     submitterLastName: identity.lastName || submitter?.lastName || "",
@@ -309,6 +329,15 @@ export function TournamentRegistrationForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!draft) return;
+    if (
+      !tournament.series.some(
+        (series) =>
+          series.id === draft.seriesId && canSelectSeries(series, registration),
+      )
+    ) {
+      onError("Cette série est complète ou indisponible. Choisissez une série disponible.");
+      return;
+    }
     if (!rulesAccepted) {
       onError("Vous devez accepter le règlement du tournoi.");
       return;
@@ -418,6 +447,12 @@ export function TournamentRegistrationForm({
     (series) => series.id === draft.seriesId,
   );
 
+  const selectedSeriesUnavailable =
+    !selectedSeries || !canSelectSeries(selectedSeries, registration);
+  const allSeriesUnavailable = !tournament.series.some((series) =>
+    canSelectSeries(series, registration),
+  );
+
   return (
     <form className="public-registration-form" onSubmit={submit}>
       <RequiredFieldsNotice />
@@ -434,12 +469,30 @@ export function TournamentRegistrationForm({
           >
             <option value="">Choisir une série</option>
             {tournament.series.map((series) => (
-              <option key={series.id} value={series.id}>
-                {series.name} · {series.remainingSlots} place
-                {series.remainingSlots > 1 ? "s" : ""}
+              <option
+                key={series.id}
+                value={series.id}
+                disabled={!canSelectSeries(series, registration)}
+                style={series.remainingSlots <= 0 ? { color: "#b91c1c" } : undefined}
+              >
+                {series.name} ·{" "}
+                {series.remainingSlots <= 0
+                  ? ownsReservedPlace(registration, series.id)
+                    ? "COMPLET (votre place est réservée)"
+                    : "COMPLET"
+                  : `${series.remainingSlots} place${series.remainingSlots > 1 ? "s" : ""}`}
               </option>
             ))}
           </select>
+          {allSeriesUnavailable ? (
+            <span role="status" style={{ color: "#b91c1c" }}>
+              Toutes les séries sont complètes.
+            </span>
+          ) : selectedSeries && selectedSeriesUnavailable ? (
+            <span role="status" style={{ color: "#b91c1c" }}>
+              Cette série est complète. Choisissez une autre série.
+            </span>
+          ) : null}
         </label>
 
         <label>
@@ -738,6 +791,7 @@ export function TournamentRegistrationForm({
           type="submit"
           disabled={
             saving ||
+            selectedSeriesUnavailable ||
             checkingBusyDates ||
             busyDatesError ||
             !availabilityMinimumReached ||
