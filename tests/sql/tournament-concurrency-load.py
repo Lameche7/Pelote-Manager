@@ -88,3 +88,35 @@ assert checked("select count(*) from public.tournament_teams where status='accep
 checked("update public.tournament_teams set status='withdrawn';")
 checked(insert(1, actor(99)))
 print("All synthetic concurrency tests passed.")
+
+# Competing moves into the last available place, including a reactivation.
+checked("truncate public.tournament_teams; update public.tournament_series set capacity=1;")
+checked(insert(1, actor(1)))
+checked(insert(3, actor(2)))
+checked("update public.tournament_teams set status='withdrawn' where submitted_by='" + actor(1) + "';")
+checked(insert(1, actor(3)))
+checked("update public.tournament_teams set status='withdrawn' where submitted_by='" + actor(3) + "';")
+barrier = threading.Barrier(2)
+def compete(statement):
+    barrier.wait(timeout=10)
+    return sql("set statement_timeout='10s'; " + statement)
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    results = list(pool.map(compete, [
+        "update public.tournament_teams set status='pending' where submitted_by='" + actor(1) + "';",
+        "update public.tournament_teams set series_id='" + series(1) + "' where submitted_by='" + actor(2) + "';",
+    ]))
+assert sum(r.returncode == 0 for r in results) == 1
+assert all("Tournament series is full" in r.stderr for r in results if r.returncode != 0)
+assert checked("select public.tournament_series_reserved_count('" + series(1) + "',null)") == "1"
+# Opposite moves in full series must fail without deadlocking.
+checked("truncate public.tournament_teams;")
+checked(insert(1, actor(1)))
+checked(insert(3, actor(2)))
+barrier = threading.Barrier(2)
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    results = list(pool.map(compete, [
+        "update public.tournament_teams set series_id='" + series(3) + "' where submitted_by='" + actor(1) + "';",
+        "update public.tournament_teams set series_id='" + series(1) + "' where submitted_by='" + actor(2) + "';",
+    ]))
+assert all(r.returncode != 0 and "Tournament series is full" in r.stderr for r in results)
+print("Concurrent moves and reactivation tests passed.", flush=True)
