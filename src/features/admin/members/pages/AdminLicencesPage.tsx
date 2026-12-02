@@ -69,7 +69,9 @@ export function AdminLicencesPage() {
   const [reviewDetails, setReviewDetails] = useState<ReviewDetailsDraft | null>(
     null,
   );
-  const [documentRequestId, setDocumentRequestId] = useState<string | null>(null);
+  const [documentRequestId, setDocumentRequestId] = useState<string | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -203,8 +205,9 @@ export function AdminLicencesPage() {
   ) => {
     event.preventDefault();
     if (busy) return;
-    const file = (event.currentTarget.elements.namedItem("document") as HTMLInputElement)
-      .files?.[0];
+    const file = (
+      event.currentTarget.elements.namedItem("document") as HTMLInputElement
+    ).files?.[0];
     if (!file) return;
     setBusy(true);
     setError("");
@@ -518,7 +521,9 @@ export function AdminLicencesPage() {
                     <Download aria-hidden="true" /> Voir le document
                   </button>
                 )}
-                {!["approved", "licensed", "cancelled"].includes(request.status) && (
+                {!["approved", "licensed", "cancelled"].includes(
+                  request.status,
+                ) && (
                   <button
                     type="button"
                     className="secondary"
