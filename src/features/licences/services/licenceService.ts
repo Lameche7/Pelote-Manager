@@ -248,18 +248,37 @@ export const licenceService = {
       error: userError,
     } = await supabase.auth.getUser();
     if (userError || !user) throw new Error("Connexion requise.");
+    const allowedTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+    const extensionTypes: Record<string, string> = {
+      pdf: "application/pdf",
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      png: "image/png",
+      webp: "image/webp",
+    };
+    const reportedType = file.type.toLowerCase();
+    const mimeType = reportedType === "image/jpg" ? "image/jpeg"
+      : !reportedType || reportedType === "application/octet-stream"
+        ? extensionTypes[file.name.split(".").pop()?.toLowerCase() ?? ""]
+        : reportedType;
+    if (!mimeType || !allowedTypes.includes(mimeType)) {
+      throw new Error("Choisissez un PDF ou une image JPEG, PNG ou WebP.");
+    }
+    if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+      throw new Error("Le document doit être non vide et ne pas dépasser 10 Mo.");
+    }
     const path = `requests/${user.id}/${requestId}/document`;
     const { error: uploadError } = await supabase.storage
       .from("licence-documents")
-      .upload(path, file, { upsert: true, contentType: file.type });
-    if (uploadError) throw new Error(uploadError.message);
+      .upload(path, file, { upsert: true, contentType: mimeType });
+    if (uploadError) throw new Error(`Le fichier n’a pas pu être envoyé : ${uploadError.message}`);
     const result = await rpc("attach_my_licence_document", {
       target_request_id: requestId,
       target_path: path,
       original_name: file.name,
-      mime_type: file.type,
+      mime_type: mimeType,
     });
-    if (result.error) throw new Error(result.error.message);
+    if (result.error) throw new Error(`Le document n’a pas pu être associé à la licence : ${result.error.message}`);
   },
 
   preparePayment: async (
