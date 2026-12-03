@@ -14,6 +14,7 @@ import {
 } from "@/features/admin/events/domain/eventDateTime";
 import {
   licenceService,
+  type AdminLicenceCampaignSummary,
   type AdminLicenceRequest,
   type AdminLicenceSettings,
 } from "@/features/licences/services/licenceService";
@@ -25,6 +26,19 @@ import { ROUTES } from "@/shared/config";
 import "./AdminLicencesPage.css";
 
 type Tab = "requests" | "settings";
+type RequestFilter =
+  | "all"
+  | "in_progress"
+  | "pending_documents"
+  | "pending_payment"
+  | "ready_for_review"
+  | "document_rejected"
+  | "approved"
+  | "licensed"
+  | "cancelled";
+
+const inProgress = (request: AdminLicenceRequest) =>
+  !["approved", "licensed", "cancelled"].includes(request.status);
 type ReviewDetailsAction = "reject" | "mark_licensed";
 type ReviewDetailsDraft = {
   requestId: string;
@@ -65,6 +79,10 @@ export function AdminLicencesPage() {
   const [settings, setSettings] = useState<AdminLicenceSettings | null>(null);
   const [requests, setRequests] = useState<AdminLicenceRequest[]>([]);
   const [seasonId, setSeasonId] = useState("");
+  const [requestsSeasonId, setRequestsSeasonId] = useState("");
+  const [requestFilter, setRequestFilter] = useState<RequestFilter>("all");
+  const [summaries, setSummaries] = useState<AdminLicenceCampaignSummary[]>([]);
+  const [summaryError, setSummaryError] = useState("");
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [reviewDetails, setReviewDetails] = useState<ReviewDetailsDraft | null>(
     null,
@@ -87,6 +105,28 @@ export function AdminLicencesPage() {
       ]);
       setSettings(nextSettings);
       setRequests(nextRequests);
+      setRequestsSeasonId(
+        (current) =>
+          (nextSettings.seasons.some((season) => season.id === current)
+            ? current
+            : nextSettings.seasons.find((season) =>
+                nextSettings.campaigns.some(
+                  (item) => item.seasonId === season.id && item.isOpen,
+                ),
+              )?.id) ||
+          nextSettings.seasons.find((season) => season.isActive)?.id ||
+          nextSettings.seasons[0]?.id ||
+          "",
+      );
+      setSummaryError("");
+      setSummaries([]);
+      try {
+        setSummaries(
+          await licenceService.getAdminCampaignSummary(nextSettings.clubId),
+        );
+      } catch {
+        setSummaryError("Indicateurs financiers et historiques indisponibles.");
+      }
       setSeasonId(
         (current) =>
           current ||
@@ -120,6 +160,67 @@ export function AdminLicencesPage() {
   }, [campaign?.isOpen, campaign?.updatedAt, seasonId]);
 
   const templateRequired = campaignOpen && !campaign?.applicationFormPath;
+  const seasonRequests = requests.filter(
+    (request) => request.seasonId === requestsSeasonId,
+  );
+  const activeRequests = seasonRequests.filter(
+    (request) => request.status !== "cancelled",
+  );
+  const visibleRequests = seasonRequests.filter(
+    (request) =>
+      requestFilter === "all" ||
+      (requestFilter === "in_progress"
+        ? inProgress(request)
+        : request.status === requestFilter),
+  );
+  const summary = summaries.find((item) => item.seasonId === requestsSeasonId);
+  const requestCampaign = settings?.campaigns.find(
+    (item) => item.seasonId === requestsSeasonId,
+  );
+  const expectedCents = activeRequests.reduce(
+    (total, request) => total + request.amountCents,
+    0,
+  );
+  const firstApplications = activeRequests.filter(
+    (request) => request.type === "first_application",
+  );
+  const firstApplicationCents = firstApplications.reduce(
+    (total, request) => total + request.amountCents,
+    0,
+  );
+  const renewalObjective =
+    summary?.previousLicensed != null && requestCampaign
+      ? summary.previousLicensed * requestCampaign.renewalPriceCents
+      : null;
+  const financialProgress =
+    summary && expectedCents > 0
+      ? Math.min(100, (100 * summary.receivedCents) / expectedCents)
+      : 0;
+  const counters: Array<{ label: string; filter: RequestFilter; count: number }> =
+    [
+      { label: "Demandes totales", filter: "all", count: seasonRequests.length },
+      {
+        label: "En cours",
+        filter: "in_progress",
+        count: seasonRequests.filter(inProgress).length,
+      },
+      ...(
+        [
+          ["Document attendu", "pending_documents"],
+          ["Paiement attendu", "pending_payment"],
+          ["À contrôler", "ready_for_review"],
+          ["Document refusé", "document_rejected"],
+          ["Dossiers validés", "approved"],
+          ["Licences enregistrées", "licensed"],
+          ["Annulées", "cancelled"],
+        ] as const
+      ).map(([label, filter]) => ({
+        label,
+        filter,
+        count: seasonRequests.filter((request) => request.status === filter)
+          .length,
+      })),
+    ];
 
   const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -315,6 +416,147 @@ export function AdminLicencesPage() {
         </p>
       )}
 
+      {!loading && tab === "requests" && settings && (
+        <section
+          className="admin-licences__panel admin-licences__dashboard"
+          aria-label="Suivi de la campagne"
+        >
+          <div className="admin-licences__dashboard-heading">
+            <h2>Suivi de la campagne</h2>
+            <label>
+              Saison des dossiers
+              <select
+                value={requestsSeasonId}
+                onChange={(event) => {
+                  setRequestsSeasonId(event.target.value);
+                  setRequestFilter("all");
+                }}
+              >
+                {settings.seasons.map((season) => (
+                  <option key={season.id} value={season.id}>
+                    {season.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => void load()}
+            >
+              Actualiser
+            </button>
+          </div>
+          <div className="admin-licences__metrics">
+            {counters.map(({ label, filter, count }) => (
+              <button
+                key={filter}
+                type="button"
+                className="secondary admin-licences__metric"
+                aria-pressed={requestFilter === filter}
+                onClick={() => setRequestFilter(filter)}
+              >
+                <span>{label}</span>
+                <strong>{count}</strong>
+              </button>
+            ))}
+          </div>
+          <small>
+            Les demandes en cours regroupent les documents et paiements attendus,
+            les documents refusés et les dossiers à contrôler.
+          </small>
+          <p>
+            {activeRequests.length - firstApplications.length} renouvellement(s)
+            · {firstApplications.length} première(s) demande(s) ·{" "}
+            {activeRequests.filter((request) => request.paymentStatus === "paid")
+              .length} dossier(s) avec paiement enregistré
+          </p>
+          {summaryError && <p role="status">{summaryError}</p>}
+          {summary && (
+            <>
+              <h3>Objectif de renouvellement</h3>
+              {summary.previousLicensed == null ? (
+                <p>Aucune saison précédente disponible pour la comparaison.</p>
+              ) : (
+                <>
+                  <p>Saison de référence : {summary.previousSeasonName}</p>
+                  <dl className="admin-licences__metrics">
+                    <div>
+                      <dt>Licenciés attendus (base historique)</dt>
+                      <dd>{summary.previousLicensed}</dd>
+                    </div>
+                    <div>
+                      <dt>Anciens licenciés renouvelés</dt>
+                      <dd>{summary.previousRenewed}</dd>
+                    </div>
+                    <div>
+                      <dt>Anciens licenciés sans demande ni renouvellement</dt>
+                      <dd>{summary.previousNotStarted}</dd>
+                    </div>
+                    <div>
+                      <dt>Licenciés de la saison (tous)</dt>
+                      <dd>{summary.currentLicensed}</dd>
+                    </div>
+                  </dl>
+                  <small>
+                    La référence historique ne constitue pas un engagement à
+                    renouveler. Les licences enregistrées hors campagne sont
+                    incluses dans les effectifs de saison.
+                  </small>
+                </>
+              )}
+              <h3>Suivi financier</h3>
+              <dl className="admin-licences__metrics">
+                <div>
+                  <dt>Attendu sur les dossiers actifs</dt>
+                  <dd>{euro(expectedCents)}</dd>
+                </div>
+                <div>
+                  <dt>Réglé (paiements réels)</dt>
+                  <dd>{euro(summary.receivedCents)}</dd>
+                </div>
+                <div>
+                  <dt>Reste à percevoir sur les dossiers actifs</dt>
+                  <dd>{euro(summary.remainingCents)}</dd>
+                </div>
+                {renewalObjective != null && (
+                  <>
+                    <div>
+                      <dt>Objectif si tous les anciens renouvellent</dt>
+                      <dd>{euro(renewalObjective)}</dd>
+                    </div>
+                    <div>
+                      <dt>Objectif avec les premières demandes</dt>
+                      <dd>{euro(renewalObjective + firstApplicationCents)}</dd>
+                    </div>
+                  </>
+                )}
+              </dl>
+              <progress
+                max={100}
+                value={financialProgress}
+                aria-label="Part réglée des dossiers actifs"
+              />
+              <small>
+                {Math.round(financialProgress)} % du montant attendu sur les
+                dossiers actifs réglé. Les paiements simulés et les dossiers
+                annulés sont exclus du montant réel affiché.
+              </small>
+              {summary.simulatedCents > 0 && (
+                <p>Paiements simulés : {euro(summary.simulatedCents)}</p>
+              )}
+              {summary.cancelledReceivedCents > 0 && (
+                <p>
+                  Paiements réels sur dossiers annulés :{" "}
+                  {euro(summary.cancelledReceivedCents)}
+                </p>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
       {loading ? (
         <p role="status">Chargement…</p>
       ) : tab === "settings" ? (
@@ -468,13 +710,13 @@ export function AdminLicencesPage() {
             <button disabled={busy || !seasonId}>Enregistrer</button>
           </footer>
         </form>
-      ) : requests.length === 0 ? (
+      ) : visibleRequests.length === 0 ? (
         <div className="admin-licences__panel">
-          <p>Aucun dossier de licence pour le moment.</p>
+          <p>Aucun dossier de licence pour cette sélection.</p>
         </div>
       ) : (
         <div className="admin-licences__requests">
-          {requests.map((request) => (
+          {visibleRequests.map((request) => (
             <article key={request.id} className="admin-licences__request">
               <header>
                 <div>
