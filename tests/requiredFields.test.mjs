@@ -78,7 +78,10 @@ test("signale les champs obligatoires dans Ma licence", () => {
   assert.match(licence, /Nom <RequiredFieldMark \/>/);
   assert.match(licence, /Date de naissance <RequiredFieldMark \/>/);
   assert.match(licence, /Sexe <RequiredFieldMark \/>/);
-  assert.match(licence, /Document à déposer <RequiredFieldMark \/>/);
+  assert.match(
+    licence,
+    /"Choisir un document"\}\{" "\}\s*<RequiredFieldMark \/>/,
+  );
   assert.match(licence, /Téléphone\s*\n\s*<input name="phone" type="tel" \/>/);
   assert.match(licence, /<RequiredFieldsNotice \/>/);
 });
