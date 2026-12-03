@@ -897,7 +897,10 @@ export function AdminTournamentTeamsPage({
                           className="admin-tournament-team-table__series"
                         >
                           <tr className="admin-tournament-team-table__series-heading">
-                            <th colSpan={financeClubId ? 8 : 7} scope="rowgroup">
+                            <th
+                              colSpan={financeClubId ? 8 : 7}
+                              scope="rowgroup"
+                            >
                               <strong>{series.name}</strong>
                               <span>
                                 {series.acceptedCount}/{series.capacity}{" "}
