@@ -557,7 +557,9 @@ export function MyLicencePage() {
                 </div>
                 {!documentReady &&
                   portal.request.payment?.status !== "paid" && (
-                    <p>Transmettez votre document avant de régler la licence.</p>
+                    <p>
+                      Transmettez votre document avant de régler la licence.
+                    </p>
                   )}
                 {portal.request.payment?.status === "paid" ? (
                   <strong>✓ Paiement reçu</strong>
