@@ -22,6 +22,9 @@ test("le suivi financier utilise le club autorisé en administration locale", ()
 
 test("les fonctions historiques gardent leur contexte local ou plateforme", () => {
   assert.match(page, /scopedClubId\s*\? createPlatformTournamentAdminService/);
-  assert.match(page, /adminTournamentTeamService\.get\(selectedId, scopedClubId\)/);
+  assert.match(
+    page,
+    /adminTournamentTeamService\.get\(selectedId, scopedClubId\)/,
+  );
   assert.match(page, /data && !scopedClubId &&/);
 });
