@@ -187,7 +187,7 @@ export const adminTournamentTeamService = {
       ),
       supabase.rpc(
         clubId
-          ? "admin_get_tournament_dated_availability_with_finals_minimum_for_club"
+          ? "admin_get_tournament_dated_availability_with_finals_minimum_for"
           : "admin_get_tournament_dated_availability_with_finals_minimum",
         {
           target_tournament_id: tournamentId,
