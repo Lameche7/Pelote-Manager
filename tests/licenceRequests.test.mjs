@@ -131,14 +131,23 @@ test("simule le paiement des licences sans appeler HelloAsso en mode test", () =
 test("dépose automatiquement le fichier et vérifie son rattachement avant confirmation", () => {
   assert.match(playerPage, /const file = event\.currentTarget\.files\?\.\[0\]/);
   assert.match(playerPage, /if \(file\) void uploadDocument\(file\)/);
-  assert.match(playerPage, /await licenceService\.uploadMyDocument\(request\.id, file\)/);
-  assert.match(playerPage, /await licenceService\.getMyPortal\(selectedClubId\)/);
+  assert.match(
+    playerPage,
+    /await licenceService\.uploadMyDocument\(request\.id, file\)/,
+  );
+  assert.match(
+    playerPage,
+    /await licenceService\.getMyPortal\(selectedClubId\)/,
+  );
   assert.match(playerPage, /refreshed\.request\.documentUploadedAt/);
   assert.match(playerPage, /Réessayer le dépôt/);
   assert.match(playerPage, /<progress aria-label=/);
-  assert.match(playerPage, /disabled=\{busy \|\| !documentReady/);
+  assert.match(playerPage, /disabled=\{\s*busy \|\|\s*!documentReady/);
   assert.match(playerPage, /payment\?\.status === "paid"/);
-  assert.doesNotMatch(playerPage, /onSubmit=\{\(event\) => void uploadDocument/);
+  assert.doesNotMatch(
+    playerPage,
+    /onSubmit=\{\(event\) => void uploadDocument/,
+  );
 });
 
 test("l'admin garde la validation finale de la licence", () => {
