@@ -142,7 +142,7 @@ test("dépose automatiquement le fichier et vérifie son rattachement avant conf
   assert.match(playerPage, /refreshed\.request\.documentUploadedAt/);
   assert.match(playerPage, /Réessayer le dépôt/);
   assert.match(playerPage, /<progress aria-label=/);
-  assert.match(playerPage, /disabled=\{\s*busy \|\|\s*!documentReady/);
+  assert.doesNotMatch(playerPage, /disabled=\{\s*busy \|\|\s*!documentReady/);
   assert.match(playerPage, /payment\?\.status === "paid"/);
   assert.doesNotMatch(
     playerPage,
@@ -157,4 +157,24 @@ test("l'admin garde la validation finale de la licence", () => {
   assert.match(workflowMigration, /first_licence_created_online/);
   assert.match(adminPage, /Confirmer le renouvellement/);
   assert.match(adminPage, /Enregistrer la licence/);
+});
+
+test("permet le paiement avant le justificatif sans valider le dossier", async () => {
+  const migration = await read(
+    "../supabase/migrations/20261203180000_allow_licence_payment_before_document.sql",
+  );
+  const payHandler = playerPage.slice(
+    playerPage.indexOf("const pay = async"),
+    playerPage.indexOf("return (\n    <UserSpaceShell>"),
+  );
+  assert.doesNotMatch(payHandler, /!documentReady|retryFile/);
+  assert.match(
+    playerPage,
+    /Votre paiement est reçu, mais votre dossier reste incomplet/,
+  );
+  assert.doesNotMatch(migration, /Transmettez votre document avant/);
+  assert.match(migration, /request_row.status = 'document_rejected'/);
+  assert.match(migration, /request_row.status='document_rejected'/);
+  assert.match(migration, /pending_documents/);
+  assert.match(migration, /request_row.document_uploaded_at is not null/);
 });
