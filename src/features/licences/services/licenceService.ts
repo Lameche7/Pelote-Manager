@@ -106,6 +106,20 @@ export type AdminLicenceSettings = {
   }>;
 };
 
+export type AdminLicenceCampaignSummary = {
+  seasonId: string;
+  previousSeasonName: string | null;
+  previousLicensed: number | null;
+  previousStarted: number;
+  previousRenewed: number;
+  previousNotStarted: number;
+  currentLicensed: number;
+  receivedCents: number;
+  simulatedCents: number;
+  cancelledReceivedCents: number;
+  remainingCents: number;
+};
+
 export type AdminLicenceRequest = {
   id: string;
   campaignId: string;
@@ -422,6 +436,13 @@ export const licenceService = {
     if (error) throw new Error(error.message);
     return path;
   },
+
+  getAdminCampaignSummary: async (clubId: string) =>
+    value<AdminLicenceCampaignSummary[]>(
+      await rpc("admin_get_licence_campaign_summary", {
+        target_club_id: clubId,
+      }),
+    ),
 
   listAdminRequests: async () =>
     value<AdminLicenceRequest[]>(await rpc("admin_list_licence_requests")),
