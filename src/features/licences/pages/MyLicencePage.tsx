@@ -554,14 +554,13 @@ export function MyLicencePage() {
                 <div className="my-licence__price">
                   {euro(portal.request.amountCents)}
                 </div>
-                {!documentReady &&
-                  portal.request.status !== "cancelled" && (
-                    <p className="my-licence__alert my-licence__alert--error">
-                      {portal.request.payment?.status === "paid"
-                        ? "Votre paiement est reçu, mais votre dossier reste incomplet. Transmettez un justificatif pour permettre au club de valider votre licence."
-                        : "Vous pouvez payer dès maintenant. Votre licence ne pourra être validée qu’après réception et contrôle de votre justificatif."}
-                    </p>
-                  )}
+                {!documentReady && portal.request.status !== "cancelled" && (
+                  <p className="my-licence__alert my-licence__alert--error">
+                    {portal.request.payment?.status === "paid"
+                      ? "Votre paiement est reçu, mais votre dossier reste incomplet. Transmettez un justificatif pour permettre au club de valider votre licence."
+                      : "Vous pouvez payer dès maintenant. Votre licence ne pourra être validée qu’après réception et contrôle de votre justificatif."}
+                  </p>
+                )}
                 {portal.request.payment?.status === "paid" ? (
                   <strong>✓ Paiement reçu</strong>
                 ) : portal.request.status === "approved" ||
