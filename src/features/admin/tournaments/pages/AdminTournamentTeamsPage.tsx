@@ -3,6 +3,7 @@ import {
   type TeamPayment,
 } from "@/features/admin/tournaments/components/AdminTournamentPaymentCell";
 import { supabase } from "@/infrastructure/supabase/client";
+import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
 import { AdminTournamentFinancePanel } from "@/features/admin/tournaments/components/AdminTournamentFinancePanel";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AdminTournamentPlayerFields } from "@/features/admin/tournaments/components/AdminTournamentPlayerFields";
@@ -121,6 +122,8 @@ export function AdminTournamentTeamsPage({
 }: {
   scopedClubId?: string;
 } = {}) {
+  const { access } = useAdminAccess();
+  const financeClubId = scopedClubId ?? access?.clubId;
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [payments, setPayments] = useState<TeamPayment[]>([]);
@@ -220,10 +223,16 @@ export function AdminTournamentTeamsPage({
     let active = true;
     setPayments([]);
     setPaymentError("");
-    if (!scopedClubId || !selectedId || loading) return;
+    if (
+      !financeClubId ||
+      !selectedId ||
+      loading ||
+      data?.tournament.id !== selectedId
+    )
+      return;
     void supabase
       .rpc("admin_list_tournament_stripe_payments_for_club", {
-        target_club_id: scopedClubId,
+        target_club_id: financeClubId,
         target_tournament_id: selectedId,
       })
       .then(({ data, error }) => {
@@ -237,7 +246,7 @@ export function AdminTournamentTeamsPage({
     return () => {
       active = false;
     };
-  }, [scopedClubId, selectedId, loading, data, paymentRevision]);
+  }, [financeClubId, selectedId, loading, data, paymentRevision]);
 
   const paymentsByTeam = useMemo(
     () => new Map(payments.map((payment) => [payment.team_id, payment])),
@@ -636,10 +645,10 @@ export function AdminTournamentTeamsPage({
             )}
           </div>
 
-          {data && scopedClubId && !loading && (
+          {data && financeClubId && !loading && (
             <AdminTournamentFinancePanel
-              key={`${scopedClubId}:${selectedId}:${paymentRevision}`}
-              clubId={scopedClubId}
+              key={`${financeClubId}:${selectedId}:${paymentRevision}`}
+              clubId={financeClubId}
               tournamentId={selectedId}
               revision={data}
             />
@@ -831,7 +840,7 @@ export function AdminTournamentTeamsPage({
                   <h2>Tableau des équipes</h2>
                 </div>
                 <small>{data.teams.length} équipe(s) au total</small>
-                {scopedClubId && (
+                {financeClubId && (
                   <button
                     type="button"
                     onClick={() => setPaymentRevision((value) => value + 1)}
@@ -841,7 +850,7 @@ export function AdminTournamentTeamsPage({
                 )}
               </header>
 
-              {scopedClubId && (
+              {financeClubId && (
                 <label>
                   <input
                     type="checkbox"
@@ -866,7 +875,7 @@ export function AdminTournamentTeamsPage({
                         <th scope="col">Disponibilités</th>
                         <th scope="col">Origine</th>
                         <th scope="col">Statut</th>
-                        {scopedClubId && <th scope="col">Règlement</th>}
+                        {financeClubId && <th scope="col">Règlement</th>}
                         <th scope="col">Actions</th>
                       </tr>
                     </thead>
@@ -888,7 +897,7 @@ export function AdminTournamentTeamsPage({
                           className="admin-tournament-team-table__series"
                         >
                           <tr className="admin-tournament-team-table__series-heading">
-                            <th colSpan={scopedClubId ? 8 : 7} scope="rowgroup">
+                            <th colSpan={financeClubId ? 8 : 7} scope="rowgroup">
                               <strong>{series.name}</strong>
                               <span>
                                 {series.acceptedCount}/{series.capacity}{" "}
@@ -899,7 +908,7 @@ export function AdminTournamentTeamsPage({
                           {seriesTeams.length === 0 ? (
                             <tr>
                               <td
-                                colSpan={scopedClubId ? 8 : 7}
+                                colSpan={financeClubId ? 8 : 7}
                                 className="admin-tournament-team-table__empty"
                               >
                                 {unpaidOnly
@@ -974,12 +983,12 @@ export function AdminTournamentTeamsPage({
                                     {teamStatusLabels[team.status]}
                                   </span>
                                 </td>
-                                {scopedClubId && (
+                                {financeClubId && (
                                   <td>
                                     {paymentsByTeam.has(team.id) ? (
                                       <AdminTournamentPaymentCell
                                         key={`${selectedId}:${team.id}`}
-                                        clubId={scopedClubId}
+                                        clubId={financeClubId}
                                         tournamentId={selectedId}
                                         payment={paymentsByTeam.get(team.id)!}
                                         disabled={
