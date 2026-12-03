@@ -145,3 +145,62 @@
     grid-template-columns: 1fr;
   }
 }
+
+.admin-licences__dashboard-heading {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+
+.admin-licences__dashboard-heading h2 {
+  flex: 1 1 220px;
+}
+
+.admin-licences__dashboard h2,
+.admin-licences__dashboard h3,
+.admin-licences__dashboard p {
+  margin: 0;
+}
+
+.admin-licences__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 0.65rem;
+  margin: 0;
+}
+
+.admin-licences__metric,
+.admin-licences__metrics > div {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  border-radius: 0.75rem;
+  padding: 0.8rem;
+  text-align: left;
+}
+
+.admin-licences__metric[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.admin-licences__metrics dt,
+.admin-licences__metric span {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.admin-licences__metrics dd,
+.admin-licences__metric strong {
+  margin: 0;
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.admin-licences__dashboard progress {
+  width: 100%;
+  height: 0.8rem;
+}
