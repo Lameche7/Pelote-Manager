@@ -168,7 +168,10 @@ test("permet le paiement avant le justificatif sans valider le dossier", async (
     playerPage.indexOf("return (\n    <UserSpaceShell>"),
   );
   assert.doesNotMatch(payHandler, /!documentReady|retryFile/);
-  assert.match(playerPage, /Votre paiement est reçu, mais votre dossier reste incomplet/);
+  assert.match(
+    playerPage,
+    /Votre paiement est reçu, mais votre dossier reste incomplet/,
+  );
   assert.doesNotMatch(migration, /Transmettez votre document avant/);
   assert.match(migration, /request_row.status = 'document_rejected'/);
   assert.match(migration, /request_row.status='document_rejected'/);
