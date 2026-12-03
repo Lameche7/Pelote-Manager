@@ -196,31 +196,34 @@ export function AdminLicencesPage() {
     summary && expectedCents > 0
       ? Math.min(100, (100 * summary.receivedCents) / expectedCents)
       : 0;
-  const counters: Array<{ label: string; filter: RequestFilter; count: number }> =
-    [
-      { label: "Demandes totales", filter: "all", count: seasonRequests.length },
-      {
-        label: "En cours",
-        filter: "in_progress",
-        count: seasonRequests.filter(inProgress).length,
-      },
-      ...(
-        [
-          ["Document attendu", "pending_documents"],
-          ["Paiement attendu", "pending_payment"],
-          ["À contrôler", "ready_for_review"],
-          ["Document refusé", "document_rejected"],
-          ["Dossiers validés", "approved"],
-          ["Licences enregistrées", "licensed"],
-          ["Annulées", "cancelled"],
-        ] as const
-      ).map(([label, filter]) => ({
-        label,
-        filter,
-        count: seasonRequests.filter((request) => request.status === filter)
-          .length,
-      })),
-    ];
+  const counters: Array<{
+    label: string;
+    filter: RequestFilter;
+    count: number;
+  }> = [
+    { label: "Demandes totales", filter: "all", count: seasonRequests.length },
+    {
+      label: "En cours",
+      filter: "in_progress",
+      count: seasonRequests.filter(inProgress).length,
+    },
+    ...(
+      [
+        ["Document attendu", "pending_documents"],
+        ["Paiement attendu", "pending_payment"],
+        ["À contrôler", "ready_for_review"],
+        ["Document refusé", "document_rejected"],
+        ["Dossiers validés", "approved"],
+        ["Licences enregistrées", "licensed"],
+        ["Annulées", "cancelled"],
+      ] as const
+    ).map(([label, filter]) => ({
+      label,
+      filter,
+      count: seasonRequests.filter((request) => request.status === filter)
+        .length,
+    })),
+  ];
 
   const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -463,14 +466,18 @@ export function AdminLicencesPage() {
             ))}
           </div>
           <small>
-            Les demandes en cours regroupent les documents et paiements attendus,
-            les documents refusés et les dossiers à contrôler.
+            Les demandes en cours regroupent les documents et paiements
+            attendus, les documents refusés et les dossiers à contrôler.
           </small>
           <p>
             {activeRequests.length - firstApplications.length} renouvellement(s)
             · {firstApplications.length} première(s) demande(s) ·{" "}
-            {activeRequests.filter((request) => request.paymentStatus === "paid")
-              .length} dossier(s) avec paiement enregistré
+            {
+              activeRequests.filter(
+                (request) => request.paymentStatus === "paid",
+              ).length
+            }{" "}
+            dossier(s) avec paiement enregistré
           </p>
           {summaryError && <p role="status">{summaryError}</p>}
           {summary && (
