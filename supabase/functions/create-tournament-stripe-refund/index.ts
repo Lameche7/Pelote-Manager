@@ -25,7 +25,8 @@ Deno.serve(async (request) => {
     if (
       Deno.env.get("TOURNAMENT_STRIPE_MODE") !== "live" ||
       Deno.env.get("TOURNAMENT_STRIPE_REFUNDS_ENABLED") !== "true" ||
-      !key?.startsWith("sk_live_") ||
+      !key ||
+      !/^(sk|rk)_live_/.test(key) ||
       !url ||
       !anonKey ||
       !serviceKey
