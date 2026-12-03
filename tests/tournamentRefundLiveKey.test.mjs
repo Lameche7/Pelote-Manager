@@ -11,8 +11,10 @@ const source = await readFile(
 );
 
 test("refunds accept live restricted keys without enabling test keys", () => {
-  assert.ok(source.includes('!/^(sk|rk)_live_/.test(key)'));
-  assert.ok(source.includes('Deno.env.get("TOURNAMENT_STRIPE_MODE") !== "live"'));
+  assert.ok(source.includes("!/^(sk|rk)_live_/.test(key)"));
+  assert.ok(
+    source.includes('Deno.env.get("TOURNAMENT_STRIPE_MODE") !== "live"'),
+  );
   assert.ok(
     source.includes(
       'Deno.env.get("TOURNAMENT_STRIPE_REFUNDS_ENABLED") !== "true"',
