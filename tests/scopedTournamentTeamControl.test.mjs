@@ -10,7 +10,6 @@ test("team administration uses explicit club RPCs when scoped", async () => {
   );
   for (const rpc of [
     "admin_list_tournament_teams_v3",
-    "admin_get_tournament_dated_availability_with_finals_minimum",
     "admin_search_tournament_members",
     "admin_get_tournament_team_dated_availability",
     "admin_save_tournament_team_v5",
@@ -20,6 +19,16 @@ test("team administration uses explicit club RPCs when scoped", async () => {
     assert.ok(service.includes('"' + rpc + '_for_club"'));
     assert.ok(service.includes('"' + rpc + '"'));
   }
+  assert.ok(
+    service.includes(
+      '"admin_get_tournament_dated_availability_with_finals_minimum_for"',
+    ),
+  );
+  assert.ok(
+    service.includes(
+      '"admin_get_tournament_dated_availability_with_finals_minimum"',
+    ),
+  );
   assert.match(service, /target_club_id: clubId/);
   assert.match(service, /if \(clubId\) \{\s*throw new Error\(/);
 });
