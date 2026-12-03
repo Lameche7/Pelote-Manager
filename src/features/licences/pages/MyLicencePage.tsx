@@ -234,13 +234,11 @@ export function MyLicencePage() {
   const pay = async () => {
     if (
       !portal?.request ||
-      !documentReady ||
       busy ||
       uploading ||
       uploadLock.current ||
-      retryFile ||
       portal.request.payment?.status === "paid" ||
-      portal.request.status === "cancelled"
+      ["approved", "licensed", "cancelled"].includes(portal.request.status)
     )
       return;
     setBusy(true);
@@ -362,7 +360,8 @@ export function MyLicencePage() {
               <h2>Renouveler ma licence {portal.campaign.seasonName}</h2>
               <p>
                 Pour un renouvellement, il vous suffit de déposer votre
-                certificat médical puis de régler la licence.
+                certificat médical et régler la licence, dans l’ordre de votre
+                choix.
               </p>
               <div className="my-licence__price">{euro(amount)}</div>
               {portal.campaign.instructions && (
@@ -383,7 +382,7 @@ export function MyLicencePage() {
               <p>
                 Téléchargez d’abord le formulaire FFPB, complétez-le et
                 faites-le viser si nécessaire. Vous pourrez ensuite le déposer
-                ici et payer votre licence.
+                ici. Vous pouvez régler votre licence avant ou après le dépôt.
               </p>
               <div className="my-licence__actions">
                 <button
@@ -556,9 +555,11 @@ export function MyLicencePage() {
                   {euro(portal.request.amountCents)}
                 </div>
                 {!documentReady &&
-                  portal.request.payment?.status !== "paid" && (
-                    <p>
-                      Transmettez votre document avant de régler la licence.
+                  portal.request.status !== "cancelled" && (
+                    <p className="my-licence__alert my-licence__alert--error">
+                      {portal.request.payment?.status === "paid"
+                        ? "Votre paiement est reçu, mais votre dossier reste incomplet. Transmettez un justificatif pour permettre au club de valider votre licence."
+                        : "Vous pouvez payer dès maintenant. Votre licence ne pourra être validée qu’après réception et contrôle de votre justificatif."}
                     </p>
                   )}
                 {portal.request.payment?.status === "paid" ? (
@@ -567,12 +568,7 @@ export function MyLicencePage() {
                   portal.request.status === "licensed" ? null : (
                   <button
                     type="button"
-                    disabled={
-                      busy ||
-                      !documentReady ||
-                      Boolean(retryFile) ||
-                      portal.request.status === "cancelled"
-                    }
+                    disabled={busy || portal.request.status === "cancelled"}
                     onClick={() => void pay()}
                   >
                     {paymentMode === "test"
