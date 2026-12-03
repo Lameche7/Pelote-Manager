@@ -136,15 +136,41 @@ Deno.serve(async (request) => {
           }),
           signal: AbortSignal.timeout(15000),
         });
-    if (!response.ok)
+    if (!response.ok) {
+      // Only record bounded provider identifiers, never response messages or keys.
+      const failure = await response.json().catch(() => null);
+      const safeCode = (value: unknown) =>
+        typeof value === "string" && /^[a-z_]{1,80}$/.test(value)
+          ? value
+          : null;
+      const requestId = response.headers.get("request-id");
+      console.warn("tournament_refund_provider_error", {
+        refundId: id,
+        httpStatus: response.status,
+        errorType: safeCode(failure?.error?.type),
+        errorCode: safeCode(failure?.error?.code),
+        requestId:
+          requestId && /^req_[A-Za-z0-9]{1,100}$/.test(requestId)
+            ? requestId
+            : null,
+      });
       return json({ refundId: id, status: "verification_required" }, 502);
+    }
     const result = await response.json();
     if (
       result.object !== "refund" ||
       result.metadata?.pilotoki_refund_id !== id ||
       (refund.stripe_refund_id && result.id !== refund.stripe_refund_id)
-    )
+    ) {
+      console.warn("tournament_refund_provider_response_mismatch", {
+        refundId: id,
+        objectMatches: result.object === "refund",
+        metadataMatches: result.metadata?.pilotoki_refund_id === id,
+        existingRefundMatches:
+          !refund.stripe_refund_id || result.id === refund.stripe_refund_id,
+      });
       return json({ refundId: id, status: "verification_required" }, 502);
+    }
     const { data: status, error: recordError } = await admin.rpc(
       "record_tournament_stripe_refund",
       {
@@ -158,8 +184,13 @@ Deno.serve(async (request) => {
         provider_status: result.status,
       },
     );
-    if (recordError)
+    if (recordError) {
+      console.warn("tournament_refund_record_error", {
+        refundId: id,
+        code: recordError.code,
+      });
       return json({ refundId: id, status: "verification_required" }, 502);
+    }
     return json({ refundId: id, status });
   } catch {
     return json(
