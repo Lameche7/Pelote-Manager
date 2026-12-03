@@ -51,12 +51,16 @@ export function MyLicencePage() {
   const [uploading, setUploading] = useState(false);
   const [retryFile, setRetryFile] = useState<File | null>(null);
   const uploadLock = useRef(false);
-  const documentReady = Boolean(portal?.request?.documentPath && portal.request.documentUploadedAt && portal.request.status !== "document_rejected");
+  const documentReady = Boolean(
+    portal?.request?.documentPath &&
+    portal.request.documentUploadedAt &&
+    portal.request.status !== "document_rejected",
+  );
 
   const load = async (preferredClubId?: string) => {
     setLoading(true);
     setError("");
-    setMessage("");
+    setPortal(null);
     setRetryFile(null);
     try {
       const nextClubOptions = await licenceService.listMyClubs();
@@ -177,14 +181,24 @@ export function MyLicencePage() {
     try {
       await licenceService.uploadMyDocument(request.id, file);
       const refreshed = await licenceService.getMyPortal(selectedClubId);
-      if (refreshed.request?.id !== request.id || !refreshed.request.documentPath || !refreshed.request.documentUploadedAt || refreshed.request.documentOriginalName !== file.name || refreshed.request.status === "document_rejected") {
+      if (
+        refreshed.request?.id !== request.id ||
+        !refreshed.request.documentPath ||
+        !refreshed.request.documentUploadedAt ||
+        refreshed.request.documentOriginalName !== file.name.trim() ||
+        refreshed.request.status === "document_rejected"
+      ) {
         throw new Error("Le dépôt n’a pas pu être confirmé. Réessayez.");
       }
       setPortal(refreshed);
       setRetryFile(null);
       setMessage("Document transmis au club.");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Impossible d’envoyer le document.");
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Impossible d’envoyer le document.",
+      );
     } finally {
       uploadLock.current = false;
       setUploading(false);
@@ -218,12 +232,27 @@ export function MyLicencePage() {
   };
 
   const pay = async () => {
-    if (!portal?.request || !documentReady || uploading || uploadLock.current || retryFile || portal.request.payment?.status === "paid") return;
+    if (
+      !portal?.request ||
+      !documentReady ||
+      busy ||
+      uploading ||
+      uploadLock.current ||
+      retryFile ||
+      portal.request.payment?.status === "paid" ||
+      portal.request.status === "cancelled"
+    )
+      return;
     setBusy(true);
     setError("");
     setMessage("");
     try {
       const prepared = await licenceService.preparePayment(portal.request.id);
+      if (prepared.alreadyPaid) {
+        await load(selectedClubId);
+        setMessage("Paiement déjà reçu. Aucun nouveau règlement nécessaire.");
+        return;
+      }
       if (prepared.mode === "test") {
         await simulatePayment(prepared.paymentId);
         return;
@@ -270,7 +299,10 @@ export function MyLicencePage() {
             <select
               value={selectedClubId}
               disabled={loading || busy}
-              onChange={(event) => void load(event.target.value)}
+              onChange={(event) => {
+                setMessage("");
+                void load(event.target.value);
+              }}
             >
               {clubOptions.map((club) => (
                 <option key={club.clubId} value={club.clubId}>
@@ -462,7 +494,10 @@ export function MyLicencePage() {
                     "Aucun document transmis"}
                 </p>
                 {documentReady && !uploading && !retryFile && (
-                  <p className="my-licence__alert" role="status" style={{ color: "var(--success, #15803d)" }}>
+                  <p
+                    className="my-licence__alert my-licence__alert--success"
+                    role="status"
+                  >
                     ✓ Document transmis au club
                   </p>
                 )}
@@ -471,7 +506,10 @@ export function MyLicencePage() {
                   portal.request.status !== "cancelled" && (
                     <div className="my-licence__form">
                       <label>
-                        {portal.request.documentPath ? "Remplacer le document" : "Choisir un document"} <RequiredFieldMark />
+                        {portal.request.documentPath
+                          ? "Remplacer le document"
+                          : "Choisir un document"}{" "}
+                        <RequiredFieldMark />
                         <input
                           name="document"
                           type="file"
@@ -484,14 +522,26 @@ export function MyLicencePage() {
                           }}
                         />
                       </label>
+                      {retryFile && (
+                        <p className="my-licence__upload-filename">
+                          {retryFile.name}
+                        </p>
+                      )}
                       {uploading && (
-                        <div role="status">
+                        <div
+                          className="my-licence__upload-progress"
+                          role="status"
+                        >
                           Envoi du document en cours…
                           <progress aria-label="Téléchargement du document" />
                         </div>
                       )}
                       {retryFile && !uploading && (
-                        <button type="button" disabled={busy} onClick={() => void uploadDocument(retryFile)}>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void uploadDocument(retryFile)}
+                        >
                           Réessayer le dépôt
                         </button>
                       )}
@@ -505,16 +555,22 @@ export function MyLicencePage() {
                 <div className="my-licence__price">
                   {euro(portal.request.amountCents)}
                 </div>
-                {!documentReady && portal.request.payment?.status !== "paid" && (
-                  <p>Transmettez votre document avant de régler la licence.</p>
-                )}
+                {!documentReady &&
+                  portal.request.payment?.status !== "paid" && (
+                    <p>Transmettez votre document avant de régler la licence.</p>
+                  )}
                 {portal.request.payment?.status === "paid" ? (
                   <strong>✓ Paiement reçu</strong>
                 ) : portal.request.status === "approved" ||
                   portal.request.status === "licensed" ? null : (
                   <button
                     type="button"
-                    disabled={busy || !documentReady || Boolean(retryFile) || portal.request.status === "cancelled"}
+                    disabled={
+                      busy ||
+                      !documentReady ||
+                      Boolean(retryFile) ||
+                      portal.request.status === "cancelled"
+                    }
                     onClick={() => void pay()}
                   >
                     {paymentMode === "test"
