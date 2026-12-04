@@ -922,8 +922,8 @@ export function AdminLicencesPage() {
                                   })
                                 }
                               >
-                                <BadgeCheck aria-hidden="true" /> Enregistrer la
-                                licence
+                                <BadgeCheck aria-hidden="true" />{" "}
+                                {"Enregistrer la licence"}
                               </button>
                             ))}
                         </div>
