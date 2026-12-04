@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   BadgeCheck,
   CalendarPlus,
@@ -81,6 +81,8 @@ export function AdminLicencesPage() {
   const [seasonId, setSeasonId] = useState("");
   const [requestsSeasonId, setRequestsSeasonId] = useState("");
   const [requestFilter, setRequestFilter] = useState<RequestFilter>("all");
+  const [search, setSearch] = useState("");
+  const [ascending, setAscending] = useState(true);
   const [summaries, setSummaries] = useState<AdminLicenceCampaignSummary[]>([]);
   const [summaryError, setSummaryError] = useState("");
   const [campaignOpen, setCampaignOpen] = useState(false);
@@ -166,13 +168,36 @@ export function AdminLicencesPage() {
   const activeRequests = seasonRequests.filter(
     (request) => request.status !== "cancelled",
   );
-  const visibleRequests = seasonRequests.filter(
-    (request) =>
-      requestFilter === "all" ||
-      (requestFilter === "in_progress"
-        ? inProgress(request)
-        : request.status === requestFilter),
-  );
+  const normalize = (value: string) =>
+    value
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLowerCase();
+  const searchTerm = normalize(search.trim());
+  const visibleRequests = seasonRequests
+    .filter(
+      (request) =>
+        (requestFilter === "all" ||
+          (requestFilter === "in_progress"
+            ? inProgress(request)
+            : request.status === requestFilter)) &&
+        normalize(
+          [
+            request.lastName,
+            request.firstName,
+            request.email,
+            request.licenceNumber,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        ).includes(searchTerm),
+    )
+    .sort((a, b) => {
+      const order =
+        a.lastName.localeCompare(b.lastName, "fr") ||
+        a.firstName.localeCompare(b.firstName, "fr");
+      return ascending ? order : -order;
+    });
   const summary = summaries.find((item) => item.seasonId === requestsSeasonId);
   const requestCampaign = settings?.campaigns.find(
     (item) => item.seasonId === requestsSeasonId,
@@ -465,7 +490,7 @@ export function AdminLicencesPage() {
               </button>
             ))}
           </div>
-          <small>
+          <small className="admin-licences__metric-note">
             Les demandes en cours regroupent les documents et paiements
             attendus, les documents refusés et les dossiers à contrôler.
           </small>
@@ -717,215 +742,307 @@ export function AdminLicencesPage() {
             <button disabled={busy || !seasonId}>Enregistrer</button>
           </footer>
         </form>
-      ) : visibleRequests.length === 0 ? (
-        <div className="admin-licences__panel">
-          <p>Aucun dossier de licence pour cette sélection.</p>
-        </div>
       ) : (
         <div className="admin-licences__requests">
-          {visibleRequests.map((request) => (
-            <article key={request.id} className="admin-licences__request">
-              <header>
-                <div>
-                  <span>
-                    {typeLabel(request)} · {request.seasonName}
-                  </span>
-                  <h2>
-                    {request.firstName} {request.lastName}
-                  </h2>
-                  <small>
-                    {request.licenceNumber
-                      ? `Licence ${request.licenceNumber}`
-                      : request.email}
-                  </small>
-                </div>
-                <strong>{statusLabel(request)}</strong>
-              </header>
-              <dl>
-                <div>
-                  <dt>Document</dt>
-                  <dd>{request.documentOriginalName ?? "Manquant"}</dd>
-                </div>
-                <div>
-                  <dt>Paiement</dt>
-                  <dd>
-                    {request.paymentStatus === "paid"
-                      ? `Payé · ${euro(request.amountCents)}`
-                      : `À régler · ${euro(request.amountCents)}`}
-                  </dd>
-                </div>
-              </dl>
-              {request.rejectionReason && (
-                <p className="admin-licences__warning">
-                  <FileWarning aria-hidden="true" /> {request.rejectionReason}
-                </p>
-              )}
-              <footer>
-                {request.documentPath && (
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => void openDocument(request)}
+          <div className="admin-licences__toolbar">
+            <label>
+              Rechercher un licencié
+              <input
+                type="search"
+                placeholder="Nom, prénom, e-mail ou licence"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </label>
+            <span role="status">{visibleRequests.length} dossier(s)</span>
+          </div>
+          <div className="admin-licences__table-scroll">
+            <table className="admin-licences__table">
+              <thead>
+                <tr>
+                  <th
+                    scope="col"
+                    aria-sort={ascending ? "ascending" : "descending"}
                   >
-                    <Download aria-hidden="true" /> Voir le document
-                  </button>
-                )}
-                {!["approved", "licensed", "cancelled"].includes(
-                  request.status,
-                ) && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => setDocumentRequestId(request.id)}
-                  >
-                    {request.documentPath
-                      ? "Remplacer le document"
-                      : "Ajouter un document"}
-                  </button>
-                )}
-                {request.status === "ready_for_review" && (
-                  <>
-                    <button
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        setReviewDetails({
-                          requestId: request.id,
-                          action: "reject",
-                          value: "",
-                        })
-                      }
-                    >
-                      Refuser le document
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => void review(request, "approve")}
-                    >
-                      Valider le dossier
-                    </button>
-                  </>
-                )}
-                {request.status === "approved" &&
-                  (request.type === "renewal" ? (
-                    <button
-                      disabled={busy}
-                      onClick={() => void review(request, "mark_licensed")}
-                    >
-                      <BadgeCheck aria-hidden="true" />{" "}
-                      {"Confirmer le renouvellement"}
-                    </button>
-                  ) : (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        setReviewDetails({
-                          requestId: request.id,
-                          action: "mark_licensed",
-                          value: "",
-                        })
-                      }
-                    >
-                      <BadgeCheck aria-hidden="true" /> Enregistrer la licence
-                    </button>
-                  ))}
-              </footer>
-
-              {documentRequestId === request.id && (
-                <form
-                  className="admin-licences__panel"
-                  onSubmit={(event) => void uploadDocument(event, request)}
-                >
-                  <label>
-                    Document du licencié
-                    <input
-                      name="document"
-                      type="file"
-                      accept="application/pdf,image/jpeg,image/png,image/webp"
-                      required
-                    />
-                  </label>
-                  <footer>
-                    <button type="submit" disabled={busy}>
-                      Enregistrer le document
-                    </button>
                     <button
                       type="button"
                       className="secondary"
-                      disabled={busy}
-                      onClick={() => setDocumentRequestId(null)}
+                      onClick={() => setAscending((value) => !value)}
                     >
-                      Annuler
+                      Licencié {ascending ? "↑" : "↓"}
                     </button>
-                  </footer>
-                </form>
-              )}
+                  </th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Document</th>
+                  <th scope="col">Paiement</th>
+                  <th scope="col">Statut</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleRequests.length === 0 && (
+                  <tr>
+                    <td colSpan={6}>
+                      Aucun dossier de licence pour cette sélection.
+                    </td>
+                  </tr>
+                )}
+                {visibleRequests.map((request) => (
+                  <Fragment key={request.id}>
+                    <tr>
+                      <th scope="row">
+                        {request.lastName} {request.firstName}
+                        <small>
+                          {request.licenceNumber
+                            ? `Licence ${request.licenceNumber}`
+                            : request.email}
+                        </small>
+                      </th>
+                      <td title={typeLabel(request)}>
+                        {request.type === "renewal" ? "Renouv." : "Première"}
+                      </td>
+                      <td>
+                        <span
+                          className="admin-licences__state"
+                          data-state={
+                            request.status === "document_rejected"
+                              ? "warning"
+                              : request.documentPath
+                                ? "success"
+                                : "warning"
+                          }
+                        >
+                          {request.status === "document_rejected"
+                            ? "Refusé"
+                            : request.documentPath
+                              ? "Reçu"
+                              : "Manquant"}
+                        </span>
+                        {request.documentOriginalName && (
+                          <small title={request.documentOriginalName}>
+                            {request.documentOriginalName}
+                          </small>
+                        )}
+                      </td>
+                      <td>
+                        <span
+                          className="admin-licences__state"
+                          data-state={
+                            request.paymentStatus === "paid"
+                              ? "success"
+                              : "warning"
+                          }
+                        >
+                          {request.paymentStatus === "paid"
+                            ? "Payé"
+                            : request.paymentStatus === "refunded"
+                              ? "Remboursé"
+                              : request.status === "cancelled"
+                                ? "Annulé"
+                                : "À régler"}
+                        </span>
+                        <small>{euro(request.amountCents)}</small>
+                      </td>
+                      <td>
+                        <strong>{statusLabel(request)}</strong>
+                        {request.rejectionReason && (
+                          <small className="admin-licences__warning">
+                            <FileWarning aria-hidden="true" />{" "}
+                            {request.rejectionReason}
+                          </small>
+                        )}
+                      </td>
+                      <td>
+                        <div className="admin-licences__row-actions">
+                          {request.documentPath && (
+                            <button
+                              className="secondary"
+                              disabled={busy}
+                              onClick={() => void openDocument(request)}
+                            >
+                              <Download aria-hidden="true" /> Voir
+                            </button>
+                          )}
+                          {!["approved", "licensed", "cancelled"].includes(
+                            request.status,
+                          ) && (
+                            <button
+                              type="button"
+                              className="secondary"
+                              disabled={busy}
+                              onClick={() => setDocumentRequestId(request.id)}
+                            >
+                              {request.documentPath
+                                ? "Remplacer le document"
+                                : "Ajouter un document"}
+                            </button>
+                          )}
+                          {request.status === "ready_for_review" && (
+                            <>
+                              <button
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() =>
+                                  setReviewDetails({
+                                    requestId: request.id,
+                                    action: "reject",
+                                    value: "",
+                                  })
+                                }
+                              >
+                                Refuser le document
+                              </button>
+                              <button
+                                disabled={busy}
+                                onClick={() => void review(request, "approve")}
+                              >
+                                Valider le dossier
+                              </button>
+                            </>
+                          )}
+                          {request.status === "approved" &&
+                            (request.type === "renewal" ? (
+                              <button
+                                disabled={busy}
+                                onClick={() =>
+                                  void review(request, "mark_licensed")
+                                }
+                              >
+                                <BadgeCheck aria-hidden="true" />{" "}
+                                {"Confirmer le renouvellement"}
+                              </button>
+                            ) : (
+                              <button
+                                disabled={busy}
+                                onClick={() =>
+                                  setReviewDetails({
+                                    requestId: request.id,
+                                    action: "mark_licensed",
+                                    value: "",
+                                  })
+                                }
+                              >
+                                <BadgeCheck aria-hidden="true" />{" "}
+                                {"Enregistrer la licence"}
+                              </button>
+                            ))}
+                        </div>
+                      </td>
+                    </tr>
+                    {(documentRequestId === request.id ||
+                      reviewDetails?.requestId === request.id) && (
+                      <tr>
+                        <td colSpan={6}>
+                          {documentRequestId === request.id && (
+                            <form
+                              className="admin-licences__panel"
+                              onSubmit={(event) =>
+                                void uploadDocument(event, request)
+                              }
+                            >
+                              <label>
+                                Document du licencié
+                                <input
+                                  name="document"
+                                  type="file"
+                                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                                  required
+                                />
+                              </label>
+                              <footer>
+                                <button type="submit" disabled={busy}>
+                                  Enregistrer le document
+                                </button>
+                                <button
+                                  type="button"
+                                  className="secondary"
+                                  disabled={busy}
+                                  onClick={() => setDocumentRequestId(null)}
+                                >
+                                  Annuler
+                                </button>
+                              </footer>
+                            </form>
+                          )}
 
-              {reviewDetails?.requestId === request.id && (
-                <form
-                  className="admin-licences__panel"
-                  onSubmit={(event) => void submitReviewDetails(event, request)}
-                >
-                  <RequiredFieldsNotice />
-                  {reviewDetails.action === "reject" ? (
-                    <label>
-                      <span>
-                        Motif du refus <RequiredFieldMark />
-                      </span>
-                      <textarea
-                        rows={3}
-                        value={reviewDetails.value}
-                        onChange={(event) =>
-                          setReviewDetails((current) =>
-                            current
-                              ? { ...current, value: event.target.value }
-                              : current,
-                          )
-                        }
-                        required
-                        autoFocus
-                      />
-                    </label>
-                  ) : (
-                    <label>
-                      <span>
-                        Numéro de licence FFPB <RequiredFieldMark />
-                      </span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        value={reviewDetails.value}
-                        onChange={(event) =>
-                          setReviewDetails((current) =>
-                            current
-                              ? { ...current, value: event.target.value }
-                              : current,
-                          )
-                        }
-                        required
-                        autoFocus
-                      />
-                    </label>
-                  )}
-                  <footer>
-                    <button type="submit" disabled={busy}>
-                      Confirmer
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() => setReviewDetails(null)}
-                    >
-                      Annuler
-                    </button>
-                  </footer>
-                </form>
-              )}
-            </article>
-          ))}
+                          {reviewDetails?.requestId === request.id && (
+                            <form
+                              className="admin-licences__panel"
+                              onSubmit={(event) =>
+                                void submitReviewDetails(event, request)
+                              }
+                            >
+                              <RequiredFieldsNotice />
+                              {reviewDetails.action === "reject" ? (
+                                <label>
+                                  <span>
+                                    Motif du refus <RequiredFieldMark />
+                                  </span>
+                                  <textarea
+                                    rows={3}
+                                    value={reviewDetails.value}
+                                    onChange={(event) =>
+                                      setReviewDetails((current) =>
+                                        current
+                                          ? {
+                                              ...current,
+                                              value: event.target.value,
+                                            }
+                                          : current,
+                                      )
+                                    }
+                                    required
+                                    autoFocus
+                                  />
+                                </label>
+                              ) : (
+                                <label>
+                                  <span>
+                                    Numéro de licence FFPB <RequiredFieldMark />
+                                  </span>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoComplete="off"
+                                    value={reviewDetails.value}
+                                    onChange={(event) =>
+                                      setReviewDetails((current) =>
+                                        current
+                                          ? {
+                                              ...current,
+                                              value: event.target.value,
+                                            }
+                                          : current,
+                                      )
+                                    }
+                                    required
+                                    autoFocus
+                                  />
+                                </label>
+                              )}
+                              <footer>
+                                <button type="submit" disabled={busy}>
+                                  Confirmer
+                                </button>
+                                <button
+                                  type="button"
+                                  className="secondary"
+                                  disabled={busy}
+                                  onClick={() => setReviewDetails(null)}
+                                >
+                                  Annuler
+                                </button>
+                              </footer>
+                            </form>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </section>
