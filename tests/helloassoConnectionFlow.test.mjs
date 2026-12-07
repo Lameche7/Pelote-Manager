@@ -117,7 +117,12 @@ test("rejects foreign binding and consumes authorization only once", async () =>
     { redirectUri: "https://example.test/other" },
   ]) {
     await assert.rejects(
-      finishHelloAssoConnection({ ...binding, ...patch }, state, "code", f.deps),
+      finishHelloAssoConnection(
+        { ...binding, ...patch },
+        state,
+        "code",
+        f.deps,
+      ),
       /Invalid authorization/,
     );
   }
@@ -133,7 +138,10 @@ test("rejects foreign binding and consumes authorization only once", async () =>
 test("denies initiation without administrator rights", async () => {
   const f = fixture();
   f.deny();
-  await assert.rejects(beginHelloAssoConnection(binding, f.deps), /Access denied/);
+  await assert.rejects(
+    beginHelloAssoConnection(binding, f.deps),
+    /Access denied/,
+  );
   assert.equal(f.exchanges, 0);
 });
 
