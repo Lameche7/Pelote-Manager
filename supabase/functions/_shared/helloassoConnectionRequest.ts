@@ -40,7 +40,8 @@ export async function handleHelloAssoConnectionRequest(
   deps: Dependencies,
 ): Promise<Response> {
   if (!deps.enabled) return json({ error: "Connection unavailable" }, 503);
-  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (request.method !== "POST")
+    return json({ error: "Method not allowed" }, 405);
   if (!request.headers.get("authorization")?.startsWith("Bearer ")) {
     return json({ error: "Authentication required" }, 401);
   }
