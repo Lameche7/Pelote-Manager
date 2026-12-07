@@ -17,7 +17,9 @@ export async function createPartnerAuthorizationProof() {
     ),
   );
   const stateHash = Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(state))),
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", encoder.encode(state)),
+    ),
     (byte) => byte.toString(16).padStart(2, "0"),
   ).join("");
   return { state, stateHash, verifier, challenge };
