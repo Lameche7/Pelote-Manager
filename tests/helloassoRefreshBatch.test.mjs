@@ -88,9 +88,11 @@ test("private adapter refuses cross-environment and malformed rows", async () =>
     { ...row(1), club_id: "invalid" },
     { ...row(1), access_expires_at: "invalid" },
   ]) {
-    const db = createHelloAssoRefreshDatabase(async () => [{
-      value: invalid,
-    }]);
+    const db = createHelloAssoRefreshDatabase(async () => [
+      {
+        value: invalid,
+      },
+    ]);
     await assert.rejects(
       db.loadDue("sandbox", now + 300000, 10),
       /^Error: Private refresh selection failed$/,
