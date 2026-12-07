@@ -18,8 +18,7 @@ export async function runHelloAssoTournamentVerificationBatch(config: {
   const counts = { completed: 0, deferred: 0, stale: 0, errors: 0 };
   if (!config.enabled) return { enabled: false, processed: 0, counts };
   if (
-    (config.environment !== "production" &&
-      config.environment !== "sandbox") ||
+    (config.environment !== "production" && config.environment !== "sandbox") ||
     !Number.isSafeInteger(config.limit) ||
     config.limit < 1 ||
     config.limit > 10
