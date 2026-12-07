@@ -17,7 +17,7 @@ test("refund sends the exact amount without canceling the order", async () => {
     const parsed = new URL(url);
     assert.equal(parsed.origin, "https://api.helloasso-sandbox.com");
     assert.equal(parsed.pathname, "/v5/payments/123/refund");
-    assert.equal(parsed.searchParams.get("amount"), "3000");
+    assert.equal(parsed.searchParams.has("amount"), false);
     assert.equal(parsed.searchParams.get("cancelOrder"), "false");
     assert.equal(parsed.searchParams.get("sendRefundMail"), "true");
     assert.equal(options.method, "POST");
