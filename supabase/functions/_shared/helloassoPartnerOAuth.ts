@@ -12,7 +12,9 @@ export async function createPartnerAuthorizationProof() {
   const state = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = base64Url(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))),
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", encoder.encode(verifier)),
+    ),
   );
   const stateHash = Array.from(
     new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(state))),
@@ -28,10 +30,15 @@ export function productionAuthorizationUrl(input: {
   challenge: string;
 }): string {
   const redirect = new URL(input.redirectUri);
-  if (redirect.protocol !== "https:" || redirect.username || redirect.password ||
-      redirect.hash || !input.clientId.trim() ||
-      !/^[A-Za-z0-9_-]{43}$/.test(input.state) ||
-      !/^[A-Za-z0-9_-]{43}$/.test(input.challenge)) {
+  if (
+    redirect.protocol !== "https:" ||
+    redirect.username ||
+    redirect.password ||
+    redirect.hash ||
+    !input.clientId.trim() ||
+    !/^[A-Za-z0-9_-]{43}$/.test(input.state) ||
+    !/^[A-Za-z0-9_-]{43}$/.test(input.challenge)
+  ) {
     throw new Error("Invalid authorization configuration");
   }
   // redirectUri must additionally be selected from a server-side allowlist.
@@ -74,4 +81,60 @@ export function parsePartnerTokenResponse(value: unknown) {
     organizationSlug: row.organization_slug,
     expiresIn: row.expires_in,
   };
+}
+
+export async function exchangePartnerAuthorizationCode(
+  input: {
+    clientId: string;
+    clientSecret: string;
+    redirectUri: string;
+    code: string;
+    verifier: string;
+  },
+  request: typeof fetch = fetch,
+) {
+  if (
+    !input.clientId.trim() ||
+    !input.clientSecret.trim() ||
+    !input.code.trim() ||
+    input.code.length > 4096 ||
+    !/^[A-Za-z0-9._~-]{43,128}$/.test(input.verifier)
+  ) {
+    throw new Error("Invalid authorization exchange");
+  }
+  const redirect = new URL(input.redirectUri);
+  if (
+    redirect.protocol !== "https:" ||
+    redirect.username ||
+    redirect.password ||
+    redirect.hash
+  ) {
+    throw new Error("Invalid authorization redirect");
+  }
+  // The caller must use the exact server-configured redirect stored at initiation.
+  // Production endpoint only; sandbox remains disabled pending partner access.
+  try {
+    const response = await request("https://api.helloasso.com/oauth2/token", {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: input.clientId,
+        client_secret: input.clientSecret,
+        code: input.code,
+        code_verifier: input.verifier,
+        redirect_uri: input.redirectUri,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error("Provider rejected authorization");
+    return parsePartnerTokenResponse(await response.json());
+  } catch {
+    // No provider body, authorization code, verifier or secret in errors.
+    throw new Error("HelloAsso authorization exchange failed");
+  }
 }
