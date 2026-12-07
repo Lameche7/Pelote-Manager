@@ -10,7 +10,7 @@ const input = {
   accessToken: "fixture-token",
 };
 
-test("refund sends the exact amount without canceling the order", async () => {
+test("full refund omits amount without canceling the order", async () => {
   let calls = 0;
   const result = await submit(input, async (url, options) => {
     calls++;
