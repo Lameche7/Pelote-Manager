@@ -17,6 +17,12 @@ declare
   expected jsonb := jsonb_build_object('connected',false,'compliance','unknown','chargesEnabled',false,'refundsEnabled',false);
   status jsonb;
 begin
+  if pilotoki_payment_private.resolve_helloasso_connection_target(actor,b,'sandbox') is not null
+  then raise exception 'Foreign club target disclosed'; end if;
+  if pilotoki_payment_private.resolve_helloasso_connection_target(actor,a,'invalid') is not null
+  then raise exception 'Invalid target environment accepted'; end if;
+  if pilotoki_payment_private.resolve_helloasso_connection_target(actor,a,'sandbox') is distinct from jsonb_build_object('kind','first')
+  then raise exception 'First connection target not recognized'; end if;
   if pilotoki_payment_private.begin_helloasso_state(actor,b,'sandbox',callback,hash,proof)
   then raise exception 'Foreign club initiation accepted'; end if;
   if pilotoki_payment_private.get_helloasso_connection_status(actor,b,'sandbox') is not null
@@ -52,6 +58,10 @@ begin
   insert into pilotoki_payment_private.helloasso_credentials
     (credential_ref,key_version,nonce,ciphertext,access_expires_at,refresh_expires_at)
   values (ref,'ci-v1',repeat('A',16),repeat('B',32),now()+interval '30 minutes',now()+interval '1 day');
+  if pilotoki_payment_private.resolve_helloasso_connection_target(actor,a,'sandbox') is distinct from jsonb_build_object('kind','existing','organizationSlug','ci-a','credentialRef',ref,'revision',1)
+  then raise exception 'Existing target incorrect or private fields disclosed'; end if;
+  if pilotoki_payment_private.resolve_helloasso_connection_target(actor,a,'production') is distinct from jsonb_build_object('kind','first')
+  then raise exception 'Sandbox target leaked into production'; end if;
   status := pilotoki_payment_private.get_helloasso_connection_status(actor,a,'sandbox');
   if status is distinct from jsonb_build_object('connected',true,'compliance','eligible','chargesEnabled',true,'refundsEnabled',true)
   then raise exception 'Unexpected status or private field disclosed'; end if;
@@ -69,6 +79,7 @@ declare
   endpoint regprocedure;
 begin
   foreach endpoint in array array[
+    'pilotoki_payment_private.resolve_helloasso_connection_target(uuid,uuid,text)'::regprocedure,
     'pilotoki_payment_private.begin_helloasso_state(uuid,uuid,text,text,text,jsonb)'::regprocedure,
     'pilotoki_payment_private.get_helloasso_connection_status(uuid,uuid,text)'::regprocedure,
     'pilotoki_payment_private.consume_authorized_helloasso_state(uuid,uuid,text,text,text)'::regprocedure
