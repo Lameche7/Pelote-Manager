@@ -7,7 +7,7 @@ import { helloassoConnectionService } from "@/features/admin/services/helloassoC
 
 // A full-page authorization avoids cross-origin popup messaging and opener
 // access. The callback route will consume the tab-scoped pending state.
-export const HELLOASSO_PENDING_KEY = "pilotoki.helloasso.pending.v1";
+import { HELLOASSO_PENDING_KEY } from "@/features/admin/services/helloassoCallback";
 
 export function HelloAssoConnectionController({ clubId }: { clubId: string }) {
   const [view, setView] = useState<HelloAssoConnectionView>({
