@@ -61,9 +61,14 @@ export function createHelloAssoTournamentRecoveryDatabase(
         typeof row.organization_slug !== "string" ||
         !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(row.organization_slug) ||
         typeof row.status !== "string" ||
-        !["creating", "open", "processing", "paid", "uncertain", "refunded"].includes(
-          row.status,
-        ) ||
+        ![
+          "creating",
+          "open",
+          "processing",
+          "paid",
+          "uncertain",
+          "refunded",
+        ].includes(row.status) ||
         !Number.isSafeInteger(createdAt) ||
         createdAt < 0 ||
         (intent !== null &&
