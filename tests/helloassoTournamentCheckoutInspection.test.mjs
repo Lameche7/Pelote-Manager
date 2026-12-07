@@ -54,7 +54,9 @@ test("wrong references and malformed orders fail closed", async () => {
     { order: [] },
   ]) {
     assert.deepEqual(
-      await inspect(input, async () => Response.json({ ...response, ...patch })),
+      await inspect(input, async () =>
+        Response.json({ ...response, ...patch }),
+      ),
       { kind: "unavailable" },
     );
   }
