@@ -66,6 +66,7 @@
     "supabase/functions/_shared/helloassoRefreshDatabase.ts",
     "supabase/functions/_shared/helloassoRefreshProvider.ts",
     "supabase/functions/_shared/helloassoRefreshBatch.ts",
+    "supabase/functions/_shared/helloassoTournamentCheckoutProvider.ts",
     "src/features/platform/budget/platformBudgetForecast.ts",
     "src/features/reservations/domain/booking.ts",
     "src/features/reservations/domain/calendar.ts",
