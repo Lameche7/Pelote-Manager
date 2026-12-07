@@ -88,10 +88,9 @@ test("provider errors and malformed JSON do not confirm a refund", async () => {
     new Response(null, { status: 500 }),
     new Response("invalid JSON"),
   ]) {
-    assert.deepEqual(
-      await inspect(expected, async () => response),
-      { kind: "review" },
-    );
+    assert.deepEqual(await inspect(expected, async () => response), {
+      kind: "review",
+    });
   }
   assert.deepEqual(
     await inspect(expected, async () => {
