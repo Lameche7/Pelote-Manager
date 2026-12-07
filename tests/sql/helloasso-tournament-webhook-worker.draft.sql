@@ -2,8 +2,11 @@
 alter table pilotoki_payment_private.helloasso_tournament_verification_queue
   add column claim_id uuid,
   add column claim_until timestamptz,
+  add column claimed_generation bigint,
   add constraint helloasso_verification_claim_pair
-    check ((claim_id is null)=(claim_until is null));
+    check ((claim_id is null and claim_until is null and claimed_generation is null)
+      or (claim_id is not null and claim_until is not null
+        and claimed_generation is not null and claimed_generation between 1 and generation));
 
 create function pilotoki_payment_private.claim_helloasso_tournament_verification(
   target_environment text, batch_limit integer
@@ -25,7 +28,8 @@ begin
       limit batch_limit for update of q skip locked
     )
     update pilotoki_payment_private.helloasso_tournament_verification_queue q
-    set claim_id=gen_random_uuid(),claim_until=clock_timestamp()+interval '2 minutes'
+    set claim_id=gen_random_uuid(),claim_until=clock_timestamp()+interval '2 minutes',
+        claimed_generation=q.generation
     from candidates c where q.attempt_id=c.attempt_id
     returning q.attempt_id,q.generation,q.claim_id;
 end;
@@ -45,8 +49,9 @@ begin
   select q.generation into current_generation
     from pilotoki_payment_private.helloasso_tournament_verification_queue q
     where q.attempt_id=target_attempt and q.claim_id=target_claim
-      and q.claim_until>clock_timestamp() for update;
-  if not found or target_generation is null or target_generation<=0
+      and q.claim_until>clock_timestamp()
+      and q.claimed_generation=target_generation for update;
+  if not found or verification_complete is null or target_generation is null or target_generation<=0
     or target_generation>current_generation
   then return false; end if;
   if verification_complete is true and current_generation=target_generation then
@@ -54,7 +59,7 @@ begin
       where attempt_id=target_attempt;
   else
     update pilotoki_payment_private.helloasso_tournament_verification_queue
-      set claim_id=null,claim_until=null,
+      set claim_id=null,claim_until=null,claimed_generation=null,
         next_check_at=clock_timestamp()+interval '30 seconds'
       where attempt_id=target_attempt;
   end if;
