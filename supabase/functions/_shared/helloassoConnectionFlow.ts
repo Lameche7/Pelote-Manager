@@ -40,15 +40,35 @@ export type ConnectionDependencies = {
     verifier: string;
     challenge: string;
   }>;
-  authorizationUrl: (binding: Binding, state: string, challenge: string) => string;
-  sealVerifier: (state: Binding & { stateHash: string }, verifier: string) => Promise<CredentialEnvelope>;
+  authorizationUrl: (
+    binding: Binding,
+    state: string,
+    challenge: string,
+  ) => string;
+  sealVerifier: (
+    state: Binding & { stateHash: string },
+    verifier: string,
+  ) => Promise<CredentialEnvelope>;
   saveState: (state: PendingState) => Promise<void>;
   hashState: (state: string) => Promise<string>;
-  consumeState: (binding: Binding & { stateHash: string }) => Promise<CredentialEnvelope | null>;
-  openVerifier: (binding: Binding & { stateHash: string }, envelope: CredentialEnvelope) => Promise<string>;
-  exchange: (binding: Binding, code: string, verifier: string) => Promise<Tokens>;
+  consumeState: (
+    binding: Binding & { stateHash: string },
+  ) => Promise<CredentialEnvelope | null>;
+  openVerifier: (
+    binding: Binding & { stateHash: string },
+    envelope: CredentialEnvelope,
+  ) => Promise<string>;
+  exchange: (
+    binding: Binding,
+    code: string,
+    verifier: string,
+  ) => Promise<Tokens>;
   compliance: (binding: Binding, tokens: Tokens) => Promise<CashInCompliance>;
-  sealTokens: (binding: Binding, credentialRef: string, tokens: Tokens) => Promise<CredentialEnvelope>;
+  sealTokens: (
+    binding: Binding,
+    credentialRef: string,
+    tokens: Tokens,
+  ) => Promise<CredentialEnvelope>;
   // Must recheck authorization and consumed state in the same DB transaction,
   // reject existing different beneficiaries and conflicting refresh claims,
   // and persist the encrypted credential and connection atomically.
@@ -106,7 +126,9 @@ export async function finishHelloAssoConnection(
       organizationSlug: tokens.organizationSlug,
       credentialRef,
       envelope,
-      accessExpiresAt: new Date(issuedAt + tokens.expiresIn * 1000).toISOString(),
+      accessExpiresAt: new Date(
+        issuedAt + tokens.expiresIn * 1000,
+      ).toISOString(),
       compliance,
       chargesEnabled: false,
       refundsEnabled: false,
