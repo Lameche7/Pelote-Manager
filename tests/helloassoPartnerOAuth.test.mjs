@@ -53,7 +53,10 @@ test("authorization URL uses the documented host and public parameters", async (
   assert.equal(url.searchParams.has("code_verifier"), false);
   assert.equal(url.searchParams.has("client_secret"), false);
   assert.throws(() =>
-    productionAuthorizationUrl({ ...input, redirectUri: "http://example.test" }),
+    productionAuthorizationUrl({
+      ...input,
+      redirectUri: "http://example.test",
+    }),
   );
 });
 
@@ -72,7 +75,9 @@ test("validates the association and both tokens in the response", () => {
     { expires_in: -1 },
     { expires_in: "1800" },
   ]) {
-    assert.throws(() => parsePartnerTokenResponse({ ...tokenResponse, ...patch }));
+    assert.throws(() =>
+      parsePartnerTokenResponse({ ...tokenResponse, ...patch }),
+    );
   }
 });
 
@@ -86,21 +91,25 @@ test("exchanges code only through the documented server endpoint", async () => {
     verifier: proof.verifier,
   };
   let calls = 0;
-  const result = await exchangePartnerAuthorizationCode(input, async (url, init) => {
-    calls++;
-    assert.equal(url, "https://api.helloasso.com/oauth2/token");
-    assert.equal(init.method, "POST");
-    assert.equal(init.redirect, "error");
-    assert.equal(init.body.get("grant_type"), "authorization_code");
-    assert.equal(init.body.get("code_verifier"), proof.verifier);
-    assert.equal(init.body.get("redirect_uri"), input.redirectUri);
-    return Response.json(tokenResponse);
-  });
+  const result = await exchangePartnerAuthorizationCode(
+    input,
+    async (url, init) => {
+      calls++;
+      assert.equal(url, "https://api.helloasso.com/oauth2/token");
+      assert.equal(init.method, "POST");
+      assert.equal(init.redirect, "error");
+      assert.equal(init.body.get("grant_type"), "authorization_code");
+      assert.equal(init.body.get("code_verifier"), proof.verifier);
+      assert.equal(init.body.get("redirect_uri"), input.redirectUri);
+      return Response.json(tokenResponse);
+    },
+  );
   assert.equal(calls, 1);
   assert.equal(result.organizationSlug, "ci-association");
   await assert.rejects(
-    exchangePartnerAuthorizationCode(input, async () =>
-      new Response("private provider details", { status: 400 }),
+    exchangePartnerAuthorizationCode(
+      input,
+      async () => new Response("private provider details", { status: 400 }),
     ),
     { message: "HelloAsso authorization exchange failed" },
   );
