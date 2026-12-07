@@ -149,6 +149,16 @@ export function AdminPaymentSettingsPage({
       {stripeClubId && (
         <TournamentStripePolicyPanel key={stripeClubId} clubId={stripeClubId} />
       )}
+      <fieldset className="admin-payments__stripe-settings">
+        <legend>HelloAsso — connexion partenaire</legend>
+        <p>
+          La connexion autonome de votre association est en préparation. Les
+          paiements HelloAsso déjà configurés restent inchangés.
+        </p>
+        <button type="button" className="button button--ghost" disabled>
+          Connecter mon compte HelloAsso (bientôt disponible)
+        </button>
+      </fieldset>
       <form
         onSubmit={(event) => void submit(event)}
         className="admin-payments__settings"
