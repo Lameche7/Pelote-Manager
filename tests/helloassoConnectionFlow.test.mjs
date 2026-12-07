@@ -68,6 +68,7 @@ function fixture() {
       candidate = value;
       return true;
     },
+    resolveTarget: async () => ({ kind: "first" }),
     newCredentialRef: () => "ci-ref",
     now: () => Date.UTC(2026, 11, 7),
   };
@@ -98,6 +99,7 @@ test("complete connection never activates charges or refunds", async () => {
     { compliance: "eligible" },
   );
   assert.equal(f.candidate.clubId, binding.clubId);
+  assert.equal(f.candidate.expectedRevision, null);
   assert.equal(f.candidate.organizationSlug, "ci-association");
   assert.equal(f.candidate.chargesEnabled, false);
   assert.equal(f.candidate.refundsEnabled, false);
@@ -179,5 +181,48 @@ test("a persistence conflict prevents successful connection confirmation", async
     finishHelloAssoConnection(binding, state, "code", f.deps),
     /HelloAsso connection could not be completed/,
   );
+  assert.equal(f.candidate, null);
+});
+
+test("reconnect preserves reference and expected revision before encryption", async () => {
+  const f = fixture();
+  f.deps.resolveTarget = async () => ({
+    kind: "existing",
+    organizationSlug: "ci-association",
+    credentialRef: "existing-ref",
+    revision: 4,
+  });
+  f.deps.newCredentialRef = () => {
+    throw new Error("Unexpected new reference");
+  };
+  f.deps.sealTokens = async (_binding, ref) => {
+    assert.equal(ref, "existing-ref");
+    return envelope;
+  };
+  await beginHelloAssoConnection(binding, f.deps);
+  await finishHelloAssoConnection(binding, state, "code", f.deps);
+  assert.equal(f.candidate.credentialRef, "existing-ref");
+  assert.equal(f.candidate.expectedRevision, 4);
+});
+
+test("reconnect rejects a different beneficiary before encryption", async () => {
+  const f = fixture();
+  f.deps.resolveTarget = async () => ({
+    kind: "existing",
+    organizationSlug: "ci-other",
+    credentialRef: "existing-ref",
+    revision: 4,
+  });
+  let encrypted = false;
+  f.deps.sealTokens = async () => {
+    encrypted = true;
+    return envelope;
+  };
+  await beginHelloAssoConnection(binding, f.deps);
+  await assert.rejects(
+    finishHelloAssoConnection(binding, state, "code", f.deps),
+    /HelloAsso connection could not be completed/,
+  );
+  assert.equal(encrypted, false);
   assert.equal(f.candidate, null);
 });
