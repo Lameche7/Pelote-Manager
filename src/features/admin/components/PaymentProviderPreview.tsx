@@ -29,8 +29,8 @@ export function PaymentProviderPreview({
     <fieldset className="admin-payments__stripe-settings">
       <legend>Prestataire par activité — aperçu</legend>
       <p>
-        Simulation de configuration uniquement. Aucun choix n’est enregistré
-        et les paiements actuels ne sont pas modifiés.
+        Simulation de configuration uniquement. Aucun choix n’est enregistré et
+        les paiements actuels ne sont pas modifiés.
       </p>
       {activities.map(({ key, label }) => (
         <label key={key}>
