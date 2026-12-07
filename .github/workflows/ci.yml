@@ -661,3 +661,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-submission.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-submission-persistence.draft.sql
           python3 tests/sql/helloasso-tournament-refund-submission-load.py
+      - name: Vérifier la confirmation définitive des remboursements HelloAsso
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-confirmation.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-confirmation-cases.sql
