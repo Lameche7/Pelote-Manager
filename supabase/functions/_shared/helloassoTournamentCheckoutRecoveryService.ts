@@ -31,11 +31,7 @@ type Result =
   | { status: "unavailable" }
   | {
       status:
-        | "verify"
-        | "wait"
-        | "review_abandoned"
-        | "review_payment"
-        | "blocked";
+        "verify" | "wait" | "review_abandoned" | "review_payment" | "blocked";
       attemptId: string;
     };
 
