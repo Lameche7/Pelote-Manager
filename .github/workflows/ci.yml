@@ -589,3 +589,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-partner-finalize.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-partner-finalize-cases.sql
+      - name: Vérifier la reconnexion et les conflits de renouvellement
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-partner-reconnect.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-partner-reconnect-cases.sql
