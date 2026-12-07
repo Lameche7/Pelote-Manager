@@ -665,3 +665,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-confirmation.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-confirmation-cases.sql
+      - name: Vérifier la réconciliation des remboursements HelloAsso
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-reconciliation.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-reconciliation-cases.sql
