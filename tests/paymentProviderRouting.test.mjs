@@ -50,10 +50,10 @@ test("ne bascule jamais sur HelloAsso Lourdes pour Morlaàs", () => {
 });
 
 test("ne bascule jamais du sandbox vers la production", () => {
-  assert.deepEqual(
-    resolvePaymentRoute({ ...input, environment: "sandbox" }),
-    { ok: false, reason: "connection_missing" },
-  );
+  assert.deepEqual(resolvePaymentRoute({ ...input, environment: "sandbox" }), {
+    ok: false,
+    reason: "connection_missing",
+  });
 });
 
 test("refuse les configurations ambiguës", () => {
