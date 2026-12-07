@@ -86,4 +86,39 @@ for i in range(1, 7):
     assert checked(
         f"select pilotoki_payment_private.claim_helloasso_refund_submission('{refund}','{ACTOR}','{CLUB}','production');"
     ) == ""
+    submission = submissions[0]["submission_id"]
+    wrong = "00000000-0000-0000-0000-000000000099"
+    load = "pilotoki_payment_private.load_helloasso_refund_submission_credential"
+    save = "pilotoki_payment_private.save_helloasso_refund_submission_outcome"
+    credential = json.loads(checked(
+        f"select {load}('{refund}','{submission}','{ACTOR}','{CLUB}','production');"
+    ))
+    assert credential == {"key_version": "ci-v1", "nonce": "A"*16, "ciphertext": "B"*32}
+    for ref, claim_id, actor, club, env in [
+        (wrong, submission, ACTOR, CLUB, "production"),
+        (refund, wrong, ACTOR, CLUB, "production"),
+        (refund, submission, wrong, CLUB, "production"),
+        (refund, submission, ACTOR, wrong, "production"),
+        (refund, submission, ACTOR, CLUB, "sandbox"),
+    ]:
+        assert checked(f"select {load}('{ref}','{claim_id}','{actor}','{club}','{env}');") == ""
+    checked(f"update pilotoki_payment_private.helloasso_connections set refunds_enabled=false where credential_ref='{CRED}';")
+    assert checked(f"select {load}('{refund}','{submission}','{ACTOR}','{CLUB}','production');") == ""
+    checked(f"update pilotoki_payment_private.helloasso_connections set refunds_enabled=true where credential_ref='{CRED}';")
+    for ref, claim_id, club, env, state in [
+        (wrong, submission, CLUB, "production", "pending"),
+        (refund, wrong, CLUB, "production", "pending"),
+        (refund, submission, wrong, "production", "pending"),
+        (refund, submission, CLUB, "sandbox", "pending"),
+        (refund, submission, CLUB, "production", "succeeded"),
+    ]:
+        assert checked(f"select {save}('{ref}','{claim_id}','{club}','{env}','{state}');") == "f"
+    outcome = "pending" if i % 2 else "uncertain"
+    alternate = "uncertain" if outcome == "pending" else "pending"
+    for _ in range(2):
+        assert checked(f"select {save}('{refund}','{submission}','{CLUB}','production','{outcome}');") == "t"
+    assert checked(f"select {save}('{refund}','{submission}','{CLUB}','production','{alternate}');") == "f"
+    assert checked(f"select {load}('{refund}','{submission}','{ACTOR}','{CLUB}','production');") == ""
+    assert checked(f"select status from pilotoki_payment_private.helloasso_tournament_attempts where id='{attempt}';") == "paid"
+    assert checked(f"select status from pilotoki_payment_private.helloasso_tournament_refunds where id='{refund}';") == outcome
     print(f"Refund race {i}: one request, one submission, no retry", flush=True)
