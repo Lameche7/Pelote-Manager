@@ -51,7 +51,12 @@ export function HelloAssoConnectionController({ clubId }: { clubId: string }) {
       }
       sessionStorage.setItem(
         HELLOASSO_PENDING_KEY,
-        JSON.stringify({ clubId, state, createdAt: Date.now() }),
+        JSON.stringify({
+          clubId,
+          state,
+          createdAt: Date.now(),
+          returnPath: window.location.pathname + window.location.search,
+        }),
       );
       window.location.assign(url.toString());
     } catch {
