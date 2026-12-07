@@ -1,5 +1,8 @@
 // Server-only adapter. No public REST schema exposure or live DB connection.
-import type { ConnectionCandidate, ConnectionDependencies } from "./helloassoConnectionFlow.js";
+import type {
+  ConnectionCandidate,
+  ConnectionDependencies,
+} from "./helloassoConnectionFlow.js";
 import type { CredentialEnvelope } from "./helloassoCredentialEnvelope.js";
 import type { CashInCompliance } from "./helloassoOrganizationCompliance.js";
 
@@ -150,5 +153,52 @@ export function createHelloAssoPrivateDatabase(query: PrivateQuery) {
     return result === true;
   }
 
-  return { authorize, saveState, consumeState, status, persistFirst };
+  // The caller must obtain the existing reference and revision from a
+  // trusted lookup before encrypting the replacement tokens. SQL rechecks both.
+  async function persistReconnect(
+    candidate: ConnectionCandidate,
+    refreshExpiresAt: string,
+    expectedRevision: number,
+  ): Promise<boolean> {
+    if (
+      candidate.chargesEnabled !== false ||
+      candidate.refundsEnabled !== false ||
+      !Number.isSafeInteger(expectedRevision) ||
+      expectedRevision < 1 ||
+      !Number.isFinite(Date.parse(candidate.accessExpiresAt)) ||
+      !Number.isFinite(Date.parse(refreshExpiresAt)) ||
+      Date.parse(refreshExpiresAt) < Date.parse(candidate.accessExpiresAt)
+    ) {
+      return false;
+    }
+    const result = await single(
+      "select pilotoki_payment_private.reconnect_helloasso_connection($1::text,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::uuid,$8::bigint,$9::text,$10::text,$11::text,$12::text,$13::timestamptz,$14::timestamptz) as value",
+      [
+        candidate.stateHash,
+        candidate.actorId,
+        candidate.clubId,
+        candidate.environment,
+        candidate.redirectUri,
+        candidate.organizationSlug,
+        candidate.credentialRef,
+        expectedRevision,
+        candidate.compliance,
+        candidate.envelope.keyVersion,
+        candidate.envelope.nonce,
+        candidate.envelope.ciphertext,
+        candidate.accessExpiresAt,
+        refreshExpiresAt,
+      ],
+    );
+    return result === true;
+  }
+
+  return {
+    authorize,
+    saveState,
+    consumeState,
+    status,
+    persistFirst,
+    persistReconnect,
+  };
 }
