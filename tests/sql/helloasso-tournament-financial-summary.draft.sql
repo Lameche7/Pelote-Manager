@@ -34,12 +34,12 @@ begin
   ), receipts as (
     select team_id,sum(amount_cents)::bigint as received from receipt_lines group by team_id
   ), refund_lines as (
-    select team_id,amount_cents,status
+    select team_id,amount_cents,status,false as helloasso
     from public.tournament_payment_refunds
     where club_id=target_club_id and tournament_id=target_tournament_id
     union all
     select h.team_id,r.amount_cents,
-      case when r.status in ('submitting','uncertain') then 'pending' else r.status end
+      case when r.status in ('submitting','uncertain') then 'pending' else r.status end,true
     from pilotoki_payment_private.helloasso_tournament_refunds r
     join pilotoki_payment_private.helloasso_tournament_attempts h on h.id=r.attempt_id
     where h.club_id=target_club_id and h.tournament_id=target_tournament_id
@@ -49,6 +49,7 @@ begin
   ), refunds as (
     select team_id,
       coalesce(sum(amount_cents) filter(where status='succeeded'),0) as confirmed,
+      coalesce(sum(amount_cents) filter(where status='succeeded' and helloasso),0) as helloasso_confirmed,
       coalesce(sum(amount_cents) filter(where status in ('requested','pending')),0) as pending
     from refund_lines
     group by team_id
@@ -56,7 +57,7 @@ begin
     select s.id,s.name,
       case when s.enabled then s.capacity else 0 end as capacity,
       count(t.id) filter(where t.status in ('pending','accepted')) as registered,
-      count(t.id) filter(where t.status in ('pending','accepted') and coalesce(r.received,0)>=t.registration_price_cents and t.registration_price_cents>0) as paid_teams,
+      count(t.id) filter(where t.status in ('pending','accepted') and coalesce(r.received,0)-coalesce(f.helloasso_confirmed,0)>=t.registration_price_cents and t.registration_price_cents>0) as paid_teams,
       count(t.id) filter(where t.status in ('pending','accepted') and coalesce(f.confirmed,0)+coalesce(f.pending,0)=0 and t.registration_price_cents>coalesce(r.received,0)) as unpaid_teams,
       coalesce(sum(t.registration_price_cents) filter(where t.status in ('pending','accepted')),0)::bigint as expected,
       coalesce(sum(r.received),0)::bigint as received,
