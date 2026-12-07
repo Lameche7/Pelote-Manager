@@ -16,12 +16,9 @@ begin
     or target_refresh_expiry is null or target_refresh_expiry < target_access_expiry
   then return false; end if;
 
-  perform 1 from public.club_memberships m
-    join public.club_role_permissions p on p.role_id=m.role_id
-    where m.club_id=target_club_id and m.profile_id=target_actor_id
-      and p.permission_key='payments.manage'
-    for share of m,p;
-  if not found then return false; end if;
+  if not pilotoki_payment_private.lock_helloasso_payment_authorization(
+    target_actor_id,target_club_id
+  ) then return false; end if;
 
   perform 1 from pilotoki_payment_private.helloasso_oauth_states s
     where s.state_hash=target_state_hash and s.actor_id=target_actor_id
