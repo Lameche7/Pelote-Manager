@@ -52,6 +52,7 @@
     "src/features/tournaments/domain/poolEngine.ts",
     "supabase/functions/_shared/memberRegistrationCleanup.ts",
     "supabase/functions/_shared/paymentProviderRouting.ts",
+    "supabase/functions/_shared/helloassoCredentialEnvelope.ts",
     "src/features/platform/budget/platformBudgetForecast.ts",
     "src/features/reservations/domain/booking.ts",
     "src/features/reservations/domain/calendar.ts",
