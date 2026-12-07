@@ -76,7 +76,10 @@ test("one durable refund claim permits one simulated submission", async () => {
       requests++;
       assert.equal(new URL(url).pathname, "/v5/payments/123/refund");
       assert.equal(new URL(url).searchParams.has("amount"), false);
-      assert.equal(options.headers.Authorization, "Bearer fixture-refund-token");
+      assert.equal(
+        options.headers.Authorization,
+        "Bearer fixture-refund-token",
+      );
       return new Response(null, { status: 200 });
     },
   };
@@ -147,7 +150,9 @@ test("invalid private claim rows are rejected", async () => {
       async () => [{ value: { ...row, ...patch } }],
       async () => key,
     );
-    await assert.rejects(db.claim(row.refund_id, actor, row.club_id, "sandbox"));
+    await assert.rejects(
+      db.claim(row.refund_id, actor, row.club_id, "sandbox"),
+    );
   }
 });
 
