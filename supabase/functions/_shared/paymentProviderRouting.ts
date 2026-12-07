@@ -45,7 +45,8 @@ export type PaymentRoutingResult =
 export function resolvePaymentRoute(
   input: PaymentRoutingInput,
 ): PaymentRoutingResult {
-  const { clubId, activity, environment, selectedProvider, connections } = input;
+  const { clubId, activity, environment, selectedProvider, connections } =
+    input;
   if (!selectedProvider) return { ok: false, reason: "provider_not_selected" };
   const matching = connections.filter(
     (connection) =>
@@ -53,8 +54,7 @@ export function resolvePaymentRoute(
       connection.provider === selectedProvider &&
       connection.environment === environment,
   );
-  if (matching.length === 0)
-    return { ok: false, reason: "connection_missing" };
+  if (matching.length === 0) return { ok: false, reason: "connection_missing" };
   if (matching.length !== 1)
     return { ok: false, reason: "connection_ambiguous" };
   const connection = matching[0];
