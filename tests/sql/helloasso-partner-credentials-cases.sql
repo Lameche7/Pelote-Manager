@@ -71,6 +71,62 @@ begin
   end if;
 end;
 $check$;
+rollback;
+begin;
+set local role service_role;
+
+-- Exercise the periodic selector across clubs and environments.
+do $check$
+declare
+  a uuid := '00000000-0000-0000-0000-000000000001';
+  b uuid := '00000000-0000-0000-0000-000000000002';
+  ra uuid := gen_random_uuid();
+  rb uuid := gen_random_uuid();
+  rp uuid := gen_random_uuid();
+  selected uuid[];
+begin
+  insert into pilotoki_payment_private.helloasso_connections
+    (club_id,environment,organization_slug,credential_ref)
+  values (a,'sandbox','select-a',ra),(b,'sandbox','select-b',rb),
+    (a,'production','select-a',rp);
+  insert into pilotoki_payment_private.helloasso_credentials
+    (credential_ref,key_version,nonce,ciphertext,access_expires_at,refresh_expires_at)
+  values
+    (ra,'ci-v1',repeat('A',16),repeat('A',32),now()+interval '1 minute',now()+interval '1 day'),
+    (rb,'ci-v1',repeat('A',16),repeat('A',32),now()-interval '1 minute',now()+interval '1 day'),
+    (rp,'ci-v1',repeat('A',16),repeat('A',32),now()-interval '2 minutes',now()+interval '1 day');
+  select array(select credential_ref from pilotoki_payment_private.list_due_helloasso_refresh('sandbox',now()+interval '5 minutes',10)) into selected;
+  if selected is distinct from array[rb,ra] then raise exception 'Incorrect multiclub selection'; end if;
+  select array(select credential_ref from pilotoki_payment_private.list_due_helloasso_refresh('sandbox',now()+interval '5 minutes',1)) into selected;
+  if selected is distinct from array[rb] then raise exception 'Incorrect batch limit'; end if;
+  select array(select credential_ref from pilotoki_payment_private.list_due_helloasso_refresh('production',now()+interval '5 minutes',10)) into selected;
+  if selected is distinct from array[rp] then raise exception 'Environment isolation failed'; end if;
+  if not pilotoki_payment_private.claim_helloasso_refresh(rb,1,gen_random_uuid()) then
+    raise exception 'Fixture claim rejected';
+  end if;
+  if exists (select 1 from pilotoki_payment_private.list_due_helloasso_refresh('sandbox',now()+interval '5 minutes',10) where credential_ref=rb) then
+    raise exception 'Claimed credential selected';
+  end if;
+  update pilotoki_payment_private.helloasso_credentials set reconnect_required=true where credential_ref=ra;
+  if exists (select 1 from pilotoki_payment_private.list_due_helloasso_refresh('sandbox',now()+interval '5 minutes',10)) then
+    raise exception 'Reconnect credential selected';
+  end if;
+  update pilotoki_payment_private.helloasso_credentials set reconnect_required=false,access_expires_at=now()+interval '30 minutes' where credential_ref=ra;
+  if exists (select 1 from pilotoki_payment_private.list_due_helloasso_refresh('sandbox',now()+interval '1 day',10)) then
+    raise exception 'Premature renewal selected';
+  end if;
+  update pilotoki_payment_private.helloasso_credentials set access_expires_at=now()-interval '2 hours',refresh_expires_at=now()-interval '1 hour' where credential_ref=ra;
+  if exists (select 1 from pilotoki_payment_private.list_due_helloasso_refresh('sandbox',now()+interval '5 minutes',10)) then
+    raise exception 'Expired refresh selected';
+  end if;
+  update pilotoki_payment_private.helloasso_credentials set access_expires_at=now(),refresh_expires_at=now()+interval '1 day' where credential_ref=ra;
+  update pilotoki_payment_private.helloasso_connections set disconnected_at=now() where credential_ref=ra;
+  if exists (select 1 from pilotoki_payment_private.list_due_helloasso_refresh('sandbox',now()+interval '5 minutes',10)) then
+    raise exception 'Disconnected credential selected';
+  end if;
+end;
+$check$;
+
 reset role;
 
 do $check$
@@ -83,7 +139,7 @@ begin
     select p.oid from pg_proc p
     join pg_namespace n on n.oid=p.pronamespace
     where n.nspname='pilotoki_payment_private'
-      and p.proname in ('claim_helloasso_refresh','complete_helloasso_refresh','fail_helloasso_refresh')
+      and p.proname in ('claim_helloasso_refresh','complete_helloasso_refresh','fail_helloasso_refresh','list_due_helloasso_refresh')
   loop
     endpoint_count := endpoint_count+1;
     foreach actor in array array['anon','authenticated'] loop
@@ -96,7 +152,7 @@ begin
       raise exception 'Missing server permission';
     end if;
   end loop;
-  if endpoint_count<>3 then raise exception 'Missing refresh functions'; end if;
+  if endpoint_count<>4 then raise exception 'Missing refresh functions'; end if;
 end;
 $check$;
 rollback;
