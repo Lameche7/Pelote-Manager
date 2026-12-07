@@ -57,7 +57,12 @@ export async function sealCredential(
   }
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: nonce, additionalData: aad(context), tagLength: 128 },
+    {
+      name: "AES-GCM",
+      iv: nonce,
+      additionalData: aad(context),
+      tagLength: 128,
+    },
     await importKey(key),
     encoder.encode(plaintext),
   );
@@ -86,7 +91,12 @@ export async function openCredential(
     const nonce = unbase64(envelope.nonce);
     if (nonce.byteLength !== 12) throw new Error("Invalid nonce");
     const plaintext = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: nonce, additionalData: aad(context), tagLength: 128 },
+      {
+        name: "AES-GCM",
+        iv: nonce,
+        additionalData: aad(context),
+        tagLength: 128,
+      },
       await importKey(key),
       unbase64(envelope.ciphertext),
     );
