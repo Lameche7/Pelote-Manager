@@ -6,8 +6,7 @@ type Expected = {
   accessToken: string;
 };
 type Observation =
-  | { kind: "verified"; providerRefundId: number }
-  | { kind: "review" };
+  { kind: "verified"; providerRefundId: number } | { kind: "review" };
 const positive = (value: unknown): value is number =>
   typeof value === "number" &&
   Number.isSafeInteger(value) &&
