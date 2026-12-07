@@ -63,6 +63,7 @@
     "supabase/functions/_shared/helloassoVerifierEnvelope.ts",
     "supabase/functions/_shared/helloassoProviderDependencies.ts",
     "supabase/functions/_shared/helloassoRefreshFlow.ts",
+    "supabase/functions/_shared/helloassoRefreshDatabase.ts",
     "src/features/platform/budget/platformBudgetForecast.ts",
     "src/features/reservations/domain/booking.ts",
     "src/features/reservations/domain/calendar.ts",
