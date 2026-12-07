@@ -22,7 +22,9 @@ type Config = {
   request: typeof fetch;
 };
 
-export function createHelloAssoProviderDependencies(config: Config): Omit<
+export function createHelloAssoProviderDependencies(
+  config: Config,
+): Omit<
   ConnectionDependencies,
   "authorize" | "saveState" | "consumeState" | "resolveTarget" | "persist"
 > {
@@ -82,7 +84,10 @@ export function createHelloAssoProviderDependencies(config: Config): Omit<
     hashState: async (state) =>
       Array.from(
         new Uint8Array(
-          await crypto.subtle.digest("SHA-256", new TextEncoder().encode(state)),
+          await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(state),
+          ),
         ),
         (byte) => byte.toString(16).padStart(2, "0"),
       ).join(""),
