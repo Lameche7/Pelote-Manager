@@ -16,9 +16,16 @@ type Reconcile = { action: "reconcile"; attemptId: string };
 type Dependencies = {
   enabled: boolean;
   environment: Environment;
-  prepare: (actorId: string, teamId: string, environment: Environment) => Promise<Prepared | Reconcile>;
+  prepare: (
+    actorId: string,
+    teamId: string,
+    environment: Environment,
+  ) => Promise<Prepared | Reconcile>;
   openAccessToken: (attempt: Prepared) => Promise<string>;
-  save: (attempt: Prepared, result: { checkoutIntentId: number; redirectUrl: string }) => Promise<boolean>;
+  save: (
+    attempt: Prepared,
+    result: { checkoutIntentId: number; redirectUrl: string },
+  ) => Promise<boolean>;
   markUncertain: (attempt: Prepared) => Promise<boolean>;
   request: typeof fetch;
 };
@@ -43,7 +50,10 @@ export async function startHelloAssoTournamentCheckout(
     return { status: "reconcile", attemptId: prepared.attemptId };
   }
   try {
-    if (prepared.environment !== deps.environment || prepared.teamId !== teamId) {
+    if (
+      prepared.environment !== deps.environment ||
+      prepared.teamId !== teamId
+    ) {
       throw new Error("Checkout scope mismatch");
     }
     const accessToken = await deps.openAccessToken(prepared);
