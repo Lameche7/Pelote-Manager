@@ -32,7 +32,7 @@ export async function submitHelloAssoTournamentRefund(
       ? "api.helloasso.com"
       : "api.helloasso-sandbox.com";
   const url = new URL(`https://${host}/v5/payments/${input.paymentId}/refund`);
-  url.searchParams.set("amount", String(input.amountCents));
+  // Full refund: omit amount as required by the provider contract.
   url.searchParams.set("cancelOrder", "false");
   url.searchParams.set("sendRefundMail", "true");
   try {
