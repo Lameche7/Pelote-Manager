@@ -193,7 +193,45 @@ export function createHelloAssoPrivateDatabase(query: PrivateQuery) {
     return result === true;
   }
 
+  async function resolveTarget(binding: Binding): Promise<
+    | { kind: "first" }
+    | {
+        kind: "existing";
+        organizationSlug: string;
+        credentialRef: string;
+        revision: number;
+      }
+  > {
+    const value = await single(
+      "select pilotoki_payment_private.resolve_helloasso_connection_target($1::uuid,$2::uuid,$3::text) as value",
+      [binding.actorId, binding.clubId, binding.environment],
+    );
+    if (!isRecord(value)) throw new Error("Connection target unavailable");
+    if (value.kind === "first") return { kind: "first" };
+    if (
+      value.kind !== "existing" ||
+      typeof value.organizationSlug !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value.organizationSlug) ||
+      typeof value.credentialRef !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        value.credentialRef,
+      ) ||
+      typeof value.revision !== "number" ||
+      !Number.isSafeInteger(value.revision) ||
+      value.revision < 1
+    ) {
+      throw new Error("Invalid connection target");
+    }
+    return {
+      kind: "existing",
+      organizationSlug: value.organizationSlug,
+      credentialRef: value.credentialRef,
+      revision: value.revision,
+    };
+  }
+
   return {
+    resolveTarget,
     authorize,
     saveState,
     consumeState,
