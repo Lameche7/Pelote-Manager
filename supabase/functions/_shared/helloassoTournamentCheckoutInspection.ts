@@ -74,7 +74,9 @@ export async function inspectHelloAssoTournamentCheckout(
       typeof order.id !== "number" ||
       !Number.isSafeInteger(order.id) ||
       order.id <= 0 ||
-      order.checkoutIntentId !== input.checkoutIntentId
+      order.checkoutIntentId !== input.checkoutIntentId ||
+      order.organizationSlug !== input.organizationSlug ||
+      order.formType !== "Checkout"
     ) {
       return unavailable;
     }
