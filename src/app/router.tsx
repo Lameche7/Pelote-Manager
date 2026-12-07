@@ -29,6 +29,7 @@ import { MemberImportDetailPage } from "@/features/admin/members/pages/MemberImp
 import { MemberImportPage } from "@/features/admin/members/pages/MemberImportPage";
 import { MemberImportsPage } from "@/features/admin/members/pages/MemberImportsPage";
 import { AdminPage } from "@/features/admin/pages/AdminPage";
+import { HelloAssoConnectReturnPage } from "@/features/admin/pages/HelloAssoConnectReturnPage";
 import { TournamentStripeConnectReturnPage } from "@/features/admin/pages/TournamentStripeConnectReturnPage";
 import { TournamentStripeDiagnosticReturnPage } from "@/features/admin/pages/TournamentStripeDiagnosticReturnPage";
 import { AdminPaymentSettingsPage } from "@/features/admin/pages/AdminPaymentSettingsPage";
@@ -110,6 +111,7 @@ const allAuthenticatedRoles = [
 ];
 
 export const routes = [
+  { path: "/helloasso/connect/return", element: <HelloAssoConnectReturnPage /> },
   { path: "/stripe/diagnostic/return", element: <TournamentStripeDiagnosticReturnPage /> },
   { path: "/stripe/connect/return", element: <TournamentStripeConnectReturnPage /> },
   { path: "/reseau", element: <NetworkDirectoryPage /> },
