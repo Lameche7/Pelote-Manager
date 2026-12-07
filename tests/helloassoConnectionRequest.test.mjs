@@ -50,17 +50,32 @@ test("disabled feature and unauthenticated requests cannot invoke operations", a
   const f = fixture();
   f.deps.enabled = false;
   assert.equal(
-    (await handleHelloAssoConnectionRequest(request({ action: "begin", clubId }), f.deps)).status,
+    (
+      await handleHelloAssoConnectionRequest(
+        request({ action: "begin", clubId }),
+        f.deps,
+      )
+    ).status,
     503,
   );
   f.deps.enabled = true;
   assert.equal(
-    (await handleHelloAssoConnectionRequest(request({ action: "begin", clubId }, { authenticated: false }), f.deps)).status,
+    (
+      await handleHelloAssoConnectionRequest(
+        request({ action: "begin", clubId }, { authenticated: false }),
+        f.deps,
+      )
+    ).status,
     401,
   );
   f.deps.authenticate = async () => null;
   assert.equal(
-    (await handleHelloAssoConnectionRequest(request({ action: "begin", clubId }), f.deps)).status,
+    (
+      await handleHelloAssoConnectionRequest(
+        request({ action: "begin", clubId }),
+        f.deps,
+      )
+    ).status,
     401,
   );
   assert.equal(f.calls.length, 0);
@@ -69,7 +84,12 @@ test("disabled feature and unauthenticated requests cannot invoke operations", a
 test("rejects foreign clubs and client-controlled identity or configuration", async () => {
   const f = fixture();
   assert.equal(
-    (await handleHelloAssoConnectionRequest(request({ action: "begin", clubId: otherClub }), f.deps)).status,
+    (
+      await handleHelloAssoConnectionRequest(
+        request({ action: "begin", clubId: otherClub }),
+        f.deps,
+      )
+    ).status,
     403,
   );
   for (const patch of [
@@ -108,9 +128,19 @@ test("valid begin uses only authenticated identity and server configuration", as
 test("valid finish passes only a valid state and authorization code", async () => {
   const f = fixture();
   const state = "a".repeat(43);
-  for (const patch of [{ state: "short" }, { code: "" }, { code: "x".repeat(4097) }]) {
+  for (const patch of [
+    { state: "short" },
+    { code: "" },
+    { code: "x".repeat(4097) },
+  ]) {
     const response = await handleHelloAssoConnectionRequest(
-      request({ action: "finish", clubId, state, code: "fixture-code", ...patch }),
+      request({
+        action: "finish",
+        clubId,
+        state,
+        code: "fixture-code",
+        ...patch,
+      }),
       f.deps,
     );
     assert.equal(response.status, 400);
@@ -151,5 +181,7 @@ test("provider failure returns a sanitized response", async () => {
     f.deps,
   );
   assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { error: "Connection operation failed" });
+  assert.deepEqual(await response.json(), {
+    error: "Connection operation failed",
+  });
 });
