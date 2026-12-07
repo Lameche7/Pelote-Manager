@@ -70,6 +70,7 @@
     "supabase/functions/_shared/helloassoTournamentCheckoutService.ts",
     "supabase/functions/_shared/helloassoTournamentCheckoutDatabase.ts",
     "supabase/functions/_shared/helloassoTournamentCheckoutRecovery.ts",
+    "supabase/functions/_shared/helloassoTournamentCheckoutInspection.ts",
     "src/features/platform/budget/platformBudgetForecast.ts",
     "src/features/reservations/domain/booking.ts",
     "src/features/reservations/domain/calendar.ts",
