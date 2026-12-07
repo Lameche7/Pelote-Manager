@@ -15,19 +15,22 @@ test("accepts only explicit compliance for the bound association", async () => {
     [null, "unknown"],
     ["true", "unknown"],
   ]) {
-    const actual = await getHelloAssoCashInCompliance(input, async (url, init) => {
-      assert.equal(
-        url,
-        "https://api.helloasso-sandbox.com/v5/organizations/ci-association",
-      );
-      assert.equal(init.method, "GET");
-      assert.equal(init.redirect, "error");
-      assert.equal(init.headers.Authorization, "Bearer fixture-only");
-      return Response.json({
-        organizationSlug: input.organizationSlug,
-        isCashInCompliant: value,
-      });
-    });
+    const actual = await getHelloAssoCashInCompliance(
+      input,
+      async (url, init) => {
+        assert.equal(
+          url,
+          "https://api.helloasso-sandbox.com/v5/organizations/ci-association",
+        );
+        assert.equal(init.method, "GET");
+        assert.equal(init.redirect, "error");
+        assert.equal(init.headers.Authorization, "Bearer fixture-only");
+        return Response.json({
+          organizationSlug: input.organizationSlug,
+          isCashInCompliant: value,
+        });
+      },
+    );
     assert.equal(actual, expected);
   }
 });
@@ -46,8 +49,9 @@ test("rejects mismatched or absent association identity", async () => {
 test("fails closed for provider errors and malformed responses", async () => {
   for (const status of [401, 403, 404, 429, 500]) {
     assert.equal(
-      await getHelloAssoCashInCompliance(input, async () =>
-        new Response("fixture", { status }),
+      await getHelloAssoCashInCompliance(
+        input,
+        async () => new Response("fixture", { status }),
       ),
       "unknown",
     );
