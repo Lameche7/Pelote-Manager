@@ -5,9 +5,10 @@ import type { refreshHelloAssoCredential } from "./helloassoRefreshFlow.js";
 type Credential = Parameters<typeof refreshHelloAssoCredential>[0];
 type Dependencies = Parameters<typeof refreshHelloAssoCredential>[1];
 
-export function createHelloAssoRefreshDatabase(
-  query: PrivateQuery,
-): Pick<Dependencies, "claim" | "complete" | "fail"> & {
+export function createHelloAssoRefreshDatabase(query: PrivateQuery): Pick<
+  Dependencies,
+  "claim" | "complete" | "fail"
+> & {
   loadDue: (
     environment: Credential["environment"],
     dueBefore: number,
