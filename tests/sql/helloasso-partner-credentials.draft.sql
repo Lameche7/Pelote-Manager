@@ -86,3 +86,33 @@ revoke all on function pilotoki_payment_private.fail_helloasso_refresh(uuid,bigi
 grant execute on function pilotoki_payment_private.claim_helloasso_refresh(uuid,bigint,uuid) to service_role;
 grant execute on function pilotoki_payment_private.complete_helloasso_refresh(uuid,bigint,uuid,text,text,text,timestamptz,timestamptz) to service_role;
 grant execute on function pilotoki_payment_private.fail_helloasso_refresh(uuid,bigint,uuid) to service_role;
+
+-- Select only eligible encrypted credentials for a bounded server-side batch.
+-- The atomic claim remains mandatory before contacting the provider.
+create function pilotoki_payment_private.list_due_helloasso_refresh(
+  target_environment text, due_before timestamptz, batch_limit integer
+) returns table (
+  credential_ref uuid, club_id uuid, environment text, organization_slug text,
+  revision bigint, access_expires_at timestamptz, refresh_expires_at timestamptz,
+  key_version text, nonce text, ciphertext text
+) language plpgsql security invoker set search_path = ''
+as $$
+begin
+  if target_environment is null or target_environment not in ('sandbox','production')
+    or due_before is null or batch_limit is null or batch_limit not between 1 and 10
+  then raise exception 'Invalid refresh selection parameters'; end if;
+  return query
+    select c.credential_ref,h.club_id,h.environment,h.organization_slug,
+      c.revision,c.access_expires_at,c.refresh_expires_at,c.key_version,c.nonce,c.ciphertext
+    from pilotoki_payment_private.helloasso_credentials c
+    join pilotoki_payment_private.helloasso_connections h using (credential_ref)
+    where h.environment=target_environment and h.disconnected_at is null
+      and c.refresh_claim is null and not c.reconnect_required
+      and c.refresh_expires_at>clock_timestamp()
+      and c.access_expires_at<=least(due_before,clock_timestamp()+interval '5 minutes')
+    order by c.access_expires_at,c.credential_ref
+    limit batch_limit;
+end;
+$$;
+revoke all on function pilotoki_payment_private.list_due_helloasso_refresh(text,timestamptz,integer) from public,anon,authenticated;
+grant execute on function pilotoki_payment_private.list_due_helloasso_refresh(text,timestamptz,integer) to service_role;
