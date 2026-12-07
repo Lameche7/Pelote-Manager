@@ -1,5 +1,8 @@
 // Server-only PKCE envelope, domain-separated from credential envelopes.
-import { openCredential, sealCredential } from "./helloassoCredentialEnvelope.js";
+import {
+  openCredential,
+  sealCredential,
+} from "./helloassoCredentialEnvelope.js";
 import type { CredentialEnvelope } from "./helloassoCredentialEnvelope.js";
 
 type StateContext = {
