@@ -56,6 +56,7 @@
     "supabase/functions/_shared/helloassoPartnerOAuth.ts",
     "supabase/functions/_shared/helloassoOrganizationCompliance.ts",
     "supabase/functions/_shared/helloassoConnectionFlow.ts",
+    "supabase/functions/_shared/helloassoConnectionRequest.ts",
     "src/features/platform/budget/platformBudgetForecast.ts",
     "src/features/reservations/domain/booking.ts",
     "src/features/reservations/domain/calendar.ts",
