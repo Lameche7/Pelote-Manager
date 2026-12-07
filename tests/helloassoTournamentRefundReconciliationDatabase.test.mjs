@@ -117,7 +117,13 @@ async function fixture(options = {}) {
 test("two concordant reads confirm the original refund exactly once per invocation", async () => {
   const { calls, deps } = await fixture();
   assert.equal(await reconcile(row.refund_id, row.club_id, deps), "confirmed");
-  assert.deepEqual(calls, ["load", "credential", "payment", "order", "confirm"]);
+  assert.deepEqual(calls, [
+    "load",
+    "credential",
+    "payment",
+    "order",
+    "confirm",
+  ]);
 });
 
 test("inconsistent evidence cannot mutate financial records", async () => {
