@@ -157,7 +157,10 @@ export function AdminPaymentSettingsPage({
         <TournamentStripePolicyPanel key={stripeClubId} clubId={stripeClubId} />
       )}
       {stripeClubId ? (
-        <HelloAssoConnectionController key={stripeClubId} clubId={stripeClubId} />
+        <HelloAssoConnectionController
+          key={stripeClubId}
+          clubId={stripeClubId}
+        />
       ) : (
         <HelloAssoConnectionPanel view={{ kind: "unavailable" }} />
       )}
