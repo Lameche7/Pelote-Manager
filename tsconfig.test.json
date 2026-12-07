@@ -79,6 +79,7 @@
     "supabase/functions/_shared/helloassoTournamentVerificationBatch.ts",
     "supabase/functions/_shared/helloassoTournamentFinancialEvidence.ts",
     "supabase/functions/_shared/helloassoTournamentRefundProvider.ts",
+    "supabase/functions/_shared/helloassoTournamentRefundService.ts",
     "src/features/platform/budget/platformBudgetForecast.ts",
     "src/features/reservations/domain/booking.ts",
     "src/features/reservations/domain/calendar.ts",
