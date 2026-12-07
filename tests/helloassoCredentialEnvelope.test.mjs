@@ -58,7 +58,11 @@ test("rejects altered ciphertext, wrong keys and malformed envelopes", async () 
     );
   }
   await assert.rejects(
-    openCredential(envelope, context, crypto.getRandomValues(new Uint8Array(32))),
+    openCredential(
+      envelope,
+      context,
+      crypto.getRandomValues(new Uint8Array(32)),
+    ),
     /Credential decryption failed/,
   );
 });
