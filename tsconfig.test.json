@@ -76,6 +76,7 @@
     "supabase/functions/_shared/helloassoTournamentWebhookHint.ts",
     "supabase/functions/_shared/helloassoTournamentWebhookIngestion.ts",
     "supabase/functions/_shared/helloassoTournamentWebhookDatabase.ts",
+    "supabase/functions/_shared/helloassoTournamentVerificationBatch.ts",
     "src/features/platform/budget/platformBudgetForecast.ts",
     "src/features/reservations/domain/booking.ts",
     "src/features/reservations/domain/calendar.ts",
