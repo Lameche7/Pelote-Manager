@@ -75,7 +75,7 @@ test("one durable refund claim permits one simulated submission", async () => {
     request: async (url, options) => {
       requests++;
       assert.equal(new URL(url).pathname, "/v5/payments/123/refund");
-      assert.equal(new URL(url).searchParams.get("amount"), "3000");
+      assert.equal(new URL(url).searchParams.has("amount"), false);
       assert.equal(options.headers.Authorization, "Bearer fixture-refund-token");
       return new Response(null, { status: 200 });
     },
