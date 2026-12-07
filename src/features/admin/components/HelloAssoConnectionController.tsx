@@ -62,9 +62,6 @@ export function HelloAssoConnectionController({ clubId }: { clubId: string }) {
   }
 
   return (
-    <HelloAssoConnectionPanel
-      view={view}
-      onConnect={() => void connect()}
-    />
+    <HelloAssoConnectionPanel view={view} onConnect={() => void connect()} />
   );
 }
