@@ -21,7 +21,17 @@ type Tokens = {
   expiresIn: number;
 };
 
+export type ConnectionTarget =
+  | { kind: "first" }
+  | {
+      kind: "existing";
+      organizationSlug: string;
+      credentialRef: string;
+      revision: number;
+    };
+
 export type ConnectionCandidate = Binding & {
+  expectedRevision: number | null;
   stateHash: string;
   organizationSlug: string;
   credentialRef: string;
@@ -73,6 +83,7 @@ export type ConnectionDependencies = {
   // reject existing different beneficiaries and conflicting refresh claims,
   // and persist the encrypted credential and connection atomically.
   persist: (candidate: ConnectionCandidate) => Promise<boolean>;
+  resolveTarget: (binding: Binding) => Promise<ConnectionTarget>;
   newCredentialRef: () => string;
   now: () => number;
 };
@@ -119,10 +130,21 @@ export async function finishHelloAssoConnection(
       throw new Error("Invalid association");
     const compliance = await deps.compliance(binding, tokens);
     if (!(await deps.authorize(binding))) throw new Error("Access denied");
-    const credentialRef = deps.newCredentialRef();
+    const target = await deps.resolveTarget(binding);
+    if (
+      target.kind === "existing" &&
+      target.organizationSlug !== tokens.organizationSlug
+    ) {
+      throw new Error("Beneficiary mismatch");
+    }
+    const credentialRef =
+      target.kind === "existing"
+        ? target.credentialRef
+        : deps.newCredentialRef();
     const envelope = await deps.sealTokens(binding, credentialRef, tokens);
     const saved = await deps.persist({
       ...pending,
+      expectedRevision: target.kind === "existing" ? target.revision : null,
       organizationSlug: tokens.organizationSlug,
       credentialRef,
       envelope,
