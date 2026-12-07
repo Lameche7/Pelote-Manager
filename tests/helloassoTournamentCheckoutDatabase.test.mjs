@@ -4,8 +4,7 @@ import { sealCredential } from "../.test-dist/supabase/functions/_shared/helloas
 import { createHelloAssoTournamentCheckoutDatabase } from "../.test-dist/supabase/functions/_shared/helloassoTournamentCheckoutDatabase.js";
 import { startHelloAssoTournamentCheckout } from "../.test-dist/supabase/functions/_shared/helloassoTournamentCheckoutService.js";
 
-const id = (n) =>
-  `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
+const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const key = crypto.getRandomValues(new Uint8Array(32));
 const attempt = {
   action: "create",
