@@ -3,6 +3,7 @@ import {
   clubPaymentPolicyService,
   type ClubPaymentPolicy,
 } from "@/features/admin/services/clubPaymentPolicyService";
+import { HelloAssoConnectionController } from "@/features/admin/components/HelloAssoConnectionController";
 import { HelloAssoConnectionPanel } from "@/features/admin/components/HelloAssoConnectionPanel";
 import { PaymentProviderPreview } from "@/features/admin/components/PaymentProviderPreview";
 import { TournamentStripePolicyPanel } from "@/features/admin/components/TournamentStripePolicyPanel";
@@ -155,7 +156,11 @@ export function AdminPaymentSettingsPage({
       {stripeClubId && (
         <TournamentStripePolicyPanel key={stripeClubId} clubId={stripeClubId} />
       )}
-      <HelloAssoConnectionPanel view={{ kind: "unavailable" }} />
+      {stripeClubId ? (
+        <HelloAssoConnectionController key={stripeClubId} clubId={stripeClubId} />
+      ) : (
+        <HelloAssoConnectionPanel view={{ kind: "unavailable" }} />
+      )}
       {stripeClubId && (
         <PaymentProviderPreview
           key={stripeClubId}
