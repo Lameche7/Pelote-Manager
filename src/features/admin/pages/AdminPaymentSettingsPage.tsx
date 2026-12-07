@@ -43,7 +43,8 @@ export function AdminPaymentSettingsPage({
     (hasPermission(ADMIN_PERMISSIONS.paymentsManage)
       ? access?.clubId
       : undefined);
-  const [localReservationsEnabled, setLocalReservationsEnabled] = useState(false);
+  const [localReservationsEnabled, setLocalReservationsEnabled] =
+    useState(false);
   const [localLicencesEnabled, setLocalLicencesEnabled] = useState<
     boolean | null
   >(null);
