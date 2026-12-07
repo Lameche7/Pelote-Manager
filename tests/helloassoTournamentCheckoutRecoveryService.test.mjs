@@ -23,11 +23,10 @@ function fixture(patch = {}) {
     now: () => attempt.createdAt + 45 * 60_000,
     loadAuthorizedAttempt: async (actor, team, environment) => {
       calls.push("load");
-      assert.deepEqual([actor, team, environment], [
-        "actor-a",
-        "team-a",
-        "sandbox",
-      ]);
+      assert.deepEqual(
+        [actor, team, environment],
+        ["actor-a", "team-a", "sandbox"],
+      );
       return attempt;
     },
     openInspectionToken: async (row) => {
