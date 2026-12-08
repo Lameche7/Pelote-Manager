@@ -202,13 +202,6 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
   const tournamentLinks = links
     .filter((link) => link.to !== ROUTES.admin && !clubLinks.includes(link))
     .map(toItem);
-  if (canOpenLab && hasTournament) {
-    tournamentLinks.push({
-      label: "Laboratoire de planification",
-      to: labPath,
-      active: labOpen && path === ROUTES.adminTournamentPlanning,
-    });
-  }
   const items: AdminNavigationItem[] = links
     .filter((link) => link.to === ROUTES.admin)
     .map(toItem);
@@ -217,6 +210,15 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
   }
   if (tournamentLinks.length) {
     items.push({ label: "Tournois", links: tournamentLinks });
+  }
+  // The read-only super-admin lab handles its own empty/error states.
+  // Keep the entry visible even when the tournament navigation lookup fails.
+  if (canOpenLab) {
+    items.push({
+      label: "Laboratoire de planification",
+      to: labPath,
+      active: labOpen && path === ROUTES.adminTournamentPlanning,
+    });
   }
   return (
     <AdminNavigationFrame clubName={club.name} items={items} superAdmin>
