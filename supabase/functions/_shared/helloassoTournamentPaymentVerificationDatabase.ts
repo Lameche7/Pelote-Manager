@@ -2,7 +2,9 @@
 import type { PrivateQuery } from "./helloassoPrivateDatabase.js";
 import type { verifySandboxHelloAssoTournamentPayment } from "./helloassoTournamentPaymentVerification.js";
 
-type Dependencies = Parameters<typeof verifySandboxHelloAssoTournamentPayment>[2];
+type Dependencies = Parameters<
+  typeof verifySandboxHelloAssoTournamentPayment
+>[2];
 type Operations = Pick<Dependencies, "load" | "confirm">;
 type Attempt = NonNullable<Awaited<ReturnType<Operations["load"]>>>;
 
