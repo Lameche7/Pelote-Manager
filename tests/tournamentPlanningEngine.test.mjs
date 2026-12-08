@@ -190,3 +190,46 @@ test("l atelier admin genere, controle et enregistre le planning", async () => {
     /adminTournamentPlanning:\s*"\/admin\/tournois\/planning"/,
   );
 });
+
+test("le rattrapage deplace une rencontre sans perdre les placements acquis", () => {
+  const matches = ["a", "b", "c"].map((id, index) => ({
+    id,
+    poolId: "pool-" + id,
+    seriesId: "series-1",
+    teamAId: id + "1",
+    teamBId: id + "2",
+    displayOrder: index,
+  }));
+  const slots = [
+    makeSlot("s1", "2026-09-01", "17:00:00", "18:00:00"),
+    makeSlot("s2", "2026-09-02", "17:00:00", "18:00:00"),
+    makeSlot("s3", "2026-09-03", "17:00:00", "18:00:00"),
+  ];
+  const options = {
+    matches,
+    slots,
+    availability: [
+      ...availabilityFor(["a1", "a2"], [slots[0], slots[2]]),
+      ...availabilityFor(["b1", "b2"], [slots[0], slots[1]]),
+      ...availabilityFor(["c1", "c2"], [slots[0], slots[1]]),
+    ],
+    iterations: 1,
+    random: () => 0.5,
+  };
+  const initial = generatePlanningProposal(options);
+  assert.equal(initial.assignments.length, 2);
+  const repaired = generatePlanningProposal({
+    ...options,
+    repairUnscheduled: true,
+  });
+  assert.equal(repaired.assignments.length, 3);
+  assert.equal(repaired.unscheduledMatchIds.length, 0);
+  assert.equal(
+    validatePlanning({ ...options, assignments: repaired.assignments }).valid,
+    true,
+  );
+  assert.equal(
+    repaired.assignments.find((entry) => entry.matchId === "a")?.slotId,
+    "s3",
+  );
+});
