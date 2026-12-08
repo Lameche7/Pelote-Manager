@@ -88,5 +88,9 @@ export function createHelloAssoActivityPreferencesDatabase(
     return value;
   }
 
-  return { read, setSandboxTournamentHelloAsso, clearSandboxTournamentHelloAsso };
+  return {
+    read,
+    setSandboxTournamentHelloAsso,
+    clearSandboxTournamentHelloAsso,
+  };
 }
