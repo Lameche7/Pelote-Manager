@@ -13,11 +13,22 @@ import {
 import { createHelloAssoActivityPreferencesDatabase } from "./helloassoActivityPreferencesDatabase.js";
 import { handleHelloAssoActivityPreferencesRequest } from "./helloassoActivityPreferencesRequest.js";
 
+import { createHelloAssoTournamentCheckoutDatabase } from "./helloassoTournamentCheckoutDatabase.js";
+import { handleHelloAssoTournamentCheckoutRequest } from "./helloassoTournamentCheckoutRequest.js";
+import { createHelloAssoTournamentRecoveryDatabase } from "./helloassoTournamentRecoveryDatabase.js";
+import { handleHelloAssoPlayerRecoveryRequest } from "./helloassoPlayerRecoveryRequest.js";
+
 type Config = {
   enabled: boolean;
   environment: "sandbox" | "production";
   getUser: Parameters<typeof createHelloAssoUserAuthenticator>[0];
   query: PrivateQuery;
+  payments?: {
+    enabled: boolean;
+    resolveKey: (version: string) => Promise<Uint8Array<ArrayBuffer>>;
+    request: typeof fetch;
+    now: () => number;
+  };
 };
 
 export function createHelloAssoSandboxUserServices(config: Config) {
@@ -31,7 +42,43 @@ export function createHelloAssoSandboxUserServices(config: Config) {
   const returns = createHelloAssoReturnDatabase(config.query);
   const preferences = createHelloAssoActivityPreferencesDatabase(config.query);
 
+  // A separate opt-in is required before any provider I/O.
+  const paymentEnabled = common.enabled && config.payments?.enabled === true;
+  const resolveKey =
+    config.payments?.resolveKey ??
+    (async () => {
+      throw new Error("Payment keys unavailable");
+    });
+  const request =
+    config.payments?.request ??
+    (async () => {
+      throw new Error("Provider transport unavailable");
+    });
+  const checkout = createHelloAssoTournamentCheckoutDatabase(
+    config.query,
+    resolveKey,
+  );
+  const recovery = createHelloAssoTournamentRecoveryDatabase(
+    config.query,
+    resolveKey,
+  );
+
   return {
+    checkout: (incoming: Request) =>
+      handleHelloAssoTournamentCheckoutRequest(incoming, {
+        ...common,
+        ...checkout,
+        enabled: paymentEnabled,
+        request,
+      }),
+    recovery: (incoming: Request) =>
+      handleHelloAssoPlayerRecoveryRequest(incoming, {
+        ...common,
+        ...recovery,
+        enabled: paymentEnabled,
+        request,
+        now: config.payments?.now ?? (() => 0),
+      }),
     dispatch: (request: Request) =>
       handleHelloAssoPlayerRouteRequest(request, {
         ...common,
