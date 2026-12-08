@@ -20,6 +20,7 @@ type Finance = Omit<SeriesFinance, "id" | "name"> & {
   paid_teams: number;
   unpaid_teams: number;
   series: SeriesFinance[];
+  coverage?: string;
 };
 
 const euros = (cents: number) =>
@@ -158,8 +159,10 @@ export function AdminTournamentFinancePanel({
         </table>
       </div>
       <small>
-        Règlements Stripe et manuels enregistrés dans Pilotoki. Recettes nettes
-        après remboursements confirmés, hors frais bancaires.
+        {summary.coverage === "stripe_helloasso_and_manual_confirmed"
+          ? "Règlements Stripe, HelloAsso et manuels confirmés dans Pilotoki."
+          : "Règlements Stripe et manuels enregistrés dans Pilotoki."}{" "}
+        Recettes nettes après remboursements confirmés, hors frais bancaires.
       </small>
     </section>
   );
