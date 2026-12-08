@@ -121,6 +121,7 @@ begin
   if new.livemode then return new; end if;
   perform 1 from public.tournament_teams t
     where t.id=new.team_id for update;
+  perform pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended('pilotoki:sandbox:tournament:'||new.club_id::text,0));
   if exists(select 1 from pilotoki_payment_private.activity_preferences p
     where p.club_id=new.club_id and p.environment='sandbox'
       and p.activity='tournament' and p.provider='helloasso')
