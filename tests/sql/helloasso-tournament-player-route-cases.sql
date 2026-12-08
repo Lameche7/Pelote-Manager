@@ -12,6 +12,7 @@ declare
   other_tour uuid:=gen_random_uuid();
   other_team uuid:=gen_random_uuid();
   other_actor uuid:='20000000-0000-0000-0000-000000000001';
+  stale_team uuid:=gen_random_uuid();
   result jsonb;
   signature text:='pilotoki_payment_private.resolve_sandbox_tournament_payment_route(uuid,uuid)';
 begin
@@ -70,8 +71,25 @@ begin
   then raise exception 'Live receipt leaked into sandbox routing'; end if;
   result:=pilotoki_payment_private.prepare_helloasso_tournament_checkout(actor,team,'sandbox');
   if result->>'action' is distinct from 'create' then raise exception 'Fixture preparation failed'; end if;
+  insert into public.tournament_teams(id,tournament_id,submitted_by,registration_price_cents)
+    values(stale_team,tour,actor,3000);
+  create trigger guard_sandbox_stripe_provider_selection
+    before insert on public.tournament_stripe_payment_attempts
+    for each row execute function pilotoki_payment_private.guard_sandbox_stripe_provider_selection();
+  begin
+    insert into public.tournament_stripe_payment_attempts(club_id,tournament_id,team_id,stripe_account_id,livemode,amount_cents)
+      values(club,tour,stale_team,'acct_CIRouteSandbox',false,3000);
+    raise exception 'Stale Stripe checkout accepted';
+  exception when check_violation then
+    if sqlerrm<>'Selected provider is HelloAsso' then raise; end if;
+  end;
   delete from pilotoki_payment_private.activity_preferences
     where club_id=club and environment='sandbox' and activity='tournament';
+  if pilotoki_payment_private.load_helloasso_checkout_credential(
+    (result->>'attempt_id')::uuid,club,'sandbox','ci-player-route',cred) is not null
+  then raise exception 'Checkout token exposed after deactivation'; end if;
+  insert into public.tournament_stripe_payment_attempts(club_id,tournament_id,team_id,stripe_account_id,livemode,amount_cents)
+    values(club,tour,stale_team,'acct_CIRouteSandbox',false,3000);
   update public.tournaments set registration_open=false where id=tour;
   result:=pilotoki_payment_private.resolve_sandbox_tournament_payment_route(actor,team);
   if result is distinct from '{"route":"helloasso","action":"review"}'::jsonb
