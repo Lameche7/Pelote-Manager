@@ -4,6 +4,7 @@ import { TournamentStripePayment } from "@/features/tournaments/components/Tourn
 import {
   helloassoPlayerPaymentService as service,
   type PlayerPaymentRoute,
+  type PlayerPaymentDispatch,
   type PlayerRecovery,
 } from "@/features/tournaments/services/helloassoPlayerPaymentService";
 
@@ -173,6 +174,65 @@ function HelloAssoSandboxPayment({ teamId }: { teamId: string }) {
   );
 }
 
+function MixedTournamentPayment({
+  teamId,
+  onPaymentConfirmed,
+}: {
+  teamId: string;
+  onPaymentConfirmed?: () => Promise<void>;
+}) {
+  const [route, setRoute] = useState<PlayerPaymentDispatch | null>(null);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void service
+      .dispatch(teamId)
+      .then((result) => {
+        if (active) setRoute(result);
+      })
+      .catch(() => {
+        if (active) setRoute({ route: "blocked" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [teamId, revision]);
+
+  if (route?.route === "stripe") {
+    return (
+      <TournamentStripePayment
+        teamId={teamId}
+        onPaymentConfirmed={onPaymentConfirmed}
+      />
+    );
+  }
+  if (route?.route === "helloasso") {
+    return <HelloAssoSandboxPayment teamId={teamId} />;
+  }
+  return (
+    <section className="public-tournament-panel" aria-label="Règlement">
+      <p role="status">
+        {route === null
+          ? "Vérification du moyen de paiement…"
+          : "Paiement indisponible. Aucun nouveau paiement ne sera lancé."}
+      </p>
+      {route?.route === "blocked" && (
+        <button
+          type="button"
+          className="button button--ghost"
+          onClick={() => {
+            setRoute(null);
+            setRevision((value) => value + 1);
+          }}
+        >
+          Vérifier la disponibilité
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function TournamentRegistrationPayment({
   teamId,
   onPaymentConfirmed,
@@ -191,5 +251,11 @@ export function TournamentRegistrationPayment({
       />
     );
   }
-  return <HelloAssoSandboxPayment key={teamId} teamId={teamId} />;
+  return (
+    <MixedTournamentPayment
+      key={teamId}
+      teamId={teamId}
+      onPaymentConfirmed={onPaymentConfirmed}
+    />
+  );
 }
