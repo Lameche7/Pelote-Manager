@@ -6,7 +6,9 @@ type Provider = "stripe" | "helloasso";
 type Preferences = Partial<Record<Activity, Provider>>;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createHelloAssoActivityPreferencesDatabase(query: PrivateQuery) {
+export function createHelloAssoActivityPreferencesDatabase(
+  query: PrivateQuery,
+) {
   async function single(statement: string, parameters: readonly string[]) {
     try {
       const rows = await query(statement, parameters);
