@@ -1,0 +1,83 @@
+-- Synthetic refund preparation only. No external API or financial mutation.
+begin;
+insert into public.club_role_permissions(role_id,permission_key)
+values('10000000-0000-0000-0000-000000000001','payments.manage')
+on conflict do nothing;
+insert into public.tournaments(id,club_id) values
+ ('5b000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001');
+do $$
+declare
+  club uuid := '00000000-0000-0000-0000-000000000001';
+  other_club uuid := '00000000-0000-0000-0000-000000000002';
+  tour uuid := '5b000000-0000-0000-0000-000000000001';
+  actor uuid := '20000000-0000-0000-0000-000000000001';
+  cred uuid := gen_random_uuid();
+  team uuid := gen_random_uuid();
+  attempt uuid;
+  refund uuid;
+  result jsonb;
+  signature text := 'pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(uuid,uuid,uuid,uuid,uuid,text)';
+begin
+  if has_function_privilege('service_role',signature,'EXECUTE')
+    or has_function_privilege('authenticated',signature,'EXECUTE')
+    or has_function_privilege('anon',signature,'EXECUTE')
+  then raise exception 'Refund preparation enabled prematurely'; end if;
+  insert into pilotoki_payment_private.helloasso_connections(club_id,environment,organization_slug,credential_ref,verified_at,charges_enabled,refunds_enabled,cash_in_compliance)
+  values(club,'sandbox','ci-scoped-refund',cred,now(),true,true,'eligible');
+  insert into pilotoki_payment_private.helloasso_credentials
+    (credential_ref,key_version,nonce,ciphertext,access_expires_at,refresh_expires_at)
+  values(cred,'ci-v1',repeat('A',16),repeat('B',32),now()+interval '20 minutes',now()+interval '1 day');
+  insert into public.club_payment_policies(club_id,tournament_confirmation)
+    values(club,'payment_required') on conflict(club_id) do update set tournament_confirmation='payment_required';
+  insert into public.tournament_teams(id,tournament_id,submitted_by,registration_price_cents)
+    values(team,tour,actor,3000);
+  insert into pilotoki_payment_private.helloasso_tournament_attempts
+    (club_id,tournament_id,team_id,environment,organization_slug,credential_ref,amount_cents)
+  values(club,tour,team,'sandbox','ci-scoped-refund',cred,3000) returning id into attempt;
+  perform pilotoki_payment_private.save_helloasso_tournament_checkout(attempt,'sandbox','ci-scoped-refund',998701,'https://www.helloasso-sandbox.com/checkout/998701');
+  if pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox') is not null
+  then raise exception 'Unpaid attempt accepted'; end if;
+  update pilotoki_payment_private.helloasso_tournament_attempts
+    set status='paid',order_id=998702,payment_id=998703,paid_at=clock_timestamp()
+    where id=attempt;
+  update pilotoki_payment_private.helloasso_connections set refunds_enabled=false where credential_ref=cred;
+  if pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox') is not null
+  then raise exception 'Disabled refund permission ignored'; end if;
+  update pilotoki_payment_private.helloasso_connections set refunds_enabled=true where credential_ref=cred;
+  if pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(gen_random_uuid(),club,tour,team,attempt,'sandbox') is not null
+    or pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,other_club,tour,team,attempt,'sandbox') is not null
+    or pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'production')
+    or pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,gen_random_uuid(),team,attempt,'sandbox') is not null
+    or pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,gen_random_uuid(),attempt,'sandbox') is not null
+  then raise exception 'Unauthorized refund accepted'; end if;
+  update pilotoki_payment_private.helloasso_credentials set reconnect_required=true where credential_ref=cred;
+  if pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox') is not null
+  then raise exception 'Revoked credentials accepted'; end if;
+  update pilotoki_payment_private.helloasso_credentials set reconnect_required=false where credential_ref=cred;
+  result:=pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox');
+  if result->>'action' is distinct from 'prepared' or result->>'amount_cents' is distinct from '3000'
+  then raise exception 'Valid synthetic refund refused'; end if;
+  refund:=(result->>'refund_id')::uuid;
+  result:=pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox');
+  if result->>'action' is distinct from 'reconcile' or result->>'refund_id' is distinct from refund::text
+  then raise exception 'Duplicate refund request'; end if;
+  begin
+    update pilotoki_payment_private.helloasso_tournament_refunds set amount_cents=1 where id=refund;
+    raise exception 'Refund amount mutable';
+  exception when check_violation then null;
+  end;
+  begin
+    update pilotoki_payment_private.helloasso_tournament_refunds set status='succeeded' where id=refund;
+    raise exception 'Unsubmitted refund confirmed';
+  exception when check_violation then null;
+  end;
+  update pilotoki_payment_private.helloasso_tournament_refunds set status='submitting' where id=refund;
+  update pilotoki_payment_private.helloasso_tournament_refunds set status='uncertain' where id=refund;
+  result:=pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox');
+  if result->>'status' is distinct from 'uncertain' or result->>'action' is distinct from 'reconcile'
+  then raise exception 'Ambiguous refund retried'; end if;
+  if not exists(select 1 from pilotoki_payment_private.helloasso_tournament_attempts where id=attempt and status='paid')
+  then raise exception 'Refund request altered original payment'; end if;
+end;
+$$;
+rollback;
