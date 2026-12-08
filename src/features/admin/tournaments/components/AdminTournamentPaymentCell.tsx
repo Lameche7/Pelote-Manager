@@ -138,7 +138,7 @@ export function AdminTournamentPaymentCell({
   };
 
   return (
-    <div>
+    <div data-payment-editing={editing || refunding || testRefunding || busy}>
       <strong>{labels[payment.status] ?? "À vérifier"}</strong>
       {sourceNames.length > 0 && (
         <small>Historique : {sourceNames.join(" / ")}</small>
