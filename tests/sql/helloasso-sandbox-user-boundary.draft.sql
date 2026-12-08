@@ -487,3 +487,60 @@ grant execute on function
   to pilotoki_ha_user_refund_key_owner;
 alter function pilotoki_payment_private.user_sandbox_ha_refund_key(uuid,uuid,uuid,uuid)
   owner to pilotoki_ha_user_refund_key_owner;
+
+-- Sandbox preferences can change only the tournament HelloAsso selection.
+-- Other activities and production configuration remain immutable
+-- under this owner, and no encrypted token material is accessible.
+create role pilotoki_ha_user_preferences_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+grant usage on schema pilotoki_payment_private,pilotoki_private,public to pilotoki_ha_user_preferences_owner;
+grant select(club_id,profile_id,role_id),update(role_id) on public.club_memberships to pilotoki_ha_user_preferences_owner;
+grant select(role_id,permission_key),update(permission_key) on public.club_role_permissions to pilotoki_ha_user_preferences_owner;
+grant select(business_user_id,club_id,revoked_at,expires_at),update(business_user_id)
+  on pilotoki_private.platform_admin_leases to pilotoki_ha_user_preferences_owner;
+create policy ha_user_preferences_lease_read on pilotoki_private.platform_admin_leases
+  for select to pilotoki_ha_user_preferences_owner using (true);
+create policy ha_user_preferences_lease_lock on pilotoki_private.platform_admin_leases
+  for update to pilotoki_ha_user_preferences_owner using (true) with check (false);
+grant select(club_id,environment,activity,provider,updated_at),
+  insert(club_id,environment,activity,provider),update(provider,updated_at),delete
+  on pilotoki_payment_private.activity_preferences to pilotoki_ha_user_preferences_owner;
+create policy ha_user_preferences_read on pilotoki_payment_private.activity_preferences
+  for select to pilotoki_ha_user_preferences_owner using (environment='sandbox');
+create policy ha_user_preferences_insert on pilotoki_payment_private.activity_preferences
+  for insert to pilotoki_ha_user_preferences_owner
+  with check (environment='sandbox' and activity='tournament' and provider='helloasso');
+create policy ha_user_preferences_update on pilotoki_payment_private.activity_preferences
+  for update to pilotoki_ha_user_preferences_owner
+  using (environment='sandbox' and activity='tournament')
+  with check (environment='sandbox' and activity='tournament' and provider='helloasso');
+create policy ha_user_preferences_delete on pilotoki_payment_private.activity_preferences
+  for delete to pilotoki_ha_user_preferences_owner
+  using (environment='sandbox' and activity='tournament' and provider='helloasso');
+grant select(club_id,environment,credential_ref,verified_at,disconnected_at,charges_enabled,cash_in_compliance),
+  update(credential_ref) on pilotoki_payment_private.helloasso_connections to pilotoki_ha_user_preferences_owner;
+create policy ha_user_preferences_connection_read on pilotoki_payment_private.helloasso_connections
+  for select to pilotoki_ha_user_preferences_owner using (environment='sandbox');
+create policy ha_user_preferences_connection_lock on pilotoki_payment_private.helloasso_connections
+  for update to pilotoki_ha_user_preferences_owner using (environment='sandbox') with check (false);
+grant select(credential_ref,reconnect_required,refresh_claim,access_expires_at,refresh_expires_at),update(credential_ref)
+  on pilotoki_payment_private.helloasso_credentials to pilotoki_ha_user_preferences_owner;
+create policy ha_user_preferences_credential_read on pilotoki_payment_private.helloasso_credentials
+  for select to pilotoki_ha_user_preferences_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_connections h
+      where h.credential_ref=helloasso_credentials.credential_ref and h.environment='sandbox'));
+create policy ha_user_preferences_credential_lock on pilotoki_payment_private.helloasso_credentials
+  for update to pilotoki_ha_user_preferences_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_connections h
+      where h.credential_ref=helloasso_credentials.credential_ref and h.environment='sandbox')) with check (false);
+grant execute on function
+  pilotoki_payment_private.lock_helloasso_payment_authorization(uuid,uuid),
+  pilotoki_payment_private.get_activity_payment_preferences(uuid,uuid,text),
+  pilotoki_payment_private.set_sandbox_activity_payment_preference(uuid,uuid,text,text),
+  pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(uuid,uuid)
+  to pilotoki_ha_user_preferences_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_preferences(uuid,uuid)
+  owner to pilotoki_ha_user_preferences_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_select(uuid,uuid)
+  owner to pilotoki_ha_user_preferences_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_clear(uuid,uuid)
+  owner to pilotoki_ha_user_preferences_owner;
