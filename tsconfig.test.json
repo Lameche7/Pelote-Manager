@@ -96,6 +96,7 @@
     "supabase/functions/_shared/helloassoTournamentRefundSubmissionRequest.ts",
     "supabase/functions/_shared/helloassoScopedRefundDatabase.ts",
     "supabase/functions/_shared/helloassoRefundEligibilityRequest.ts",
+    "supabase/functions/_shared/helloassoRefundHistoryRequest.ts",
     "supabase/functions/_shared/helloassoTournamentRefundDatabase.ts",
     "supabase/functions/_shared/helloassoTournamentRefundInspection.ts",
     "supabase/functions/_shared/helloassoTournamentRefundOrder.ts",
