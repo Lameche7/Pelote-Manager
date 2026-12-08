@@ -408,3 +408,164 @@
     border-radius: 1rem 1rem 0 0;
   }
 }
+
+.admin-tournament-teams__tabs {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.35rem;
+  border: 1px solid var(--admin-border, #e0e6eb);
+  border-radius: 0.85rem;
+  background: #fff;
+}
+
+.admin-tournament-teams__tabs button {
+  flex: 1;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0.65rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-tournament-teams__tabs button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--club-primary, #0f3d2e);
+}
+
+.admin-tournament-teams__payment-alert {
+  padding: 0.85rem 1rem;
+  border: 1px solid #e8c799;
+  border-radius: 0.75rem;
+  background: #fff8eb;
+  color: #805100;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-tournament-teams__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.admin-tournament-teams__filters label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.admin-tournament-teams__filters input,
+.admin-tournament-teams__filters select,
+.admin-tournament-teams__filters button {
+  min-height: 2.75rem;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.6rem;
+  border: 1px solid var(--admin-border, #e0e6eb);
+  border-radius: 0.65rem;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+}
+
+.admin-tournament-teams__filters button {
+  cursor: pointer;
+}
+
+.admin-tournament-series-card progress {
+  width: 100%;
+  height: 0.6rem;
+  accent-color: var(--club-primary, #0f3d2e);
+}
+
+.admin-tournament-team-table-card .admin-tournament-team-table-wrap {
+  max-height: 70dvh;
+  overflow: auto;
+}
+
+.admin-tournament-team-table__actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.admin-tournament-team-table__action-menu summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0.5rem;
+}
+
+.admin-tournament-teams__tabs button:focus-visible,
+.admin-tournament-teams__filters button:focus-visible,
+.admin-tournament-teams__payment-alert:focus-visible,
+.admin-tournament-team-table__action-menu summary:focus-visible {
+  outline: 2px solid var(--club-accent, #1e5aa8);
+  outline-offset: 2px;
+}
+
+@media (max-width: 56rem) {
+  .admin-tournament-teams__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-tournament-teams__filters label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .admin-tournament-team-table-card .admin-tournament-team-table-wrap {
+    max-height: none;
+  }
+
+  .admin-tournament-team-table-card .admin-tournament-team-table {
+    min-width: 0;
+    display: block;
+  }
+
+  .admin-tournament-team-table-card .admin-tournament-team-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .admin-tournament-team-table-card .admin-tournament-team-table tbody {
+    display: block;
+    padding: 0.4rem;
+  }
+
+  .admin-tournament-team-table-card .admin-tournament-team-table tr {
+    display: grid;
+    gap: 0.15rem;
+    margin-bottom: 0.65rem;
+    padding: 0.65rem;
+    border: 1px solid var(--admin-border, #e0e6eb);
+    border-radius: 0.65rem;
+  }
+
+  .admin-tournament-team-table-card .admin-tournament-team-table td,
+  .admin-tournament-team-table-card .admin-tournament-team-table th {
+    min-width: 0;
+    border: 0;
+    padding: 0.35rem;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-tournament-team-table-card .admin-tournament-team-table td[data-label]::before {
+    display: block;
+    margin-bottom: 0.2rem;
+    color: #526371;
+    font-size: 0.7rem;
+    font-weight: 700;
+    content: attr(data-label);
+  }
+}
