@@ -13,7 +13,14 @@ type Entry = {
   tournament: TournamentSummary;
   accepted: number | null;
   capacity: number | null;
+  finance: { unpaid: number; outstanding: number; net: number } | null;
 };
+
+const euros = (cents: number) =>
+  new Intl.NumberFormat("fr-FR", {
+    style: "currency",
+    currency: "EUR",
+  }).format(cents / 100);
 
 const stages: Record<TournamentSummary["status"], string> = {
   preparation: "Préparation",
@@ -34,9 +41,11 @@ export function AdminTournamentOverview({
   clubId,
   refresh,
   linkTo,
+  financeClubId,
 }: {
   clubId?: string;
   refresh: number;
+  financeClubId?: string;
   linkTo: (path: string) => string;
 }) {
   const [entries, setEntries] = useState<Entry[] | null>(null);
@@ -56,6 +65,12 @@ export function AdminTournamentOverview({
         );
         const results = await Promise.all(
           tournaments.map(async (tournament): Promise<Entry> => {
+            const financePromise = financeClubId
+              ? supabase.rpc("admin_get_tournament_financial_summary_for_club", {
+                  target_club_id: financeClubId,
+                  target_tournament_id: tournament.id,
+                })
+              : Promise.resolve(null);
             const { data, error } = await supabase.rpc(
               clubId
                 ? "admin_list_tournament_teams_v3_for_club"
@@ -65,13 +80,20 @@ export function AdminTournamentOverview({
                 ...(clubId ? { target_club_id: clubId } : {}),
               },
             );
+            const financeResponse = await financePromise;
+            const summary = financeResponse?.data;
+            const finance = !financeResponse?.error && summary &&
+              [summary.unpaid_teams, summary.outstanding_cents, summary.net_received_cents].every(Number.isFinite)
+              ? { unpaid: summary.unpaid_teams, outstanding: summary.outstanding_cents, net: summary.net_received_cents }
+              : null;
             const series = data?.series;
             if (error || !Array.isArray(series)) {
-              return { tournament, accepted: null, capacity: null };
+              return { tournament, accepted: null, capacity: null, finance };
             }
             const enabled = series.filter((item) => item.enabled === true);
             return {
               tournament,
+              finance,
               accepted: enabled.reduce(
                 (sum, item) => sum + Number(item.accepted_count ?? 0),
                 0,
@@ -91,7 +113,7 @@ export function AdminTournamentOverview({
     return () => {
       active = false;
     };
-  }, [clubId, refresh]);
+  }, [clubId, financeClubId, refresh]);
 
   return (
     <section className="admin-card admin-dashboard__panel admin-dashboard__tournaments">
@@ -119,7 +141,7 @@ export function AdminTournamentOverview({
             <strong>{entries.length}</strong> tournoi(s) actif(s)
           </div>
           <div className="admin-dashboard__tournament-grid">
-            {entries.map(({ tournament, accepted, capacity }) => (
+            {entries.map(({ tournament, accepted, capacity, finance }) => (
               <article
                 className="admin-dashboard__tournament"
                 key={tournament.id}
@@ -144,6 +166,13 @@ export function AdminTournamentOverview({
                 ) : (
                   <small>Remplissage indisponible</small>
                 )}
+                {finance ? (
+                  <small>
+                    {finance.unpaid} équipe(s) à régler · {euros(finance.outstanding)} restant à encaisser · {euros(finance.net)} net hors frais
+                  </small>
+                ) : financeClubId ? (
+                  <small>Suivi financier indisponible</small>
+                ) : null}
                 <Link to={linkTo(ROUTES.adminTournamentTeams)}>
                   Inscriptions <ArrowRight size={14} aria-hidden="true" />
                 </Link>
