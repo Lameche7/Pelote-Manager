@@ -1,0 +1,32 @@
+-- Experimental sandbox-only configuration. No production routing changes.
+create function pilotoki_payment_private.set_sandbox_activity_payment_preference(
+  target_actor uuid, target_club uuid, target_activity text, target_provider text
+) returns boolean language plpgsql security invoker set search_path = ''
+as $$
+begin
+  if target_activity is distinct from 'tournament'
+    or target_provider is distinct from 'helloasso'
+  then return false; end if;
+  if not pilotoki_payment_private.lock_helloasso_payment_authorization(target_actor,target_club)
+  then return false; end if;
+  perform 1 from pilotoki_payment_private.helloasso_connections h
+    join pilotoki_payment_private.helloasso_credentials c using (credential_ref)
+    where h.club_id=target_club and h.environment='sandbox'
+      and h.verified_at is not null and h.disconnected_at is null
+      and h.charges_enabled and h.cash_in_compliance='eligible'
+      and not c.reconnect_required and c.refresh_claim is null
+      and c.access_expires_at>clock_timestamp()+interval '1 minute'
+      and c.refresh_expires_at>clock_timestamp()
+    for share of h,c;
+  if not found then return false; end if;
+  insert into pilotoki_payment_private.activity_preferences as p
+    (club_id,environment,activity,provider)
+    values(target_club,'sandbox',target_activity,target_provider)
+    on conflict (club_id,environment,activity) do update
+      set provider=excluded.provider,updated_at=clock_timestamp()
+      where p.provider is distinct from excluded.provider;
+  return true;
+end;
+$$;
+revoke all on function pilotoki_payment_private.set_sandbox_activity_payment_preference(uuid,uuid,text,text) from public,anon,authenticated;
+grant execute on function pilotoki_payment_private.set_sandbox_activity_payment_preference(uuid,uuid,text,text) to service_role;
