@@ -1,10 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { CalendarDays, CreditCard, LayoutGrid, RefreshCw, Users } from "lucide-react";
+import {
+  CalendarDays,
+  CreditCard,
+  LayoutGrid,
+  RefreshCw,
+  Users,
+} from "lucide-react";
 import { ROUTES } from "@/shared/config";
 import { AdminTournamentActions } from "@/features/admin/components/AdminTournamentActions";
 import { AdminTournamentOverview } from "@/features/admin/components/AdminTournamentOverview";
-import { isProgressiveAdminLinkVisible, useTournamentNavigation } from "@/features/admin/config/useTournamentNavigation";
+import {
+  isProgressiveAdminLinkVisible,
+  useTournamentNavigation,
+} from "@/features/admin/config/useTournamentNavigation";
 import {
   adminDashboardService,
   type AdminDashboard,
@@ -25,7 +34,11 @@ export function PlatformScopedDashboard({
   const clubSlug = new URLSearchParams(location.search).get("club") ?? "";
   const linkTo = (path: string) =>
     `${path}?club=${encodeURIComponent(clubSlug)}`;
-  const hasTournament = useTournamentNavigation(clubId, modules.tournaments, true);
+  const hasTournament = useTournamentNavigation(
+    clubId,
+    modules.tournaments,
+    true,
+  );
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -94,13 +107,22 @@ export function PlatformScopedDashboard({
   const shortcuts = [
     { label: "Inscriptions", to: ROUTES.adminTournamentTeams, icon: Users },
     { label: "Poules", to: ROUTES.adminTournamentPools, icon: LayoutGrid },
-    { label: "Planning", to: ROUTES.adminTournamentPlanning, icon: CalendarDays },
-    { label: "Paramètres de paiement", to: ROUTES.adminPaymentSettings, icon: CreditCard },
+    {
+      label: "Planning",
+      to: ROUTES.adminTournamentPlanning,
+      icon: CalendarDays,
+    },
+    {
+      label: "Paramètres de paiement",
+      to: ROUTES.adminPaymentSettings,
+      icon: CreditCard,
+    },
   ].filter((item) =>
     item.to === ROUTES.adminPaymentSettings
       ? modules.payments
       : modules.tournaments &&
-        (item.to !== ROUTES.adminTournamentPlanning || modules.tournamentPlanning) &&
+        (item.to !== ROUTES.adminTournamentPlanning ||
+          modules.tournamentPlanning) &&
         isProgressiveAdminLinkVisible(item.to, modules, hasTournament),
   );
 
