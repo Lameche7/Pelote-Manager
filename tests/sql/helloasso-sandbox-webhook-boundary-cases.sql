@@ -67,4 +67,21 @@ begin
   then raise exception 'Unexpected webhook entry access'; end if;
 end;
 $$;
+-- The definer owner itself is unable to read production attempts or credentials.
+set local role pilotoki_ha_webhook_owner;
+do $$
+begin
+  if exists(select id from pilotoki_payment_private.helloasso_tournament_attempts
+    where environment='production')
+  then raise exception 'Production attempt visible to webhook owner'; end if;
+  if has_table_privilege(current_user,'pilotoki_payment_private.helloasso_credentials','SELECT')
+    or has_column_privilege(current_user,'pilotoki_payment_private.helloasso_tournament_attempts','amount_cents','SELECT')
+    or has_table_privilege(current_user,'pilotoki_payment_private.helloasso_tournament_verification_queue','DELETE')
+  then raise exception 'Excessive webhook owner privileges'; end if;
+  if pilotoki_payment_private.enqueue_helloasso_tournament_verification(
+    '69000000-0000-0000-0000-000000000092','production','Payment')
+  then raise exception 'Owner bypassed sandbox isolation'; end if;
+end;
+$$;
+reset role;
 rollback;
