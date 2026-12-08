@@ -30,3 +30,22 @@ end;
 $$;
 revoke all on function pilotoki_payment_private.set_sandbox_activity_payment_preference(uuid,uuid,text,text) from public,anon,authenticated;
 grant execute on function pilotoki_payment_private.set_sandbox_activity_payment_preference(uuid,uuid,text,text) to service_role;
+
+-- Disable NEW sandbox HelloAsso checkouts without deleting payment history,
+-- credentials, or changing production preferences. Existing attempts can
+-- still be reconciled via their original provider.
+create function pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(
+  target_actor uuid,target_club uuid
+) returns boolean language plpgsql security invoker set search_path=''
+as $$
+begin
+  if not pilotoki_payment_private.lock_helloasso_payment_authorization(target_actor,target_club)
+  then return false; end if;
+  delete from pilotoki_payment_private.activity_preferences
+    where club_id=target_club and environment='sandbox'
+      and activity='tournament' and provider='helloasso';
+  return true;
+end;
+$$;
+revoke all on function pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(uuid,uuid) from public,anon,authenticated,service_role;
+-- Owner-only until the reviewed dispatch and writer guards are deployed.
