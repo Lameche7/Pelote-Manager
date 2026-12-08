@@ -9,8 +9,45 @@ export type PlayerPaymentRoute =
 export type PlayerCheckout =
   { status: "reconcile" } | { status: "redirect"; redirectUrl: string };
 
+export type PlayerPaymentReturn = {
+  environment: "sandbox";
+  teamId: string;
+  tournamentId: string;
+  status: "confirmed" | "refunded" | "not_completed" | "pending_verification";
+};
+
 export const helloassoPlayerPaymentService = {
   available,
+  async getReturn(attemptId: string): Promise<PlayerPaymentReturn> {
+    if (!available || !uuid.test(attemptId))
+      throw new Error("Vérification indisponible.");
+    const { data, error } = await supabase.functions.invoke(
+      "helloasso-tournament-return",
+      { body: { attemptId } },
+    );
+    if (
+      error ||
+      data?.environment !== "sandbox" ||
+      typeof data.teamId !== "string" ||
+      !uuid.test(data.teamId) ||
+      typeof data.tournamentId !== "string" ||
+      !uuid.test(data.tournamentId) ||
+      ![
+        "confirmed",
+        "refunded",
+        "not_completed",
+        "pending_verification",
+      ].includes(data.status)
+    ) {
+      throw new Error("Vérification indisponible.");
+    }
+    return {
+      environment: "sandbox",
+      teamId: data.teamId,
+      tournamentId: data.tournamentId,
+      status: data.status,
+    };
+  },
   async resolve(teamId: string): Promise<PlayerPaymentRoute> {
     if (!available || !uuid.test(teamId)) return { route: "blocked" };
     const { data, error } = await supabase.functions.invoke(
