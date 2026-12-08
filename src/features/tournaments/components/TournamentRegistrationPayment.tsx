@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { TournamentStripePayment } from "@/features/tournaments/components/TournamentStripePayment";
 import {
   helloassoPlayerPaymentService as service,
   type PlayerPaymentRoute,
+  type PlayerRecovery,
 } from "@/features/tournaments/services/helloassoPlayerPaymentService";
 
 function HelloAssoSandboxPayment({ teamId }: { teamId: string }) {
@@ -10,6 +12,8 @@ function HelloAssoSandboxPayment({ teamId }: { teamId: string }) {
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [recovery, setRecovery] = useState<PlayerRecovery | null>(null);
+  const [reviewError, setReviewError] = useState(false);
   const inFlight = useRef(false);
   const mounted = useRef(false);
 
@@ -35,6 +39,30 @@ function HelloAssoSandboxPayment({ teamId }: { teamId: string }) {
       active = false;
     };
   }, [teamId, refresh]);
+
+  async function reviewPayment() {
+    if (
+      !service.available ||
+      inFlight.current ||
+      (!uncertain &&
+        !(route?.route === "helloasso" && route.action === "review"))
+    ) {
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    setReviewError(false);
+    setRecovery(null);
+    try {
+      const result = await service.review(teamId);
+      if (mounted.current) setRecovery(result);
+    } catch {
+      if (mounted.current) setReviewError(true);
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
 
   async function checkout() {
     if (
@@ -99,6 +127,38 @@ function HelloAssoSandboxPayment({ teamId }: { teamId: string }) {
             {busy ? "Ouverture du paiement…" : "Régler via HelloAsso (test)"}
           </button>
         )}
+      {(uncertain ||
+        (route?.route === "helloasso" && route.action === "review")) && (
+        <button
+          type="button"
+          className="button button--ghost"
+          disabled={busy}
+          onClick={() => void reviewPayment()}
+        >
+          Vérifier mon paiement
+        </button>
+      )}
+      {reviewError && (
+        <p role="alert">Vérification indisponible. Ne relancez pas le paiement.</p>
+      )}
+      {recovery && (
+        <div role="status">
+          {recovery.status === "payment_review" && (
+            <p>Un paiement nécessite une confirmation du serveur.</p>
+          )}
+          {recovery.status === "abandonment_review" && (
+            <p>Abandon possible. Une confirmation définitive est nécessaire.</p>
+          )}
+          {recovery.status === "pending_verification" && (
+            <p>Le paiement reste à vérifier.</p>
+          )}
+          <Link
+            to={`/helloasso/tournament-return?attempt=${recovery.attemptId}`}
+          >
+            Consulter le statut du paiement
+          </Link>
+        </div>
+      )}
       <button
         type="button"
         className="button button--ghost"
