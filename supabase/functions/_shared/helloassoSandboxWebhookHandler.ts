@@ -27,8 +27,11 @@ export function createSandboxHelloAssoWebhookHandler(config: Config) {
       return response(503);
     if (request.method !== "POST") return response(405);
     if (
-      request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
-      "application/json"
+      request.headers
+        .get("content-type")
+        ?.split(";")[0]
+        .trim()
+        .toLowerCase() !== "application/json"
     )
       return response(415);
     if (!request.body) return response(400);
