@@ -27,6 +27,7 @@ import {
   type DashboardActivity,
 } from "@/features/admin/services/adminDashboardService";
 import { ROUTES } from "@/shared/config";
+import { AdminTournamentActions } from "@/features/admin/components/AdminTournamentActions";
 import { AdminTournamentOverview } from "@/features/admin/components/AdminTournamentOverview";
 import type { ClubModules } from "@/features/admin/config/clubModules";
 import { isAdminRouteEnabled } from "@/features/admin/config/clubModuleNavigation";
@@ -236,8 +237,19 @@ export function AdminPage() {
         </button>
       </header>
 
+      {canManageTournaments && hasTournament && (
+        <AdminTournamentActions refresh={refresh} linkTo={linkTo} />
+      )}
       {canManageTournaments && (
-        <AdminTournamentOverview refresh={refresh} linkTo={linkTo} />
+        <AdminTournamentOverview
+          refresh={refresh}
+          linkTo={linkTo}
+          financeClubId={
+            modules.payments && hasPermission(ADMIN_PERMISSIONS.paymentsRead)
+              ? access?.clubId
+              : undefined
+          }
+        />
       )}
       {modules && (
         <section className="admin-card admin-dashboard__panel">
@@ -291,7 +303,7 @@ export function AdminPage() {
                   {"secondary" in metric && metric.secondary && (
                     <small>{metric.secondary}</small>
                   )}
-                  <Link to={metric.to}>Ouvrir →</Link>
+                  <Link to={linkTo(metric.to)}>Ouvrir →</Link>
                 </article>
               );
             })}
