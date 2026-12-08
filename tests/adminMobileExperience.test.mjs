@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const shell = await readFile(
-  "src/features/admin/components/AdminShell.tsx",
+  "src/features/admin/components/AdminNavigationFrame.tsx",
   "utf8",
 );
 const styles = await readFile(
@@ -29,7 +29,7 @@ test("menu administration compact", () => {
   assert.match(shell, /admin-shell__mobile-bar/);
   assert.match(shell, /admin-shell__menu-toggle/);
   assert.match(shell, /aria-controls="admin-navigation"/);
-  assert.match(shell, /aria-expanded=\{mobileNavigationOpen\}/);
+  assert.match(shell, /aria-expanded=\{mobileOpen\}/);
   assert.match(styles, sidebarOpen);
   assert.match(styles, verticalNavigation);
   assert.doesNotMatch(styles, horizontalNavigation);
@@ -38,9 +38,9 @@ test("menu administration compact", () => {
 test("section courante et fermeture du menu", () => {
   assert.match(shell, /const currentLabel =/);
   assert.match(shell, /useLocation\(\)/);
-  assert.match(shell, /setMobileNavigationOpen\(false\)/);
+  assert.match(shell, /setMobileOpen\(false\)/);
   assert.match(shell, /<strong>\{currentLabel\}<\/strong>/);
-  assert.match(shell, /onClick=\{\(\) => setMobileNavigationOpen\(false\)\}/);
+  assert.match(shell, /onClick=\{\(\) => setMobileOpen\(false\)\}/);
 });
 
 test("cibles tactiles adaptées", () => {
@@ -55,4 +55,13 @@ test("écrans admin compacts sur téléphone", () => {
   assert.match(mobileStyles, mobileTournaments);
   assert.match(mobileStyles, /\.admin-shell \.member-dialog/);
   assert.match(mobileStyles, /max-height: calc\(100dvh - 1\.2rem\)/);
+});
+
+test("navigation réductible et préférences mémorisées", () => {
+  assert.match(shell, /pilotoki:admin-navigation/);
+  assert.match(shell, /localStorage\.getItem/);
+  assert.match(shell, /localStorage\.setItem/);
+  assert.match(shell, /aria-expanded=\{expanded\}/);
+  assert.match(shell, /aria-current=\{link.active \? "page" : undefined\}/);
+  assert.match(styles, /\.admin-shell--collapsed\s*\{/);
 });
