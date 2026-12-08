@@ -13,6 +13,7 @@ import {
   buildClubAffiliationMap,
   buildCompatibilityMap,
   commonSlots,
+  displayPoolClubName,
   generateOptimizedPools,
   getPoolClubMetric,
   getPoolMetric,
@@ -89,7 +90,9 @@ const teamName = (team: TournamentPoolTeam) =>
     .join(" / ");
 
 const teamClubs = (team: TournamentPoolTeam) =>
-  team.clubNames.length > 0 ? team.clubNames.join(" · ") : "Club non renseigné";
+  [...new Set(team.clubNames.map(displayPoolClubName).filter(Boolean))].join(
+    " · ",
+  ) || "Club non renseigné";
 
 const signature = (pools: PoolDraft[]) =>
   JSON.stringify(
@@ -136,6 +139,9 @@ export function AdminTournamentPoolsPage({
   const [persistedPools, setPersistedPools] = useState<PoolDraft[]>([]);
   const [poolCounts, setPoolCounts] = useState<Record<string, PoolCounts>>({});
   const [activeSeriesId, setActiveSeriesId] = useState("");
+  const [onlyClubAlerts, setOnlyClubAlerts] = useState(false);
+  const [compact, setCompact] = useState(true);
+  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [draggedTeamId, setDraggedTeamId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -244,6 +250,55 @@ export function AdminTournamentPoolsPage({
   const activePools = pools
     .filter((pool) => pool.seriesId === activeSeriesId)
     .sort((left, right) => left.displayOrder - right.displayOrder);
+  const assignedIds = pools.flatMap((pool) =>
+    pool.teams.map((team) => team.teamId),
+  );
+  const assignedSet = new Set(assignedIds);
+  const knownTeams = workspace?.teams ?? [];
+  const assignedCount = knownTeams.filter((team) =>
+    assignedSet.has(team.id),
+  ).length;
+  const unassignedCount = knownTeams.length - assignedCount;
+  const duplicateCount = assignedIds.length - assignedSet.size;
+  const invalidPools = pools.filter(
+    (pool) =>
+      pool.teams.length < 3 ||
+      pool.teams.length > 6 ||
+      pool.teams.some(
+        (team) => teamById.get(team.teamId)?.seriesId !== pool.seriesId,
+      ),
+  ).length;
+  const clubAlertCount = pools.filter(
+    (pool) => getPoolClubMetric(pool, clubAffiliations).duplicatePairCount > 0,
+  ).length;
+  const unknownClubCount = knownTeams.filter((team) =>
+    team.players.some((player) => !displayPoolClubName(player.clubName)),
+  ).length;
+  const visiblePools = activePools.filter(
+    (pool) =>
+      !onlyClubAlerts ||
+      getPoolClubMetric(pool, clubAffiliations).duplicatePairCount > 0,
+  );
+  const activeSeriesIndex = Math.max(
+    0,
+    workspace?.series.findIndex((series) => series.id === activeSeriesId) ?? 0,
+  );
+  const stage = workspace?.tournament.status;
+  const planningPublished =
+    stage === "planning_published" ||
+    stage === "in_progress" ||
+    stage === "completed" ||
+    stage === "archived";
+  const poolsValidated =
+    stage === "pools_validated" ||
+    stage === "planning_generated" ||
+    planningPublished;
+  const steps = [
+    { label: "Génération", done: pools.length > 0 },
+    { label: "Enregistrement", done: pools.length > 0 && !dirty },
+    { label: "Validation", done: poolsValidated },
+    { label: "Planning publié", done: planningPublished },
+  ];
   const activePoolCounts = poolCounts[activeSeriesId] ?? emptyPoolCounts();
   const activeRequestedSizes = poolSizesFromCounts(activePoolCounts);
   const activeAssignedCount = activeRequestedSizes.reduce(
@@ -260,6 +315,83 @@ export function AdminTournamentPoolsPage({
     ? poolSizesFor(activeSeries.acceptedCount)
     : [];
 
+  const exportPoolsAsPdf = (seriesOnly: boolean) => {
+    if (!workspace || pools.length === 0) return;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      setError("Autorisez les fenêtres de Pilotoki pour exporter les poules.");
+      return;
+    }
+    const doc = printWindow.document;
+    doc.title = `Pilotoki - Poules - ${workspace.tournament.name}`;
+    const style = doc.createElement("style");
+    style.textContent = `
+      @page { size: A4 portrait; margin: 12mm; }
+      body { font: 11pt Arial, sans-serif; color: #17253a; }
+      h1 { font-size: 19pt; margin: 0 0 8px; }
+      h2 { font-size: 15pt; margin: 18px 0 8px; }
+      .pool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      article { border: 1px solid #bcc9cd; border-radius: 6px; padding: 8px; break-inside: avoid; }
+      h3 { margin: 0 0 8px; font-size: 12pt; }
+      p { margin: 4px 0; overflow-wrap: anywhere; }
+      small { display: block; color: #526371; font-size: 9pt; }
+      footer { margin-top: 12px; font-size: 9pt; }
+    `;
+    doc.head.appendChild(style);
+    const heading = doc.createElement("h1");
+    heading.textContent = workspace.tournament.name;
+    doc.body.appendChild(heading);
+    const status = doc.createElement("p");
+    status.textContent = dirty
+      ? "Projet de composition — modifications non enregistrées"
+      : poolsValidated
+        ? "Composition validée"
+        : "Composition enregistrée — non validée";
+    doc.body.appendChild(status);
+    for (const series of workspace.series) {
+      if (seriesOnly && series.id !== activeSeriesId) continue;
+      const seriesPools = pools
+        .filter((pool) => pool.seriesId === series.id)
+        .sort((left, right) => left.displayOrder - right.displayOrder);
+      if (seriesPools.length === 0) continue;
+      const title = doc.createElement("h2");
+      title.textContent = series.name;
+      doc.body.appendChild(title);
+      const grid = doc.createElement("div");
+      grid.className = "pool-grid";
+      for (const [index, pool] of seriesPools.entries()) {
+        const card = doc.createElement("article");
+        const name = doc.createElement("h3");
+        name.textContent = `${poolName(index)} · ${pool.teams.length} équipes`;
+        card.appendChild(name);
+        for (const assignment of pool.teams) {
+          const team = teamById.get(assignment.teamId);
+          const line = doc.createElement("p");
+          line.textContent = team ? teamName(team) : "Équipe introuvable";
+          card.appendChild(line);
+          if (team) {
+            const clubs = doc.createElement("small");
+            clubs.textContent = team.players
+              .map(
+                (player) =>
+                  displayPoolClubName(player.clubName) || "Club non renseigné",
+              )
+              .join(" / ");
+            card.appendChild(clubs);
+          }
+        }
+        grid.appendChild(card);
+      }
+      doc.body.appendChild(grid);
+    }
+    const footer = doc.createElement("footer");
+    footer.textContent =
+      "Pilotoki · Document de travail administratif · Aucun envoi aux joueurs";
+    doc.body.appendChild(footer);
+    printWindow.focus();
+    printWindow.print();
+  };
+
   const chooseTournament = async (id: string) => {
     setSelectedId(id);
     setWorkspace(null);
@@ -267,6 +399,8 @@ export function AdminTournamentPoolsPage({
     setPersistedPools([]);
     setPoolCounts({});
     setActiveSeriesId("");
+    setOnlyClubAlerts(false);
+    setSelectedTeamId(null);
     setDraggedTeamId(null);
     setLoading(true);
     setError("");
@@ -495,10 +629,10 @@ export function AdminTournamentPoolsPage({
     setDraggedTeamId(null);
   };
 
-  const dropOnPool = (targetPoolKey: string) => {
-    if (!draggedTeamId || !editable) return;
+  const moveTeam = (teamId: string, targetPoolKey: string) => {
+    if (!editable || saving) return;
     setPools((current) => {
-      const moved = movePoolTeam(current, draggedTeamId, targetPoolKey);
+      const moved = movePoolTeam(current, teamId, targetPoolKey);
       const sizes = moved
         .filter((pool) => pool.seriesId === activeSeriesId)
         .map((pool) => pool.teams.length);
@@ -508,8 +642,17 @@ export function AdminTournamentPoolsPage({
       }));
       return moved;
     });
+    setSelectedTeamId(null);
     setDraggedTeamId(null);
   };
+
+  const dropOnPool = (targetPoolKey: string) => {
+    if (draggedTeamId) moveTeam(draggedTeamId, targetPoolKey);
+  };
+
+  const selectedTeamPool = activePools.find((pool) =>
+    pool.teams.some((team) => team.teamId === selectedTeamId),
+  );
 
   if (loading && tournaments.length === 0) {
     return (
@@ -615,6 +758,15 @@ export function AdminTournamentPoolsPage({
                     Valider les poules
                   </button>
                 )}
+                {pools.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => exportPoolsAsPdf(false)}
+                  >
+                    Export PDF · Toutes les séries
+                  </button>
+                )}
                 {validated && (
                   <button
                     type="button"
@@ -664,12 +816,89 @@ export function AdminTournamentPoolsPage({
           )}
 
           {workspace && (
+            <>
+              <section
+                className="admin-card admin-tournament-pools__progress"
+                aria-label="Progression du tournoi"
+              >
+                {steps.map((step, index) => (
+                  <div key={step.label} className={step.done ? "is-done" : ""}>
+                    <span aria-label={step.done ? "Terminé" : "Non terminé"}>
+                      {step.done ? "✓" : index + 1}
+                    </span>
+                    <strong>{step.label}</strong>
+                  </div>
+                ))}
+              </section>
+              <section
+                className="admin-tournament-pools__summary"
+                aria-label="Indicateurs de répartition"
+              >
+                {[
+                  [
+                    "Équipes réparties",
+                    `${assignedCount} / ${knownTeams.length}`,
+                  ],
+                  ["Poules", pools.length],
+                  ["Équipes non affectées", unassignedCount],
+                  ["Poules avec clubs communs", clubAlertCount],
+                ].map(([label, value]) => (
+                  <div className="admin-card" key={label}>
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                  </div>
+                ))}
+              </section>
+              <section className="admin-card admin-tournament-pools__checks">
+                <h2>Contrôles de composition</h2>
+                {pools.length === 0 ? (
+                  <p>Aucune composition à contrôler pour le moment.</p>
+                ) : (
+                  <>
+                    <p>
+                      {unassignedCount === 0
+                        ? "✓ Toutes les équipes présentes sont affectées"
+                        : `⚠ ${unassignedCount} équipe(s) non affectée(s)`}
+                    </p>
+                    <p>
+                      {duplicateCount === 0
+                        ? "✓ Aucune affectation en double"
+                        : `⚠ ${duplicateCount} affectation(s) en double`}
+                    </p>
+                    <p>
+                      {invalidPools === 0
+                        ? "✓ Tailles et séries des poules cohérentes"
+                        : `⚠ ${invalidPools} poule(s) incohérente(s)`}
+                    </p>
+                    <p>
+                      {pools.length - clubAlertCount} / {pools.length} poules
+                      sans club commun identifié.
+                    </p>
+                    {unknownClubCount > 0 && (
+                      <small>
+                        {unknownClubCount} équipe(s) avec au moins un club non
+                        renseigné ou non identifiable.
+                      </small>
+                    )}
+                    {clubAlertCount > 0 && (
+                      <small>
+                        Les clubs communs sont signalés à titre informatif et ne
+                        bloquent pas la validation.
+                      </small>
+                    )}
+                  </>
+                )}
+              </section>
+            </>
+          )}
+
+          {workspace && (
             <div
               className="admin-tournament-pools__series-tabs"
               role="tablist"
               aria-label="Séries du tournoi"
             >
-              {workspace.series.map((series) => {
+              {workspace.series.map((series, seriesIndex) => {
                 const seriesPools = pools.filter(
                   (pool) => pool.seriesId === series.id,
                 );
@@ -689,7 +918,11 @@ export function AdminTournamentPoolsPage({
                         ? "admin-tournament-pools__series-tab admin-tournament-pools__series-tab--active"
                         : "admin-tournament-pools__series-tab"
                     }
-                    onClick={() => setActiveSeriesId(series.id)}
+                    data-series-color={seriesIndex % 6}
+                    onClick={() => {
+                      setActiveSeriesId(series.id);
+                      setSelectedTeamId(null);
+                    }}
                   >
                     <strong>{series.name}</strong>
                     <span>
@@ -799,13 +1032,76 @@ export function AdminTournamentPoolsPage({
                 </span>
               </div>
 
-              <div className="admin-tournament-pools__board">
-                {activePools.map((pool, poolIndex) => {
+              <div className="admin-card admin-tournament-pools__view-controls">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={onlyClubAlerts}
+                    onChange={(event) =>
+                      setOnlyClubAlerts(event.target.checked)
+                    }
+                  />
+                  Uniquement les poules avec clubs communs
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={compact}
+                    onChange={(event) => setCompact(event.target.checked)}
+                  />
+                  Vue compacte
+                </label>
+                <button
+                  type="button"
+                  className="admin-tournament-pools__move"
+                  disabled={saving}
+                  onClick={() => exportPoolsAsPdf(true)}
+                >
+                  Export PDF · Cette série
+                </button>
+                <small>
+                  {visiblePools.length} / {activePools.length} poules affichées
+                </small>
+              </div>
+              {editable && selectedTeamPool && selectedTeamId && (
+                <div
+                  className="admin-card admin-tournament-pools__selection"
+                  role="status"
+                >
+                  <strong>
+                    Équipe sélectionnée :{" "}
+                    {teamById.get(selectedTeamId)
+                      ? teamName(teamById.get(selectedTeamId)!)
+                      : ""}
+                  </strong>
+                  <span>
+                    Choisissez une équipe dans une autre poule pour l’échanger,
+                    ou une poule compatible pour la déplacer.
+                  </span>
+                  <button type="button" onClick={() => setSelectedTeamId(null)}>
+                    Annuler la sélection
+                  </button>
+                </div>
+              )}
+              {visiblePools.length === 0 && (
+                <p role="status">
+                  Aucune poule avec clubs communs dans cette série.
+                </p>
+              )}
+              <div
+                className={`admin-tournament-pools__board${compact ? " admin-tournament-pools__board--compact" : ""}`}
+              >
+                {visiblePools.map((pool) => {
+                  const poolIndex = activePools.findIndex(
+                    (item) => item.key === pool.key,
+                  );
                   const metric = getPoolMetric(pool, compatibility);
                   const clubMetric = getPoolClubMetric(pool, clubAffiliations);
                   return (
                     <article
                       className="admin-tournament-pool"
+                      data-series-color={activeSeriesIndex % 6}
+                      data-club-alert={clubMetric.duplicatePairCount > 0}
                       key={pool.key}
                       onDragOver={(event) => {
                         if (editable) event.preventDefault();
@@ -831,6 +1127,21 @@ export function AdminTournamentPoolsPage({
                         </div>
                       </header>
 
+                      {editable &&
+                        selectedTeamId &&
+                        selectedTeamPool &&
+                        selectedTeamPool.key !== pool.key &&
+                        selectedTeamPool.teams.length > 3 &&
+                        pool.teams.length < 6 && (
+                          <button
+                            type="button"
+                            className="admin-tournament-pools__move"
+                            disabled={saving}
+                            onClick={() => moveTeam(selectedTeamId, pool.key)}
+                          >
+                            Déplacer ici l’équipe sélectionnée
+                          </button>
+                        )}
                       <div className="admin-tournament-pool__teams">
                         {pool.teams.map((assignment) => {
                           const team = teamById.get(assignment.teamId);
@@ -861,7 +1172,10 @@ export function AdminTournamentPoolsPage({
                             <div
                               className="admin-tournament-pool-team"
                               key={assignment.teamId}
-                              draggable={Boolean(editable)}
+                              data-team-selected={
+                                selectedTeamId === assignment.teamId
+                              }
+                              draggable={Boolean(editable && !saving)}
                               onDragStart={() =>
                                 setDraggedTeamId(assignment.teamId)
                               }
@@ -882,6 +1196,13 @@ export function AdminTournamentPoolsPage({
                                 <div>
                                   <strong>{teamName(team)}</strong>
                                   <small>{teamClubs(team)}</small>
+                                  {team.players.map((player) => (
+                                    <small key={player.role}>
+                                      {player.firstName} {player.lastName} ·{" "}
+                                      {displayPoolClubName(player.clubName) ||
+                                        "Club non renseigné"}
+                                    </small>
+                                  ))}
                                   <small>
                                     {team.poolAvailabilityCount} disponibilités
                                     poules
@@ -889,23 +1210,73 @@ export function AdminTournamentPoolsPage({
                                 </div>
                               </header>
 
-                              <div className="admin-tournament-pool-team__compatibility">
-                                {opponents.map((opponent) => (
-                                  <span
-                                    key={opponent.team.id}
-                                    className={
-                                      opponent.count === metric.minimum
-                                        ? "admin-tournament-pool-team__duel admin-tournament-pool-team__duel--minimum"
-                                        : "admin-tournament-pool-team__duel"
+                              {editable && (
+                                <button
+                                  className="admin-tournament-pools__move"
+                                  type="button"
+                                  disabled={
+                                    saving ||
+                                    Boolean(
+                                      selectedTeamPool &&
+                                      selectedTeamPool.key === pool.key &&
+                                      selectedTeamId !== assignment.teamId,
+                                    )
+                                  }
+                                  aria-pressed={
+                                    selectedTeamId === assignment.teamId
+                                  }
+                                  onClick={() => {
+                                    if (selectedTeamId === assignment.teamId) {
+                                      setSelectedTeamId(null);
+                                    } else if (
+                                      selectedTeamId &&
+                                      selectedTeamPool &&
+                                      selectedTeamPool.key !== pool.key
+                                    ) {
+                                      setPools((current) =>
+                                        swapPoolTeams(
+                                          current,
+                                          selectedTeamId,
+                                          assignment.teamId,
+                                        ),
+                                      );
+                                      setSelectedTeamId(null);
+                                    } else {
+                                      setSelectedTeamId(assignment.teamId);
                                     }
-                                  >
-                                    <small>
-                                      avec {teamName(opponent.team)}
-                                    </small>
-                                    <strong>{opponent.count}</strong>
-                                  </span>
-                                ))}
-                              </div>
+                                  }}
+                                >
+                                  {selectedTeamId === assignment.teamId
+                                    ? "Annuler la sélection"
+                                    : selectedTeamPool &&
+                                        selectedTeamPool.key !== pool.key
+                                      ? "Échanger avec l’équipe sélectionnée"
+                                      : "Sélectionner pour déplacer / échanger"}
+                                </button>
+                              )}
+                              <details
+                                className="admin-tournament-pool-team__details"
+                                open={!compact}
+                              >
+                                <summary>Créneaux communs</summary>
+                                <div className="admin-tournament-pool-team__compatibility">
+                                  {opponents.map((opponent) => (
+                                    <span
+                                      key={opponent.team.id}
+                                      className={
+                                        opponent.count === metric.minimum
+                                          ? "admin-tournament-pool-team__duel admin-tournament-pool-team__duel--minimum"
+                                          : "admin-tournament-pool-team__duel"
+                                      }
+                                    >
+                                      <small>
+                                        avec {teamName(opponent.team)}
+                                      </small>
+                                      <strong>{opponent.count}</strong>
+                                    </span>
+                                  ))}
+                                </div>
+                              </details>
                             </div>
                           );
                         })}
