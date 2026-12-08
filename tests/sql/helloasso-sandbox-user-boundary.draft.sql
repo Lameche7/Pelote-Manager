@@ -1,6 +1,6 @@
 -- Disposable CI only. Trusted server must supply verified actor IDs.
 -- No direct table grants or caller-controlled environment. Definer owner
--- is CI administrator; least-privilege ownership review remains mandatory.
+-- is CI administrator except where explicitly isolated below; remaining ownership review is mandatory.
 
 create function pilotoki_payment_private.user_sandbox_ha_route(uuid,uuid)
 returns jsonb language sql security definer set search_path=''
@@ -31,6 +31,21 @@ revoke all on function pilotoki_payment_private.user_sandbox_ha_return(uuid,uuid
   from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
 grant execute on function pilotoki_payment_private.user_sandbox_ha_return(uuid,uuid)
   to pilotoki_ha_sandbox_user;
+
+-- Isolate the read-only return endpoint from the CI administrator first.
+-- This owner cannot read credentials, write payments, or bypass sandbox RLS.
+create role pilotoki_ha_user_return_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+grant usage on schema pilotoki_payment_private,public to pilotoki_ha_user_return_owner;
+grant select(id,team_id,tournament_id,club_id,environment,status,payment_id,order_id,paid_at)
+  on pilotoki_payment_private.helloasso_tournament_attempts to pilotoki_ha_user_return_owner;
+create policy ha_user_return_attempt_read on pilotoki_payment_private.helloasso_tournament_attempts
+  for select to pilotoki_ha_user_return_owner using (environment='sandbox');
+grant select(id,tournament_id,submitted_by) on public.tournament_teams to pilotoki_ha_user_return_owner;
+grant select(id,club_id) on public.tournaments to pilotoki_ha_user_return_owner;
+grant execute on function pilotoki_payment_private.get_sandbox_tournament_payment_return(uuid,uuid)
+  to pilotoki_ha_user_return_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_return(uuid,uuid)
+  owner to pilotoki_ha_user_return_owner;
 
 create function pilotoki_payment_private.user_sandbox_ha_preferences(uuid,uuid)
 returns jsonb language sql security definer set search_path=''
