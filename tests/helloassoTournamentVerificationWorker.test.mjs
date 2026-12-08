@@ -35,7 +35,11 @@ async function fixture(swap = false) {
         row,
         key,
         envelope,
-        claim: { attempt_id: row.attempt_id, generation: 1, claim_id: id(n + 40) },
+        claim: {
+          attempt_id: row.attempt_id,
+          generation: 1,
+          claim_id: id(n + 40),
+        },
       };
     }),
   );
@@ -143,7 +147,10 @@ async function fixture(swap = false) {
           order,
         });
       }
-      assert.equal(url, `https://api.helloasso-sandbox.com/v5/orders/${order.id}`);
+      assert.equal(
+        url,
+        `https://api.helloasso-sandbox.com/v5/orders/${order.id}`,
+      );
       return Response.json(order);
     },
   };
@@ -157,7 +164,10 @@ test("two clubs independently verify using distinct encrypted credentials", asyn
   assert.equal(result.processed, 2);
   assert.deepEqual(reads.sort(), [1, 1, 2, 2]);
   assert.deepEqual(confirmations.sort(), [1, 2]);
-  assert.deepEqual(finished.sort(), [[1, "true"], [2, "true"]]);
+  assert.deepEqual(finished.sort(), [
+    [1, "true"],
+    [2, "true"],
+  ]);
 });
 
 test("swapped encrypted credential blocks only the affected club", async () => {
@@ -167,7 +177,10 @@ test("swapped encrypted credential blocks only the affected club", async () => {
   assert.equal(result.counts.deferred, 1);
   assert.deepEqual(reads, [2, 2]);
   assert.deepEqual(confirmations, [2]);
-  assert.deepEqual(finished.sort(), [[1, "false"], [2, "true"]]);
+  assert.deepEqual(finished.sort(), [
+    [1, "false"],
+    [2, "true"],
+  ]);
 });
 
 test("disabled worker never accesses database, secrets or provider", async () => {
