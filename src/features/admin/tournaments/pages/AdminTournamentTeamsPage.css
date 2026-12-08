@@ -571,3 +571,32 @@
     content: attr(data-label);
   }
 }
+
+.admin-tournament-finance-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 1rem;
+}
+
+.admin-tournament-finance-summary > div {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.admin-tournament-finance-summary span {
+  color: #526371;
+  font-size: 0.8rem;
+}
+
+.admin-tournament-finance-summary strong {
+  color: var(--club-primary, #0f3d2e);
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 56rem) {
+  .admin-tournament-finance-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
