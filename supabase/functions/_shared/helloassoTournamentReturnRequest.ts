@@ -73,9 +73,12 @@ export async function handleHelloAssoTournamentReturnRequest(
       typeof row.tournament_id !== "string" ||
       !uuid.test(row.tournament_id) ||
       typeof row.status !== "string" ||
-      !["confirmed", "refunded", "not_completed", "pending_verification"].includes(
-        row.status,
-      )
+      ![
+        "confirmed",
+        "refunded",
+        "not_completed",
+        "pending_verification",
+      ].includes(row.status)
     ) {
       return json(unavailable, 503);
     }
