@@ -129,6 +129,10 @@ begin
     raise exception 'Another player could prepare checkout';
   exception when insufficient_privilege then null;
   end;
+  if pilotoki_payment_private.user_sandbox_ha_route(actor,new_team) is distinct from '{"route":"helloasso","action":"start"}'::jsonb
+    or pilotoki_payment_private.user_sandbox_ha_dispatch(actor,new_team) is distinct from '{"route":"helloasso","action":"start"}'::jsonb
+    or pilotoki_payment_private.user_sandbox_ha_dispatch(gen_random_uuid(),new_team) is not null
+  then raise exception 'Restricted initial route failed'; end if;
   prepared:=pilotoki_payment_private.user_sandbox_ha_prepare(actor,new_team);
   new_attempt:=(prepared->>'attempt_id')::uuid;
   if new_attempt is null or prepared->>'action' is distinct from 'create'
@@ -137,6 +141,9 @@ begin
     or prepared->>'environment' is distinct from 'sandbox'
     or prepared->>'amount_cents' is distinct from '3000'
   then raise exception 'Restricted checkout preparation failed: %',prepared; end if;
+  if pilotoki_payment_private.user_sandbox_ha_route(actor,new_team) is distinct from '{"route":"helloasso","action":"review"}'::jsonb
+    or pilotoki_payment_private.user_sandbox_ha_dispatch(actor,new_team) is distinct from '{"route":"helloasso","action":"review"}'::jsonb
+  then raise exception 'Restricted existing payment route failed'; end if;
   repeated:=pilotoki_payment_private.user_sandbox_ha_prepare(actor,new_team);
   if repeated->>'action' is distinct from 'reconcile'
     or repeated->>'attempt_id' is distinct from new_attempt::text
@@ -166,6 +173,45 @@ begin
   if pilotoki_payment_private.user_sandbox_ha_return(actor,attempt)->>'status' is distinct from 'pending_verification'
     or pilotoki_payment_private.user_sandbox_ha_recovery(actor,team)->>'status' is distinct from 'open'
   then raise exception 'Checkout response incorrectly confirmed or lost'; end if;
+end;
+$$;
+-- Authorized settings and fail-closed routing through the actual user wrappers.
+reset role;
+insert into public.club_role_permissions(role_id,permission_key)
+  values ('10000000-0000-0000-0000-000000000001','payments.manage') on conflict do nothing;
+-- A disposable, short-lived lease gives this actor access to the second club.
+insert into pilotoki_private.platform_admin_leases(business_user_id,club_id,expires_at)
+  values ('20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',now()+interval '2 minutes')
+  on conflict (business_user_id) do update set club_id=excluded.club_id,created_at=now(),expires_at=excluded.expires_at,revoked_at=null;
+select set_config('pilotoki.test_user_team4',gen_random_uuid()::text,true);
+insert into public.tournament_teams(id,tournament_id,submitted_by,registration_price_cents)
+  values(current_setting('pilotoki.test_user_team4')::uuid,current_setting('pilotoki.test_user_tour')::uuid,'20000000-0000-0000-0000-000000000004',3000);
+insert into pilotoki_payment_private.activity_preferences(club_id,environment,activity,provider)
+  values('00000000-0000-0000-0000-000000000002','production','tournament','helloasso')
+  on conflict(club_id,environment,activity) do update set provider=excluded.provider;
+set local role pilotoki_ha_sandbox_user;
+do $$
+declare
+  admin_actor uuid:='20000000-0000-0000-0000-000000000001';
+  player uuid:='20000000-0000-0000-0000-000000000004';
+  club uuid:='00000000-0000-0000-0000-000000000002';
+  team uuid:=current_setting('pilotoki.test_user_team4')::uuid;
+  existing_team uuid:=current_setting('pilotoki.test_user_team3')::uuid;
+begin
+  if pilotoki_payment_private.user_sandbox_ha_preferences(admin_actor,club)->>'tournament' is distinct from 'helloasso'
+    or pilotoki_payment_private.user_sandbox_ha_preferences(gen_random_uuid(),club) is not null
+    or pilotoki_payment_private.user_sandbox_ha_clear(gen_random_uuid(),club)
+  then raise exception 'Restricted preference authorization failed'; end if;
+  if not pilotoki_payment_private.user_sandbox_ha_clear(admin_actor,club)
+    or pilotoki_payment_private.user_sandbox_ha_preferences(admin_actor,club) ? 'tournament'
+  then raise exception 'Restricted preference clear failed'; end if;
+  if pilotoki_payment_private.user_sandbox_ha_dispatch(player,team) is distinct from '{"route":"blocked"}'::jsonb
+    or pilotoki_payment_private.user_sandbox_ha_dispatch(player,existing_team) is distinct from '{"route":"helloasso","action":"review"}'::jsonb
+  then raise exception 'Production preference guard or historical routing failed'; end if;
+  if not pilotoki_payment_private.user_sandbox_ha_select(admin_actor,club)
+    or pilotoki_payment_private.user_sandbox_ha_preferences(admin_actor,club)->>'tournament' is distinct from 'helloasso'
+    or pilotoki_payment_private.user_sandbox_ha_dispatch(player,team) is distinct from '{"route":"helloasso","action":"start"}'::jsonb
+  then raise exception 'Restricted preference activation failed'; end if;
 end;
 $$;
 rollback;
