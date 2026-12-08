@@ -62,6 +62,7 @@
     "supabase/functions/_shared/helloassoRestrictedQuery.ts",
     "supabase/functions/_shared/helloassoSandboxOperationCatalog.ts",
     "supabase/functions/_shared/helloassoSandboxBoundaryQuery.ts",
+    "supabase/functions/_shared/helloassoSandboxRestrictedServices.ts",
     "supabase/functions/_shared/helloassoUserAuthentication.ts",
     "supabase/functions/_shared/helloassoSandboxUserServices.ts",
     "supabase/functions/_shared/helloassoActivityPreferencesDatabase.ts",
