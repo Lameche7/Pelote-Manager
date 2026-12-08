@@ -586,3 +586,38 @@
     font-size: 0.68rem;
   }
 }
+
+.admin-tournament-pools__selection {
+  display: grid;
+  gap: 0.5rem;
+  border-color: var(--club-accent, #1e5aa8);
+}
+
+.admin-tournament-pools__move,
+.admin-tournament-pools__selection button {
+  min-height: 2rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid rgb(107 114 128 / 25%);
+  border-radius: 0.55rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.admin-tournament-pools__move:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-tournament-pool-team[data-team-selected="true"] {
+  outline: 2px solid var(--club-accent, #1e5aa8);
+  outline-offset: -2px;
+}
+
+.admin-tournament-pools__move:focus-visible,
+.admin-tournament-pools__selection button:focus-visible {
+  outline: 2px solid var(--club-accent, #1e5aa8);
+  outline-offset: 2px;
+}
