@@ -2,7 +2,7 @@ import {
   generateOptimizedPools,
   type GeneratePoolOptions,
   type PoolDraft,
-} from "./poolEngine";
+} from "./poolEngine.js";
 import {
   buildRoundRobinMatches,
   generatePlanningProposal,
@@ -10,7 +10,7 @@ import {
   type PlanningMatch,
   type PlanningSlot,
   type TeamPlanningAvailability,
-} from "./planningEngine";
+} from "./planningEngine.js";
 
 export type PlanningLabTournament = {
   id: string;
