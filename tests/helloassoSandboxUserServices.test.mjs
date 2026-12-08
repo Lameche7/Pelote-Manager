@@ -66,7 +66,14 @@ test("anonymous users cannot access any composed service", async () => {
   );
   for (const handle of Object.values(services)) {
     const expected =
-      handle === services.checkout || handle === services.recovery ? 503 : 401;
+      [
+        services.checkout,
+        services.recovery,
+        services.refundPrepare,
+        services.refundSubmit,
+      ].includes(handle)
+        ? 503
+        : 401;
     assert.equal((await handle(request({}))).status, expected);
   }
 });
@@ -124,5 +131,81 @@ test("existing payment is reconciled without a new provider request", async () =
   assert.deepEqual(await response.json(), {
     status: "reconcile",
     attemptId: target,
+  });
+});
+
+test("refund preparation and submission remain separately disabled", async () => {
+  const services = create(config());
+  assert.equal((await services.refundPrepare(request({}))).status, 503);
+  assert.equal((await services.refundSubmit(request({}))).status, 503);
+  const preparation = create(
+    config({
+      refunds: { preparationEnabled: true, submissionEnabled: false },
+      query: async (sql, args) => {
+        assert.match(sql, /prepare_scoped_helloasso_tournament_refund/);
+        assert.deepEqual(args, [
+          actor,
+          target,
+          target,
+          target,
+          target,
+          "sandbox",
+        ]);
+        return [{ value: { action: "prepared", refund_id: target } }];
+      },
+    }),
+  );
+  const response = await preparation.refundPrepare(
+    request({
+      clubId: target,
+      tournamentId: target,
+      teamId: target,
+      attemptId: target,
+    }),
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    status: "prepared",
+    refundId: target,
+  });
+  assert.equal((await preparation.refundSubmit(request({}))).status, 503);
+});
+
+test("refund history reads original scope without activating provider transport", async () => {
+  const services = create(
+    config({
+      query: async (sql, args) => {
+        assert.match(sql, /list_sandbox_helloasso_refund_history/);
+        assert.deepEqual(args, [actor, target, target, target]);
+        return [
+          {
+            value: [
+              {
+                refund_id: target,
+                attempt_id: target,
+                amount_cents: 3000,
+                status: "uncertain",
+                environment: "sandbox",
+              },
+            ],
+          },
+        ];
+      },
+    }),
+  );
+  const response = await services.refundHistory(
+    request({ clubId: target, tournamentId: target, teamId: target }),
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    history: [
+      {
+        refundId: target,
+        attemptId: target,
+        amountCents: 3000,
+        status: "uncertain",
+        environment: "sandbox",
+      },
+    ],
   });
 });
