@@ -372,7 +372,10 @@ export function AdminTournamentPoolsPage({
           if (team) {
             const clubs = doc.createElement("small");
             clubs.textContent = team.players
-              .map((player) => displayPoolClubName(player.clubName) || "Club non renseigné")
+              .map(
+                (player) =>
+                  displayPoolClubName(player.clubName) || "Club non renseigné",
+              )
               .join(" / ");
             card.appendChild(clubs);
           }
@@ -382,7 +385,8 @@ export function AdminTournamentPoolsPage({
       doc.body.appendChild(grid);
     }
     const footer = doc.createElement("footer");
-    footer.textContent = "Pilotoki · Document de travail administratif · Aucun envoi aux joueurs";
+    footer.textContent =
+      "Pilotoki · Document de travail administratif · Aucun envoi aux joueurs";
     doc.body.appendChild(footer);
     printWindow.focus();
     printWindow.print();
@@ -755,7 +759,11 @@ export function AdminTournamentPoolsPage({
                   </button>
                 )}
                 {pools.length > 0 && (
-                  <button type="button" disabled={saving} onClick={() => exportPoolsAsPdf(false)}>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => exportPoolsAsPdf(false)}
+                  >
                     Export PDF · Toutes les séries
                   </button>
                 )}
@@ -1043,7 +1051,12 @@ export function AdminTournamentPoolsPage({
                   />
                   Vue compacte
                 </label>
-                <button type="button" className="admin-tournament-pools__move" disabled={saving} onClick={() => exportPoolsAsPdf(true)}>
+                <button
+                  type="button"
+                  className="admin-tournament-pools__move"
+                  disabled={saving}
+                  onClick={() => exportPoolsAsPdf(true)}
+                >
                   Export PDF · Cette série
                 </button>
                 <small>
