@@ -1,0 +1,183 @@
+-- Disposable CI only. Trusted server must supply verified actor IDs.
+-- No direct table grants or caller-controlled environment. Definer owner
+-- is CI administrator; least-privilege ownership review remains mandatory.
+
+create function pilotoki_payment_private.user_sandbox_ha_route(uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.resolve_sandbox_tournament_payment_route($1,$2);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_route(uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_route(uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_dispatch(uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch($1,$2);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_dispatch(uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_dispatch(uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_return(uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.get_sandbox_tournament_payment_return($1,$2);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_return(uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_return(uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_preferences(uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.get_activity_payment_preferences($1,$2,'sandbox');
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_preferences(uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_preferences(uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_select(uuid,uuid)
+returns boolean language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.set_sandbox_activity_payment_preference($1,$2,'tournament','helloasso');
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_select(uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_select(uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_clear(uuid,uuid)
+returns boolean language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference($1,$2);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_clear(uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_clear(uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_prepare(uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.prepare_helloasso_tournament_checkout($1,$2,'sandbox');
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_prepare(uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_prepare(uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_checkout_key(uuid,uuid,text,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.load_helloasso_checkout_credential($1,$2,'sandbox',$3,$4);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_checkout_key(uuid,uuid,text,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_checkout_key(uuid,uuid,text,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_save(uuid,text,bigint,text)
+returns boolean language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.save_helloasso_tournament_checkout($1,'sandbox',$2,$3,$4);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_save(uuid,text,bigint,text)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_save(uuid,text,bigint,text)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_uncertain(uuid,text)
+returns boolean language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.mark_helloasso_checkout_uncertain($1,'sandbox',$2);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_uncertain(uuid,text)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_uncertain(uuid,text)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_recovery(uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.load_helloasso_recovery_attempt($1,$2,'sandbox');
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_recovery(uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_recovery(uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_inspection_key(uuid,uuid,text,uuid,bigint)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.load_helloasso_inspection_credential($1,$2,'sandbox',$3,$4,$5);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_inspection_key(uuid,uuid,text,uuid,bigint)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_inspection_key(uuid,uuid,text,uuid,bigint)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_prepare_refund(uuid,uuid,uuid,uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund($1,$2,$3,$4,$5,'sandbox');
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_prepare_refund(uuid,uuid,uuid,uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_prepare_refund(uuid,uuid,uuid,uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_refund_sources(uuid,uuid,uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.list_sandbox_helloasso_refund_sources($1,$2,$3,$4);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_refund_sources(uuid,uuid,uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_refund_sources(uuid,uuid,uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_refund_history(uuid,uuid,uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.list_sandbox_helloasso_refund_history($1,$2,$3,$4);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_refund_history(uuid,uuid,uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_refund_history(uuid,uuid,uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_claim_refund(uuid,uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.claim_helloasso_refund_submission($1,$2,$3,'sandbox');
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_claim_refund(uuid,uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_claim_refund(uuid,uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_refund_key(uuid,uuid,uuid,uuid)
+returns jsonb language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.load_helloasso_refund_submission_credential($1,$2,$3,$4,'sandbox');
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_refund_key(uuid,uuid,uuid,uuid)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_refund_key(uuid,uuid,uuid,uuid)
+  to pilotoki_ha_sandbox_user;
+
+create function pilotoki_payment_private.user_sandbox_ha_refund_outcome(uuid,uuid,uuid,text)
+returns boolean language sql security definer set search_path=''
+as $$
+  select pilotoki_payment_private.save_helloasso_refund_submission_outcome($1,$2,$3,'sandbox',$4);
+$$;
+revoke all on function pilotoki_payment_private.user_sandbox_ha_refund_outcome(uuid,uuid,uuid,text)
+  from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
+grant execute on function pilotoki_payment_private.user_sandbox_ha_refund_outcome(uuid,uuid,uuid,text)
+  to pilotoki_ha_sandbox_user;
