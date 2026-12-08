@@ -30,7 +30,8 @@ export function PaymentProviderPreview({
       <legend>Prestataire par activité — aperçu</legend>
       <p>
         Simulation de configuration uniquement. Aucun choix n’est enregistré et
-        les paiements actuels ne sont pas modifiés.
+        les paiements actuels ne sont pas modifiés. Le choix du prestataire
+        sera indépendant pour chaque activité.
       </p>
       {activities.map(({ key, label }) => (
         <label key={key}>
@@ -48,15 +49,29 @@ export function PaymentProviderPreview({
             <option value="helloasso">HelloAsso</option>
           </select>
           {choices[key] === "helloasso" && (
-            <small>Connexion partenaire et validation requises.</small>
+            <small>
+              Connexion partenaire et validation requises. Aucun paiement
+              HelloAsso supplémentaire ne sera activé depuis cet aperçu.
+            </small>
           )}
           {choices[key] === "stripe" && key !== "tournament" && (
             <small>Raccordement Stripe à cette activité à développer.</small>
           )}
         </label>
       ))}
-      <button type="button" className="button button--ghost" disabled>
-        Activer cette configuration (indisponible)
+      <p role="status">
+        Activation indisponible : les préférences affichées ne sont pas
+        enregistrées. Les réglages Stripe et HelloAsso existants restent
+        applicables.
+      </p>
+      <button
+        type="button"
+        className="button button--secondary"
+        onClick={() =>
+          setChoices({ tournament: "", licence: "", reservation: "" })
+        }
+      >
+        Réinitialiser la simulation
       </button>
     </fieldset>
   );
