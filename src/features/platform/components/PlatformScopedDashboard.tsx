@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { CalendarDays, CreditCard, LayoutGrid, RefreshCw, Users } from "lucide-react";
 import { ROUTES } from "@/shared/config";
+import { AdminTournamentActions } from "@/features/admin/components/AdminTournamentActions";
 import { AdminTournamentOverview } from "@/features/admin/components/AdminTournamentOverview";
 import { isProgressiveAdminLinkVisible, useTournamentNavigation } from "@/features/admin/config/useTournamentNavigation";
 import {
@@ -119,8 +120,20 @@ export function PlatformScopedDashboard({
           Actualiser
         </button>
       </header>
+      {modules.tournaments && hasTournament && (
+        <AdminTournamentActions
+          clubId={clubId}
+          refresh={refresh}
+          linkTo={linkTo}
+        />
+      )}
       {modules.tournaments && (
-        <AdminTournamentOverview clubId={clubId} refresh={refresh} linkTo={linkTo} />
+        <AdminTournamentOverview
+          clubId={clubId}
+          refresh={refresh}
+          linkTo={linkTo}
+          financeClubId={modules.payments ? clubId : undefined}
+        />
       )}
       {shortcuts.length > 0 && (
         <section className="admin-card admin-dashboard__panel">
