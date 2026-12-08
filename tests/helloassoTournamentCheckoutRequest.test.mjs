@@ -128,7 +128,13 @@ test("unrecorded redirect is never exposed after persistence failure", async () 
   const { calls, deps } = fixture({ save: async () => false });
   const result = await handle(request(), deps);
   assert.deepEqual(await result.json(), { status: "reconcile", attemptId });
-  assert.deepEqual(calls, ["auth", "prepare", "token", "provider", "uncertain"]);
+  assert.deepEqual(calls, [
+    "auth",
+    "prepare",
+    "token",
+    "provider",
+    "uncertain",
+  ]);
 });
 
 test("denied preparation does not expose private errors or contact provider", async () => {
