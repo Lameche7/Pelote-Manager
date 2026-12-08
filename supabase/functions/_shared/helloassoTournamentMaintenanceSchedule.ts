@@ -75,7 +75,11 @@ export async function handleHelloAssoMaintenanceSchedule(
     return json(
       {
         status:
-          failures === 0 ? "processed" : failures === 1 ? "partial" : "unavailable",
+          failures === 0
+            ? "processed"
+            : failures === 1
+              ? "partial"
+              : "unavailable",
         payments,
         refunds,
       },
