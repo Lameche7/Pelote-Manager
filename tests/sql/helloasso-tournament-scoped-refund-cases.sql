@@ -15,6 +15,7 @@ declare
   team uuid := gen_random_uuid();
   attempt uuid;
   refund uuid;
+  claim_signature text := 'pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(integer)';
   result jsonb;
   signature text := 'pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(uuid,uuid,uuid,uuid,uuid,text)';
 begin
@@ -68,6 +69,8 @@ begin
   if result->>'action' is distinct from 'prepared' or result->>'amount_cents' is distinct from '3000'
   then raise exception 'Valid synthetic refund refused'; end if;
   refund:=(result->>'refund_id')::uuid;
+  if pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(10) is distinct from '[]'::jsonb
+  then raise exception 'Unsubmitted or production refund selected'; end if;
   if pilotoki_payment_private.list_sandbox_helloasso_refund_history(actor,club,tour,team) is distinct from jsonb_build_array(jsonb_build_object('refund_id',refund,'attempt_id',attempt,'amount_cents',3000,'status','requested','environment','sandbox'))
   then raise exception 'Prepared refund missing from history'; end if;
   if pilotoki_payment_private.list_sandbox_helloasso_refund_history(actor,other_club,tour,team) is not null
@@ -89,8 +92,32 @@ begin
     raise exception 'Unsubmitted refund confirmed';
   exception when check_violation then null;
   end;
-  update pilotoki_payment_private.helloasso_tournament_refunds set status='submitting' where id=refund;
+  update pilotoki_payment_private.helloasso_tournament_refunds
+    set status='submitting',submission_id=gen_random_uuid(),submission_started_at=clock_timestamp()
+    where id=refund;
   update pilotoki_payment_private.helloasso_tournament_refunds set status='uncertain' where id=refund;
+  if has_function_privilege('service_role',claim_signature,'EXECUTE')
+    or has_function_privilege('authenticated',claim_signature,'EXECUTE')
+    or has_function_privilege('anon',claim_signature,'EXECUTE')
+  then raise exception 'Refund worker selection exposed prematurely'; end if;
+  if pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(0) is distinct from '[]'::jsonb
+    or pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(11) is distinct from '[]'::jsonb
+    or pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(null) is distinct from '[]'::jsonb
+  then raise exception 'Invalid batch limit accepted'; end if;
+  result:=pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(1);
+  if result is distinct from jsonb_build_array(jsonb_build_object('refund_id',refund,'club_id',club))
+  then raise exception 'Incorrect sandbox refund claim: %',result; end if;
+  if not exists(select 1 from pilotoki_payment_private.helloasso_tournament_refunds
+    where id=refund and next_reconciliation_at>clock_timestamp()+interval '110 seconds'
+      and next_reconciliation_at<=clock_timestamp()+interval '2 minutes')
+  then raise exception 'Missing reconciliation cooldown'; end if;
+  if pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(10) is distinct from '[]'::jsonb
+  then raise exception 'Refund reclaimed during cooldown'; end if;
+  update pilotoki_payment_private.helloasso_tournament_refunds
+    set next_reconciliation_at=clock_timestamp()-interval '1 second' where id=refund;
+  if pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(10) is distinct from
+    jsonb_build_array(jsonb_build_object('refund_id',refund,'club_id',club))
+  then raise exception 'Due refund not reclaimed'; end if;
   if pilotoki_payment_private.list_sandbox_helloasso_refund_history(actor,club,tour,team)->0->>'status' is distinct from 'uncertain'
   then raise exception 'Refund history not refreshed'; end if;
   if has_function_privilege('service_role','pilotoki_payment_private.list_sandbox_helloasso_refund_history(uuid,uuid,uuid,uuid)','EXECUTE')
