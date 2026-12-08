@@ -83,6 +83,7 @@
     "supabase/functions/_shared/helloassoTournamentRecoveryDatabase.ts",
     "supabase/functions/_shared/helloassoTournamentWebhookHint.ts",
     "supabase/functions/_shared/helloassoTournamentWebhookIngestion.ts",
+    "supabase/functions/_shared/helloassoSandboxWebhookHandler.ts",
     "supabase/functions/_shared/helloassoTournamentWebhookDatabase.ts",
     "supabase/functions/_shared/helloassoTournamentVerificationBatch.ts",
     "supabase/functions/_shared/helloassoTournamentFinancialEvidence.ts",
