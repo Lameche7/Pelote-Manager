@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { platformSupabase } from "@/infrastructure/platform/platformClient";
@@ -41,6 +41,8 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
   const [club, setClub] = useState<Club | null>(null);
   const [modules, setModules] = useState<ClubModules | null>(null);
   const [error, setError] = useState("");
+  const refreshLease = useRef<(() => Promise<void>) | null>(null);
+  const [leaseRevision, setLeaseRevision] = useState(0);
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   useEffect(() => {
     setMobileNavigationOpen(false);
@@ -75,6 +77,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
     const authorize = (selected: Club) =>
       queueLease(async () => {
         if (!active) return;
+        if (renewal) clearTimeout(renewal);
         try {
           const lease = await platformAdminLeaseService.issue(selected.id);
           issued = true;
@@ -95,9 +98,10 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
           if (!active) return;
           setClub(selected);
           setModules(profile);
+          setLeaseRevision((revision) => revision + 1);
           renewal = setTimeout(
             () => void authorize(selected),
-            Math.max(1_000, remaining - 60_000),
+            Math.max(1_000, Math.min(60_000, remaining - 60_000)),
           );
         } catch {
           close();
@@ -116,12 +120,20 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
           (entry) => entry.slug === slug && typeof entry.id === "string",
         );
         if (matches.length !== 1) throw new Error("Unknown club");
-        if (active) await authorize(matches[0]);
+        if (active) {
+          const selected = matches[0];
+          refreshLease.current = async () => {
+            await authorize(selected);
+            if (!active) throw new Error("Autorisation super-admin refusée.");
+          };
+          await authorize(selected);
+        }
       } catch {
         close();
       }
     })();
     return () => {
+      refreshLease.current = null;
       close();
       listeners.forEach((listener) =>
         listener?.data.subscription.unsubscribe(),
@@ -133,6 +145,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
     club?.id,
     !!modules?.tournaments && !error,
     true,
+    leaseRevision,
   );
   if (error)
     return (
@@ -259,7 +272,16 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
           />
         ) : path === ROUTES.adminTournamentPlanning && modules.tournaments ? (
           labOpen && canOpenLab ? (
-            <SuperAdminPlanningLabPage key={club.id} clubId={club.id} />
+            <SuperAdminPlanningLabPage
+              key={club.id}
+              clubId={club.id}
+              ensureAuthorization={async () => {
+                if (!refreshLease.current)
+                  throw new Error("Autorisation super-admin indisponible.");
+                await refreshLease.current();
+              }}
+              leaseRevision={leaseRevision}
+            />
           ) : (
             <AdminTournamentPlanningPage key={club.id} scopedClubId={club.id} />
           )
