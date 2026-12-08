@@ -5,7 +5,7 @@ import {
 import { supabase } from "@/infrastructure/supabase/client";
 import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
 import { AdminTournamentFinancePanel } from "@/features/admin/tournaments/components/AdminTournamentFinancePanel";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AdminTournamentPlayerFields } from "@/features/admin/tournaments/components/AdminTournamentPlayerFields";
 import { AdminErrebotAvailabilityImport } from "@/features/admin/tournaments/components/AdminErrebotAvailabilityImport";
 import { adminTournamentTeamService } from "@/features/admin/tournaments/services/adminTournamentTeamService";
@@ -23,6 +23,9 @@ import type {
   TournamentTeamStatus,
 } from "@/features/tournaments/types";
 import "./AdminTournamentTeamsPage.css";
+
+// Do not enable until the combined RPC and payment guards are deployed together.
+const combinedPaymentOverviewAvailable: boolean = false;
 
 const teamStatusLabels: Record<TournamentTeamStatus, string> = {
   pending: "À valider",
@@ -128,6 +131,7 @@ export function AdminTournamentTeamsPage({
   const [selectedId, setSelectedId] = useState("");
   const [payments, setPayments] = useState<TeamPayment[]>([]);
   const [paymentRevision, setPaymentRevision] = useState(0);
+  const paymentTableRef = useRef<HTMLDivElement>(null);
   const [paymentError, setPaymentError] = useState("");
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   const [data, setData] = useState<AdminTournamentTeamsPayload | null>(null);
@@ -221,6 +225,7 @@ export function AdminTournamentTeamsPage({
 
   useEffect(() => {
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setPayments([]);
     setPaymentError("");
     if (
@@ -230,21 +235,71 @@ export function AdminTournamentTeamsPage({
       data?.tournament.id !== selectedId
     )
       return;
-    void supabase
-      .rpc("admin_list_tournament_stripe_payments_for_club", {
-        target_club_id: financeClubId,
-        target_tournament_id: selectedId,
-      })
-      .then(({ data, error }) => {
-        if (!active) return;
+
+    function editingPayment() {
+      return Boolean(
+        paymentTableRef.current?.querySelector('[data-payment-editing="true"]'),
+      );
+    }
+
+    async function load(automatic = false) {
+      try {
+        const { data, error } = await supabase.rpc(
+          combinedPaymentOverviewAvailable
+            ? "admin_list_tournament_payments_for_club"
+            : "admin_list_tournament_stripe_payments_for_club",
+          {
+            target_club_id: financeClubId!,
+            target_tournament_id: selectedId,
+          },
+        );
+        if (!active || (automatic && editingPayment())) return;
         if (error || !Array.isArray(data)) {
-          setPaymentError("Règlements indisponibles.");
-          return;
+          throw new Error("Règlements indisponibles.");
+        }
+        // Never fall back to Stripe-only totals after a combined RPC failure.
+        if (
+          combinedPaymentOverviewAvailable &&
+          data.some(
+            (payment: TeamPayment) =>
+              !Array.isArray(payment.sources) ||
+              !Object.prototype.hasOwnProperty.call(
+                payment,
+                "helloasso_status",
+              ),
+          )
+        ) {
+          throw new Error("Règlements multi-prestataires indisponibles.");
         }
         setPayments(data as TeamPayment[]);
-      });
+        setPaymentError("");
+      } catch {
+        if (active && !(automatic && editingPayment())) {
+          setPaymentError(
+            "Règlements indisponibles. Actualisez avant toute opération.",
+          );
+          setPayments([]);
+        }
+      } finally {
+        if (active && combinedPaymentOverviewAvailable) {
+          timer = setTimeout(tick, 60000);
+        }
+      }
+    }
+
+    function tick() {
+      if (!active) return;
+      if (document.visibilityState === "visible" && !editingPayment()) {
+        void load(true);
+      } else {
+        timer = setTimeout(tick, 60000);
+      }
+    }
+
+    void load();
     return () => {
       active = false;
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [financeClubId, selectedId, loading, data, paymentRevision]);
 
@@ -651,6 +706,7 @@ export function AdminTournamentTeamsPage({
               clubId={financeClubId}
               tournamentId={selectedId}
               revision={data}
+              automaticRefresh={combinedPaymentOverviewAvailable}
             />
           )}
 
@@ -833,7 +889,10 @@ export function AdminTournamentTeamsPage({
           )}
 
           {data && (
-            <div className="admin-card admin-tournament-team-table-card">
+            <div
+              className="admin-card admin-tournament-team-table-card"
+              ref={paymentTableRef}
+            >
               <header>
                 <div>
                   <p className="admin-page__eyebrow">Inscriptions</p>
@@ -990,7 +1049,7 @@ export function AdminTournamentTeamsPage({
                                   <td>
                                     {paymentsByTeam.has(team.id) ? (
                                       <AdminTournamentPaymentCell
-                                        key={`${selectedId}:${team.id}`}
+                                        key={`${financeClubId}:${selectedId}:${team.id}`}
                                         clubId={financeClubId}
                                         tournamentId={selectedId}
                                         payment={paymentsByTeam.get(team.id)!}

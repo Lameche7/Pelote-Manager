@@ -1,5 +1,7 @@
 import { AdminTournamentRefundForm } from "@/features/admin/tournaments/components/AdminTournamentRefundForm";
 import { useState, type FormEvent } from "react";
+import { AdminHelloAssoRefundPanel } from "@/features/admin/tournaments/components/AdminHelloAssoRefundPanel";
+import { helloassoTournamentRefundService } from "@/features/admin/tournaments/services/helloassoTournamentRefundService";
 import { supabase } from "@/infrastructure/supabase/client";
 
 export type TeamPayment = {
@@ -13,6 +15,8 @@ export type TeamPayment = {
   remaining_cents: number;
   can_record_manual: boolean;
   manual_methods: string[];
+  sources?: string[];
+  helloasso_status?: string | null;
 };
 
 const labels: Record<string, string> = {
@@ -24,9 +28,16 @@ const labels: Record<string, string> = {
   disputed: "En litige",
   expired: "Expiré",
   failed: "Non abouti",
+  uncertain: "À vérifier",
   refunded: "Remboursé",
   partially_refunded: "Partiellement remboursé",
   refund_pending: "Remboursement en cours",
+};
+
+const sourceLabels: Record<string, string> = {
+  stripe: "Stripe",
+  helloasso: "HelloAsso",
+  manual: "Règlement manuel",
 };
 
 const methods: Record<string, string> = {
@@ -56,6 +67,7 @@ export function AdminTournamentPaymentCell({
 }) {
   const [editing, setEditing] = useState(false);
   const [refunding, setRefunding] = useState(false);
+  const [testRefunding, setTestRefunding] = useState(false);
   const [method, setMethod] = useState("");
   const [amount, setAmount] = useState("");
   const [operationId, setOperationId] = useState("");
@@ -64,6 +76,15 @@ export function AdminTournamentPaymentCell({
   const [uncertain, setUncertain] = useState(false);
 
   const allowed = payment.manual_methods.filter((key) => key in methods);
+  const sources = Array.isArray(payment.sources) ? payment.sources : [];
+  const sourceNames = sources.map((source) =>
+    Object.prototype.hasOwnProperty.call(sourceLabels, source)
+      ? sourceLabels[source]
+      : "À vérifier",
+  );
+  const hasHelloAsso =
+    sources.includes("helloasso") || Boolean(payment.helloasso_status);
+  const canRefund = payment.can_refund && !hasHelloAsso;
   const canRecord = payment.can_record_manual && allowed.length > 0;
   const open = () => {
     setMethod(allowed[0] ?? "");
@@ -117,8 +138,11 @@ export function AdminTournamentPaymentCell({
   };
 
   return (
-    <div>
+    <div data-payment-editing={editing || refunding || testRefunding || busy}>
       <strong>{labels[payment.status] ?? "À vérifier"}</strong>
+      {sourceNames.length > 0 && (
+        <small>Historique : {sourceNames.join(" / ")}</small>
+      )}
       <small>
         {euros(payment.received_cents)} / {euros(payment.amount_cents)}
       </small>
@@ -128,7 +152,7 @@ export function AdminTournamentPaymentCell({
       {payment.refund_pending_cents > 0 && (
         <small>En attente : {euros(payment.refund_pending_cents)}</small>
       )}
-      {payment.can_refund && !editing && !refunding && (
+      {canRefund && !editing && !refunding && !testRefunding && (
         <button
           type="button"
           disabled={disabled}
@@ -137,7 +161,7 @@ export function AdminTournamentPaymentCell({
           Rembourser
         </button>
       )}
-      {refunding && (
+      {refunding && canRefund && (
         <AdminTournamentRefundForm
           clubId={clubId}
           tournamentId={tournamentId}
@@ -150,7 +174,32 @@ export function AdminTournamentPaymentCell({
           }}
         />
       )}
-      {canRecord && !editing && !refunding && (
+      {helloassoTournamentRefundService.available &&
+        !editing &&
+        !refunding &&
+        !testRefunding && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => setTestRefunding(true)}
+          >
+            Vérifier un remboursement HelloAsso (test)
+          </button>
+        )}
+      {helloassoTournamentRefundService.available && testRefunding && (
+        <AdminHelloAssoRefundPanel
+          key={JSON.stringify([clubId, tournamentId, payment.team_id])}
+          clubId={clubId}
+          tournamentId={tournamentId}
+          teamId={payment.team_id}
+          disabled={disabled}
+          onClose={() => {
+            setTestRefunding(false);
+            onRecorded();
+          }}
+        />
+      )}
+      {canRecord && !editing && !refunding && !testRefunding && (
         <button type="button" disabled={disabled} onClick={open}>
           Enregistrer un règlement
         </button>

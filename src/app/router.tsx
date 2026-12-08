@@ -29,6 +29,7 @@ import { MemberImportDetailPage } from "@/features/admin/members/pages/MemberImp
 import { MemberImportPage } from "@/features/admin/members/pages/MemberImportPage";
 import { MemberImportsPage } from "@/features/admin/members/pages/MemberImportsPage";
 import { AdminPage } from "@/features/admin/pages/AdminPage";
+import { HelloAssoConnectReturnPage } from "@/features/admin/pages/HelloAssoConnectReturnPage";
 import { TournamentStripeConnectReturnPage } from "@/features/admin/pages/TournamentStripeConnectReturnPage";
 import { TournamentStripeDiagnosticReturnPage } from "@/features/admin/pages/TournamentStripeDiagnosticReturnPage";
 import { AdminPaymentSettingsPage } from "@/features/admin/pages/AdminPaymentSettingsPage";
@@ -85,6 +86,7 @@ import { AdminRefereeingPage } from "@/features/admin/refereeing/pages/AdminRefe
 import { PaymentReturnPage } from "@/features/reservations/pages/PaymentReturnPage";
 import { ClubCalendarPage } from "@/features/reservations/pages/ClubCalendarPage";
 import { ReservationSharePaymentPage } from "@/features/reservations/pages/ReservationSharePaymentPage";
+import { HelloAssoTournamentReturnPage } from "@/features/tournaments/pages/HelloAssoTournamentReturnPage";
 import { TournamentDetailPage } from "@/features/tournaments/pages/TournamentDetailPage";
 import { TournamentsPage } from "@/features/tournaments/pages/TournamentsPage";
 import { TvDisplayPage } from "@/features/tv/pages/TvDisplayPage";
@@ -110,6 +112,11 @@ const allAuthenticatedRoles = [
 ];
 
 export const routes = [
+  {
+    path: "/helloasso/tournament-return",
+    element: <HelloAssoTournamentReturnPage />,
+  },
+  { path: "/helloasso/connect/return", element: <HelloAssoConnectReturnPage /> },
   { path: "/stripe/diagnostic/return", element: <TournamentStripeDiagnosticReturnPage /> },
   { path: "/stripe/connect/return", element: <TournamentStripeConnectReturnPage /> },
   { path: "/reseau", element: <NetworkDirectoryPage /> },

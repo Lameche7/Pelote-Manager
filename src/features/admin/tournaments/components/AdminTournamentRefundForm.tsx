@@ -93,6 +93,10 @@ export function AdminTournamentRefundForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!source || busy || disabled || !confirmed) return;
+    if (!Object.prototype.hasOwnProperty.call(labels, source.method)) {
+      setError("Ce prestataire nécessite un parcours de remboursement dédié.");
+      return;
+    }
     const value = amount.trim().replace(",", ".");
     const cents = Math.round(Number(value) * 100);
     if (
@@ -167,25 +171,27 @@ export function AdminTournamentRefundForm({
             {labels[item.method] ?? item.method} : {euros(item.amount_cents)} ·{" "}
             {euros(item.refundable_cents)} remboursables
           </small>
-          {item.refundable_cents > 0 && (
-            <button
-              type="button"
-              disabled={busy || uncertain || disabled}
-              onClick={() => choose(item)}
-            >
-              Choisir ce règlement
-            </button>
-          )}
-          {item.pending_requests.map((pending) => (
-            <button
-              key={pending.operation_id}
-              type="button"
-              disabled={busy || uncertain || disabled}
-              onClick={() => choose(item, pending)}
-            >
-              Vérifier / reprendre {euros(pending.amount_cents)}
-            </button>
-          ))}
+          {Object.prototype.hasOwnProperty.call(labels, item.method) &&
+            item.refundable_cents > 0 && (
+              <button
+                type="button"
+                disabled={busy || uncertain || disabled}
+                onClick={() => choose(item)}
+              >
+                Choisir ce règlement
+              </button>
+            )}
+          {Object.prototype.hasOwnProperty.call(labels, item.method) &&
+            item.pending_requests.map((pending) => (
+              <button
+                key={pending.operation_id}
+                type="button"
+                disabled={busy || uncertain || disabled}
+                onClick={() => choose(item, pending)}
+              >
+                Vérifier / reprendre {euros(pending.amount_cents)}
+              </button>
+            ))}
         </div>
       ))}
       {source && (

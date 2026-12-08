@@ -3,6 +3,9 @@ import {
   clubPaymentPolicyService,
   type ClubPaymentPolicy,
 } from "@/features/admin/services/clubPaymentPolicyService";
+import { HelloAssoConnectionController } from "@/features/admin/components/HelloAssoConnectionController";
+import { HelloAssoConnectionPanel } from "@/features/admin/components/HelloAssoConnectionPanel";
+import { PaymentProviderPreview } from "@/features/admin/components/PaymentProviderPreview";
 import { TournamentStripePolicyPanel } from "@/features/admin/components/TournamentStripePolicyPanel";
 import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
 import { ADMIN_PERMISSIONS } from "@/features/admin/config/adminPermissions";
@@ -42,21 +45,25 @@ export function AdminPaymentSettingsPage({
     (hasPermission(ADMIN_PERMISSIONS.paymentsManage)
       ? access?.clubId
       : undefined);
+  const [localReservationsEnabled, setLocalReservationsEnabled] =
+    useState(false);
   const [localLicencesEnabled, setLocalLicencesEnabled] = useState<
     boolean | null
   >(null);
   useEffect(() => {
     setLocalLicencesEnabled(null);
-    if (licencesEnabled !== undefined || scopedClubId || !access?.clubId)
-      return;
+    setLocalReservationsEnabled(false);
+    const targetClubId = scopedClubId ?? access?.clubId;
+    if (!targetClubId) return;
     let active = true;
     void supabase
-      .rpc("admin_get_club_modules", { target_club_id: access.clubId })
+      .rpc("admin_get_club_modules", { target_club_id: targetClubId })
       .then(({ data, error }) => {
-        if (active && !error)
-          setLocalLicencesEnabled(
-            parseClubModules(data ?? FULL_CLUB_MODULES)?.licences ?? false,
-          );
+        if (active && !error) {
+          const modules = parseClubModules(data ?? FULL_CLUB_MODULES);
+          setLocalLicencesEnabled(modules?.licences ?? false);
+          setLocalReservationsEnabled(modules?.reservations ?? false);
+        }
       });
     return () => {
       active = false;
@@ -148,6 +155,22 @@ export function AdminPaymentSettingsPage({
       )}
       {stripeClubId && (
         <TournamentStripePolicyPanel key={stripeClubId} clubId={stripeClubId} />
+      )}
+      {stripeClubId ? (
+        <HelloAssoConnectionController
+          key={stripeClubId}
+          clubId={stripeClubId}
+        />
+      ) : (
+        <HelloAssoConnectionPanel view={{ kind: "unavailable" }} />
+      )}
+      {stripeClubId && (
+        <PaymentProviderPreview
+          key={stripeClubId}
+          clubId={stripeClubId}
+          licencesEnabled={showLicences}
+          reservationsEnabled={localReservationsEnabled}
+        />
       )}
       <form
         onSubmit={(event) => void submit(event)}

@@ -1,4 +1,4 @@
-import { TournamentStripePayment } from "@/features/tournaments/components/TournamentStripePayment";
+import { TournamentRegistrationPayment } from "@/features/tournaments/components/TournamentRegistrationPayment";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { TournamentRankings } from "@/features/tournaments/components/TournamentRankings";
@@ -399,7 +399,7 @@ export function TournamentDetailPage() {
             )}
 
             {isAuthenticated && registration && (
-              <TournamentStripePayment
+              <TournamentRegistrationPayment
                 key={registration.id}
                 teamId={registration.id}
                 onPaymentConfirmed={load}
