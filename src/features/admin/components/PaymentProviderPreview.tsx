@@ -58,6 +58,51 @@ export function PaymentProviderPreview({
     choices.reservation === "" &&
     !saving;
 
+  const canClear =
+    service.available &&
+    snapshot?.environment === "sandbox" &&
+    snapshot.preferences.tournament === "helloasso" &&
+    !saving;
+
+  async function clearSandbox() {
+    if (!canClear || busy.current || !scope.current) return;
+    if (
+      !window.confirm(
+        "Désactiver les nouveaux paiements HelloAsso de test pour ce club ? Les paiements déjà engagés restent rattachés à leur prestataire initial.",
+      )
+    )
+      return;
+    const currentScope = scope.current;
+    busy.current = true;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await service.clearSandboxTournamentHelloAsso(clubId);
+      const confirmed = await service.read(clubId);
+      if (scope.current !== currentScope) return;
+      if (
+        confirmed.environment !== "sandbox" ||
+        confirmed.preferences.tournament === "helloasso"
+      ) {
+        throw new Error("Unconfirmed deactivation");
+      }
+      setSnapshot(confirmed);
+      setChoices((current) => ({ ...current, tournament: "" }));
+      setMessage("Nouveaux paiements HelloAsso de test désactivés.");
+    } catch {
+      if (scope.current === currentScope) {
+        setSnapshot(null);
+        setError("Désactivation non confirmée. Actualisez les paramètres.");
+      }
+    } finally {
+      if (scope.current === currentScope) {
+        busy.current = false;
+        setSaving(false);
+      }
+    }
+  }
+
   async function saveSandbox() {
     if (!canSave || busy.current || !scope.current) return;
     if (
@@ -168,6 +213,15 @@ export function PaymentProviderPreview({
       >
         {saving ? "Enregistrement…" : "Enregistrer HelloAsso en test"}
       </button>
+      {canClear && (
+        <button
+          type="button"
+          className="button button--secondary"
+          onClick={() => void clearSandbox()}
+        >
+          Désactiver HelloAsso en test
+        </button>
+      )}
       <button
         type="button"
         className="button button--secondary"
