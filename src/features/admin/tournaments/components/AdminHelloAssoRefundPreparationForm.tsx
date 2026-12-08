@@ -16,8 +16,10 @@ export function AdminHelloAssoRefundPreparationForm({
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<
-    "idle" | "prepared" | "reconcile" | "uncertain"
+    "idle" | "prepared" | "pending" | "reconcile" | "uncertain"
   >("idle");
+  const [refundId, setRefundId] = useState<string | null>(null);
+  const [submissionConfirmed, setSubmissionConfirmed] = useState(false);
   const inFlight = useRef(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -35,7 +37,32 @@ export function AdminHelloAssoRefundPreparationForm({
     setBusy(true);
     try {
       const result = await service.prepare(scope);
+      setRefundId(result.refundId);
       setStatus(result.status);
+    } catch {
+      setStatus("uncertain");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function transmit() {
+    if (
+      !service.available ||
+      !service.submissionAvailable ||
+      disabled ||
+      !submissionConfirmed ||
+      status !== "prepared" ||
+      !refundId ||
+      inFlight.current
+    ) {
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      setStatus(await service.submit(scope.clubId, refundId));
     } catch {
       setStatus("uncertain");
     } finally {
@@ -77,7 +104,38 @@ export function AdminHelloAssoRefundPreparationForm({
         {busy ? "Préparation…" : "Préparer la demande"}
       </button>
       {status === "prepared" && (
-        <p role="status">Demande préparée. Aucun remboursement effectué.</p>
+        <>
+          <p role="status">Demande préparée. Aucun remboursement effectué.</p>
+          {service.submissionAvailable ? (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={submissionConfirmed}
+                  disabled={busy || disabled}
+                  onChange={(event) =>
+                    setSubmissionConfirmed(event.target.checked)
+                  }
+                />
+                Je confirme la transmission du remboursement intégral en test.
+              </label>
+              <button
+                type="button"
+                disabled={busy || disabled || !submissionConfirmed}
+                onClick={() => void transmit()}
+              >
+                {busy ? "Transmission…" : "Transmettre à HelloAsso"}
+              </button>
+            </>
+          ) : (
+            <p>Transmission désactivée en attente de validation du partenaire.</p>
+          )}
+        </>
+      )}
+      {status === "pending" && (
+        <p role="status">
+          Demande transmise. Remboursement en attente de confirmation.
+        </p>
       )}
       {status === "reconcile" && (
         <p role="status">Demande existante : vérification nécessaire.</p>
