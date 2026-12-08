@@ -83,10 +83,7 @@ test("unknown status and denied lookup never confirm payment", async () => {
     [null, 403],
     [{ team_id: teamId, tournament_id: tournamentId, status: "fake" }, 503],
   ]) {
-    const result = await handle(
-      request(),
-      deps({ lookup: async () => value }),
-    );
+    const result = await handle(request(), deps({ lookup: async () => value }));
     assert.equal(result.status, status);
     assert.deepEqual(await result.json(), { status: "unavailable" });
   }
