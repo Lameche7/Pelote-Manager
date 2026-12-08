@@ -71,5 +71,22 @@ export function createHelloAssoActivityPreferencesDatabase(
     return value;
   }
 
-  return { read, setSandboxTournamentHelloAsso };
+  async function clearSandboxTournamentHelloAsso(
+    actorId: string,
+    clubId: string,
+  ): Promise<boolean> {
+    if (!uuid.test(actorId) || !uuid.test(clubId)) {
+      throw new Error("Invalid preference scope");
+    }
+    const value = await single(
+      "select pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference($1::uuid,$2::uuid) as value",
+      [actorId, clubId],
+    );
+    if (typeof value !== "boolean") {
+      throw new Error("Invalid preference confirmation");
+    }
+    return value;
+  }
+
+  return { read, setSandboxTournamentHelloAsso, clearSandboxTournamentHelloAsso };
 }
