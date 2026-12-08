@@ -100,7 +100,9 @@ const playerLabel = (value: unknown) =>
     .filter(Boolean)
     .join(" / ");
 
-export const mapPlanningWorkspace = (value: unknown): TournamentPlanningWorkspace => {
+export const mapPlanningWorkspace = (
+  value: unknown,
+): TournamentPlanningWorkspace => {
   const root = (value ?? {}) as Row;
   const tournament = (root.tournament ?? {}) as Row;
 
