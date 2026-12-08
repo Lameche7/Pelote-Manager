@@ -59,6 +59,7 @@
     "supabase/functions/_shared/helloassoConnectionFlow.ts",
     "supabase/functions/_shared/helloassoConnectionRequest.ts",
     "supabase/functions/_shared/helloassoPrivateDatabase.ts",
+    "supabase/functions/_shared/helloassoRestrictedQuery.ts",
     "supabase/functions/_shared/helloassoUserAuthentication.ts",
     "supabase/functions/_shared/helloassoSandboxUserServices.ts",
     "supabase/functions/_shared/helloassoActivityPreferencesDatabase.ts",
