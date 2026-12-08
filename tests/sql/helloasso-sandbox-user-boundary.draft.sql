@@ -544,3 +544,39 @@ alter function pilotoki_payment_private.user_sandbox_ha_select(uuid,uuid)
   owner to pilotoki_ha_user_preferences_owner;
 alter function pilotoki_payment_private.user_sandbox_ha_clear(uuid,uuid)
   owner to pilotoki_ha_user_preferences_owner;
+
+-- Mixed-provider dispatch must see active production attempts and production
+-- HelloAsso selection to fail closed. Grant only routing metadata, never
+-- credentials, payment identifiers, amounts, or write access to either ledger.
+create role pilotoki_ha_user_route_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+grant usage on schema pilotoki_payment_private,public to pilotoki_ha_user_route_owner;
+grant select on public.tournament_teams,public.tournaments to pilotoki_ha_user_route_owner;
+grant execute on function public.tournament_registration_is_open(uuid) to pilotoki_ha_user_route_owner;
+grant select(team_id,club_id,tournament_id,livemode,status)
+  on public.tournament_stripe_payment_attempts to pilotoki_ha_user_route_owner;
+grant select(team_id,club_id,tournament_id,environment,status)
+  on pilotoki_payment_private.helloasso_tournament_attempts to pilotoki_ha_user_route_owner;
+create policy ha_user_route_attempt_read on pilotoki_payment_private.helloasso_tournament_attempts
+  for select to pilotoki_ha_user_route_owner
+  using (status in ('creating','open','processing','paid','uncertain','refunded'));
+grant select(club_id,environment,activity,provider)
+  on pilotoki_payment_private.activity_preferences to pilotoki_ha_user_route_owner;
+create policy ha_user_route_preference_read on pilotoki_payment_private.activity_preferences
+  for select to pilotoki_ha_user_route_owner using (activity='tournament' and provider='helloasso');
+grant select(club_id,environment,credential_ref,disconnected_at,verified_at,charges_enabled,cash_in_compliance)
+  on pilotoki_payment_private.helloasso_connections to pilotoki_ha_user_route_owner;
+create policy ha_user_route_connection_read on pilotoki_payment_private.helloasso_connections
+  for select to pilotoki_ha_user_route_owner using (environment='sandbox');
+grant select(credential_ref,reconnect_required,refresh_claim,access_expires_at,refresh_expires_at)
+  on pilotoki_payment_private.helloasso_credentials to pilotoki_ha_user_route_owner;
+create policy ha_user_route_credential_read on pilotoki_payment_private.helloasso_credentials
+  for select to pilotoki_ha_user_route_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_connections h where h.credential_ref=helloasso_credentials.credential_ref and h.environment='sandbox'));
+grant execute on function
+  pilotoki_payment_private.resolve_sandbox_tournament_payment_route(uuid,uuid),
+  pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch(uuid,uuid)
+  to pilotoki_ha_user_route_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_route(uuid,uuid)
+  owner to pilotoki_ha_user_route_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_dispatch(uuid,uuid)
+  owner to pilotoki_ha_user_route_owner;
