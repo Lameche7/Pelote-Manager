@@ -40,6 +40,15 @@ begin
     or pilotoki_payment_private.user_sandbox_ha_uncertain(missing,'fixture')
     or pilotoki_payment_private.user_sandbox_ha_refund_outcome(missing,missing,missing,'pending')
   then raise exception 'Unknown transaction accepted'; end if;
+  -- A technical user must not be able to assume either background role.
+  if pg_has_role(current_user,'pilotoki_ha_sandbox_webhook','MEMBER')
+    or pg_has_role(current_user,'pilotoki_ha_sandbox_maintenance','MEMBER')
+  then raise exception 'Background role membership exposed'; end if;
+  -- No direct write or read of the payment ledger, even in sandbox.
+  if has_table_privilege(current_user,'pilotoki_payment_private.helloasso_tournament_attempts','SELECT,INSERT,UPDATE,DELETE')
+    or has_table_privilege(current_user,'pilotoki_payment_private.helloasso_tournament_refunds','SELECT,INSERT,UPDATE,DELETE')
+    or has_table_privilege(current_user,'pilotoki_payment_private.helloasso_tournament_verification_queue','SELECT,INSERT,UPDATE,DELETE')
+  then raise exception 'Direct payment ledger privilege exposed'; end if;
   if has_table_privilege(current_user,'pilotoki_payment_private.helloasso_credentials','SELECT')
     or has_function_privilege(current_user,'pilotoki_payment_private.prepare_helloasso_tournament_checkout(uuid,uuid,text)','EXECUTE')
     or has_function_privilege(current_user,'pilotoki_payment_private.confirm_sandbox_ha_payment(uuid,uuid,uuid,text,bigint,bigint,bigint,integer,bigint,uuid)','EXECUTE')
