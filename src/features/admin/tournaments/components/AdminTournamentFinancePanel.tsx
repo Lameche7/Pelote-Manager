@@ -36,10 +36,12 @@ export function AdminTournamentFinancePanel({
   clubId,
   tournamentId,
   revision,
+  automaticRefresh = false,
 }: {
   clubId: string;
   tournamentId: string;
   revision: object;
+  automaticRefresh?: boolean;
 }) {
   const [summary, setSummary] = useState<Finance | null>(null);
   const [error, setError] = useState("");
@@ -47,25 +49,58 @@ export function AdminTournamentFinancePanel({
 
   useEffect(() => {
     let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setSummary(null);
     setError("");
-    void supabase
-      .rpc("admin_get_tournament_financial_summary_for_club", {
-        target_club_id: clubId,
-        target_tournament_id: tournamentId,
-      })
-      .then(({ data, error }) => {
+
+    async function load() {
+      try {
+        const { data, error } = await supabase.rpc(
+          "admin_get_tournament_financial_summary_for_club",
+          {
+            target_club_id: clubId,
+            target_tournament_id: tournamentId,
+          },
+        );
         if (!active) return;
-        if (error || !data) {
-          setError("Suivi financier indisponible.");
-          return;
+        if (
+          error ||
+          !data ||
+          (automaticRefresh &&
+            (data as Finance).coverage !==
+              "stripe_helloasso_and_manual_confirmed")
+        ) {
+          throw new Error("Finance unavailable");
         }
         setSummary(data as Finance);
-      });
+        setError("");
+      } catch {
+        if (active) {
+          setSummary(null);
+          setError("Suivi financier indisponible.");
+        }
+      } finally {
+        if (active && automaticRefresh) {
+          timer = setTimeout(tick, 60000);
+        }
+      }
+    }
+
+    function tick() {
+      if (!active) return;
+      if (document.visibilityState === "visible") {
+        void load();
+      } else {
+        timer = setTimeout(tick, 60000);
+      }
+    }
+
+    void load();
     return () => {
       active = false;
+      if (timer !== undefined) clearTimeout(timer);
     };
-  }, [clubId, tournamentId, revision, refresh]);
+  }, [clubId, tournamentId, revision, refresh, automaticRefresh]);
 
   if (!summary) {
     return (
@@ -88,6 +123,9 @@ export function AdminTournamentFinancePanel({
         <button type="button" onClick={() => setRefresh((n) => n + 1)}>
           Actualiser les règlements
         </button>
+        {automaticRefresh && (
+          <small>Actualisation automatique toutes les minutes.</small>
+        )}
       </header>
       <div className="admin-tournament-teams__series">
         {[
