@@ -159,9 +159,11 @@ export function SuperAdminPlanningLabPage({ clubId }: { clubId: string }) {
                 (pool) => (
                   <div key={pool.key}>
                     <h4>
-                      {snapshot.pools.series.find(
-                        (series) => series.id === pool.seriesId,
-                      )?.name}{" "}
+                      {
+                        snapshot.pools.series.find(
+                          (series) => series.id === pool.seriesId,
+                        )?.name
+                      }{" "}
                       — Poule {pool.displayOrder + 1}
                     </h4>
                     <ul>
