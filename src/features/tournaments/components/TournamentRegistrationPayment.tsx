@@ -139,7 +139,9 @@ function HelloAssoSandboxPayment({ teamId }: { teamId: string }) {
         </button>
       )}
       {reviewError && (
-        <p role="alert">Vérification indisponible. Ne relancez pas le paiement.</p>
+        <p role="alert">
+          Vérification indisponible. Ne relancez pas le paiement.
+        </p>
       )}
       {recovery && (
         <div role="status">
