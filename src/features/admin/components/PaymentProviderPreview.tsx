@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { helloassoActivityPreferencesService as service } from "@/features/admin/services/helloassoActivityPreferencesService";
 
 type Activity = "tournament" | "licence" | "reservation";
 type Provider = "" | "stripe" | "helloasso";
 
 export function PaymentProviderPreview({
+  clubId,
   licencesEnabled,
   reservationsEnabled,
 }: {
+  clubId: string;
   licencesEnabled: boolean;
   reservationsEnabled: boolean;
 }) {
@@ -15,6 +18,28 @@ export function PaymentProviderPreview({
     licence: "",
     reservation: "",
   });
+  const [snapshot, setSnapshot] = useState<Awaited<
+    ReturnType<typeof service.read>
+  > | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    setSnapshot(null);
+    setError("");
+    if (service.available) {
+      void service
+        .read(clubId)
+        .then((value) => {
+          if (active) setSnapshot(value);
+        })
+        .catch(() => {
+          if (active) setError("Préférences enregistrées indisponibles.");
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [clubId]);
   const activities: { key: Activity; label: string }[] = [
     { key: "tournament", label: "Tournois" },
     ...(licencesEnabled
@@ -33,6 +58,20 @@ export function PaymentProviderPreview({
         les paiements actuels ne sont pas modifiés. Le choix du prestataire sera
         indépendant pour chaque activité.
       </p>
+      {error && <p role="alert">{error}</p>}
+      {snapshot && (
+        <div>
+          <p>
+            Préférences enregistrées —{" "}
+            {snapshot.environment === "sandbox" ? "test" : "production"}
+          </p>
+          {activities.map(({ key, label }) => (
+            <p key={key}>
+              {label} : {snapshot.preferences[key] ?? "Non configuré"}
+            </p>
+          ))}
+        </div>
+      )}
       {activities.map(({ key, label }) => (
         <label key={key}>
           {label}
