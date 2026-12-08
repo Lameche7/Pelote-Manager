@@ -26,11 +26,27 @@ export function createHelloAssoPlayerRouteDatabase(query: PrivateQuery) {
   };
 }
 
+export function createHelloAssoPlayerDispatchDatabase(query: PrivateQuery) {
+  return {
+    async resolve(actorId: string, teamId: string): Promise<unknown> {
+      if (!uuid.test(actorId) || !uuid.test(teamId))
+        throw new Error("Invalid dispatch scope");
+      const rows = await query(
+        "select pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch($1::uuid,$2::uuid) as value",
+        [actorId, teamId],
+      );
+      if (rows.length !== 1) throw new Error("Invalid dispatch result");
+      return rows[0].value;
+    },
+  };
+}
+
 type Dependencies = {
   enabled: boolean;
   environment: "production" | "sandbox";
   authenticate: (request: Request) => Promise<string | null>;
   resolve: (actorId: string, teamId: string) => Promise<unknown>;
+  mixedDispatch?: boolean;
 };
 
 const json = (value: unknown, status: number) =>
@@ -80,6 +96,20 @@ export async function handleHelloAssoPlayerRouteRequest(
       (row.action === "start" || row.action === "review")
     ) {
       return json({ route: "helloasso", action: row.action }, 200);
+    }
+    if (
+      deps.mixedDispatch === true &&
+      row.route === "stripe" &&
+      row.action === undefined
+    ) {
+      return json({ route: "stripe" }, 200);
+    }
+    if (
+      deps.mixedDispatch === true &&
+      row.route === "blocked" &&
+      row.reason === undefined
+    ) {
+      return json({ route: "blocked" }, 200);
     }
     if (
       row.route === "blocked" &&
