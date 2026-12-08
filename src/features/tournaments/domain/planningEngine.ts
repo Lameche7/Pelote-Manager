@@ -193,7 +193,9 @@ const hasSufficientRest = (
     ) {
       return false;
     }
-    const sharedTeam = matchTeams(otherMatch).some((teamId) => teams.has(teamId));
+    const sharedTeam = matchTeams(otherMatch).some((teamId) =>
+      teams.has(teamId),
+    );
     const sharedPlayer = matchTeams(otherMatch).some((teamId) =>
       (playerIdsByTeam?.get(teamId) ?? []).some((id) => players.has(id)),
     );
@@ -366,7 +368,10 @@ export const validatePlanning = ({
       const teamA = availabilityMap.get(match.teamAId) ?? new Set<string>();
       const teamB = availabilityMap.get(match.teamBId) ?? new Set<string>();
       if (!teamA.has(key) || !teamB.has(key)) valid = false;
-      if (allowedSlotIdsByMatch && !allowedSlotIdsByMatch.get(match.id)?.has(slot.id)) {
+      if (
+        allowedSlotIdsByMatch &&
+        !allowedSlotIdsByMatch.get(match.id)?.has(slot.id)
+      ) {
         valid = false;
       }
       if (
