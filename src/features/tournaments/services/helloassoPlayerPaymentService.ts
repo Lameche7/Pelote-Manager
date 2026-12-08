@@ -1,0 +1,61 @@
+import { supabase } from "@/infrastructure/supabase/client";
+
+const available: boolean = false;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type PlayerPaymentRoute =
+  | { route: "helloasso"; action: "start" | "review" }
+  | { route: "blocked" };
+
+export type PlayerCheckout =
+  | { status: "reconcile" }
+  | { status: "redirect"; redirectUrl: string };
+
+export const helloassoPlayerPaymentService = {
+  available,
+  async resolve(teamId: string): Promise<PlayerPaymentRoute> {
+    if (!available || !uuid.test(teamId)) return { route: "blocked" };
+    const { data, error } = await supabase.functions.invoke(
+      "helloasso-tournament-player-route",
+      { body: { teamId } },
+    );
+    if (
+      error ||
+      data?.route !== "helloasso" ||
+      (data.action !== "start" && data.action !== "review")
+    ) {
+      return { route: "blocked" };
+    }
+    return { route: "helloasso", action: data.action };
+  },
+  async checkout(teamId: string): Promise<PlayerCheckout> {
+    if (!available || !uuid.test(teamId))
+      throw new Error("Paiement indisponible.");
+    const { data, error } = await supabase.functions.invoke(
+      "helloasso-tournament-checkout",
+      { body: { teamId } },
+    );
+    if (
+      error ||
+      typeof data?.attemptId !== "string" ||
+      !uuid.test(data.attemptId)
+    ) {
+      throw new Error("Paiement non confirmé.");
+    }
+    if (data.status === "reconcile") return { status: "reconcile" };
+    if (data.status !== "redirect" || typeof data.redirectUrl !== "string")
+      throw new Error("Paiement non confirmé.");
+    const url = new URL(data.redirectUrl);
+    if (
+      url.protocol !== "https:" ||
+      (url.hostname !== "helloasso-sandbox.com" &&
+        url.hostname !== "www.helloasso-sandbox.com") ||
+      url.username ||
+      url.password ||
+      url.port
+    ) {
+      throw new Error("Lien de paiement invalide.");
+    }
+    return { status: "redirect", redirectUrl: url.href };
+  },
+};
