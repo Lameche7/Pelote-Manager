@@ -45,10 +45,20 @@ const shell = readFileSync(
   "utf8",
 );
 
+const frame = readFileSync(
+  new URL(
+    "../src/features/admin/components/AdminNavigationFrame.tsx",
+    import.meta.url,
+  ),
+  "utf8",
+);
+
 test("les liens du back-office conservent le club choisi", () => {
   assert.match(shell, /const adminLink = \(path: string\)/);
-  assert.match(shell, /to=\{adminLink\(child\.to\)\}/);
-  assert.match(shell, /to=\{adminLink\(item\.to\)\}/);
+  assert.match(shell, /to: adminLink\(child\.to\)/);
+  assert.match(shell, /to: adminLink\(item\.to\)/);
+  assert.match(shell, /params.set\("club", visualClubSlug\)/);
+  assert.match(frame, /to=\{link.to\}/);
 });
 
 test("changer de club remonte le contexte et ne conserve pas les droits précédents", () => {
