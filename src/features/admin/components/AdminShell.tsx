@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
-import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import {
   ADMIN_PERMISSIONS,
   adminNavigation,
@@ -23,11 +22,12 @@ import {
 } from "@/features/admin/config/useTournamentNavigation";
 import { isAdminRouteEnabled } from "@/features/admin/config/clubModuleNavigation";
 import { PlatformScopedAdmin } from "@/features/platform/components/PlatformScopedAdmin";
+import {
+  AdminNavigationFrame,
+  type AdminNavigationItem,
+} from "./AdminNavigationFrame";
 import "./AdminShell.css";
 import "./AdminMobileExperience.css";
-
-const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `admin-shell__link${isActive ? " admin-shell__link--active" : ""}`;
 
 const isEnabled = <T extends object>(item: T) =>
   !("enabled" in item) || item.enabled !== false;
@@ -174,7 +174,6 @@ function ClubAdminNavigation({
     const query = params.toString();
     return query ? `${path}?${query}` : path;
   };
-  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [modules, setModules] = useState<ClubModules | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -196,9 +195,6 @@ function ClubAdminNavigation({
       active = false;
     };
   }, [clubId]);
-  useEffect(() => {
-    setMobileNavigationOpen(false);
-  }, [location.pathname]);
   const hasTournament = useTournamentNavigation(
     clubId,
     !!modules?.tournaments && hasPermission(ADMIN_PERMISSIONS.tournaments),
@@ -211,137 +207,42 @@ function ClubAdminNavigation({
   const menuEnabled = (path: string) =>
     routeEnabled(path) &&
     isProgressiveAdminLinkVisible(path, modules, hasTournament);
-  const visibleLinks: Array<{ label: string; to: string }> = [];
-  adminNavigation.forEach((item) => {
-    if (!isEnabled(item)) return;
+  const items: AdminNavigationItem[] = [];
+  for (const item of adminNavigation) {
+    if (!isEnabled(item)) continue;
     if ("children" in item) {
-      item.children.forEach((child) => {
-        if (
-          isEnabled(child) &&
-          hasPermission(child.permission) &&
-          menuEnabled(child.to)
-        ) {
-          visibleLinks.push({ label: child.label, to: child.to });
-        }
+      const links = item.children
+        .filter(
+          (child) =>
+            isEnabled(child) &&
+            hasPermission(child.permission) &&
+            menuEnabled(child.to),
+        )
+        .map((child) => ({
+          label: child.label,
+          to: adminLink(child.to),
+          active: location.pathname === child.to,
+        }));
+      if (links.length) items.push({ label: item.label, links });
+    } else if (hasPermission(item.permission) && menuEnabled(item.to)) {
+      items.push({
+        label: item.label,
+        to: adminLink(item.to),
+        active: location.pathname === item.to,
       });
-      return;
     }
-    if (hasPermission(item.permission) && menuEnabled(item.to)) {
-      visibleLinks.push({ label: item.label, to: item.to });
-    }
-  });
-
-  const currentLabel =
-    visibleLinks
-      .filter(
-        (item) =>
-          location.pathname === item.to ||
-          (item.to !== ROUTES.admin &&
-            location.pathname.startsWith(`${item.to}/`)),
-      )
-      .sort((first, second) => second.to.length - first.to.length)[0]?.label ??
-    "Administration";
+  }
 
   return (
-    <div className="admin-shell">
-      <div className="admin-shell__mobile-bar">
-        <div>
-          <span>Administration</span>
-          <strong>{currentLabel}</strong>
-        </div>
-        <button
-          type="button"
-          className="admin-shell__menu-toggle"
-          aria-controls="admin-navigation"
-          aria-label={
-            mobileNavigationOpen ? "Fermer le menu" : "Ouvrir le menu"
-          }
-          aria-expanded={mobileNavigationOpen}
-          onClick={() => setMobileNavigationOpen((open) => !open)}
-        >
-          {mobileNavigationOpen ? (
-            <X aria-hidden="true" />
-          ) : (
-            <Menu aria-hidden="true" />
-          )}
-          <span>{mobileNavigationOpen ? "Fermer" : "Menu"}</span>
-        </button>
-      </div>
-
-      <aside
-        id="admin-navigation"
-        className={`admin-shell__sidebar${
-          mobileNavigationOpen ? " admin-shell__sidebar--open" : ""
-        }`}
-      >
-        <header>
-          <span>Back Office</span>
-          <strong>Administration</strong>
-          <small>{clubName}</small>
-        </header>
-        <nav aria-label="Navigation de l’administration">
-          {adminNavigation
-            .filter(
-              (item) =>
-                isEnabled(item) &&
-                ("children" in item
-                  ? item.children.some(
-                      (child) =>
-                        isEnabled(child) &&
-                        hasPermission(child.permission) &&
-                        menuEnabled(child.to),
-                    )
-                  : hasPermission(item.permission) && menuEnabled(item.to)),
-            )
-            .map((item) =>
-              "children" in item ? (
-                <section key={item.label} className="admin-shell__group">
-                  <p>{item.label}</p>
-                  {item.children
-                    .filter(
-                      (child) =>
-                        isEnabled(child) &&
-                        hasPermission(child.permission) &&
-                        menuEnabled(child.to),
-                    )
-                    .map((child) => (
-                      <NavLink
-                        key={child.to}
-                        className={linkClass}
-                        to={adminLink(child.to)}
-                        onClick={() => setMobileNavigationOpen(false)}
-                      >
-                        {child.label}
-                      </NavLink>
-                    ))}
-                </section>
-              ) : (
-                <NavLink
-                  key={item.to}
-                  className={linkClass}
-                  to={adminLink(item.to)}
-                  end={item.to === "/admin"}
-                  onClick={() => setMobileNavigationOpen(false)}
-                >
-                  {item.label}
-                </NavLink>
-              ),
-            )}
-        </nav>
-      </aside>
-      <main className="admin-shell__content">
-        {modules.tournaments &&
-          hasPermission(ADMIN_PERMISSIONS.tournaments) && (
-            <AdminBlockedFinalsAlerts />
-          )}
-        {routeEnabled(location.pathname) ? (
-          <Outlet />
-        ) : (
-          <p role="alert">
-            Cette fonctionnalité n’est pas activée pour ce club.
-          </p>
-        )}
-      </main>
-    </div>
+    <AdminNavigationFrame clubName={clubName} items={items}>
+      {modules.tournaments && hasPermission(ADMIN_PERMISSIONS.tournaments) && (
+        <AdminBlockedFinalsAlerts />
+      )}
+      {routeEnabled(location.pathname) ? (
+        <Outlet />
+      ) : (
+        <p role="alert">Cette fonctionnalité n’est pas activée pour ce club.</p>
+      )}
+    </AdminNavigationFrame>
   );
 }

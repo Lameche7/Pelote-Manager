@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Menu, X } from "lucide-react";
-import { NavLink, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { platformSupabase } from "@/infrastructure/platform/platformClient";
 import { supabase } from "@/infrastructure/supabase/client";
 import { PlatformTournamentsPage } from "@/features/admin/tournaments/pages/AdminTournamentsPage";
@@ -27,6 +26,11 @@ import { AdminTournamentTeamsPage } from "@/features/admin/tournaments/pages/Adm
 import { AdminTournamentResultsPage } from "@/features/admin/tournaments/pages/AdminTournamentResultsPage";
 import { AdminTournamentReschedulePage } from "@/features/admin/tournaments/pages/AdminTournamentReschedulePage";
 
+import {
+  AdminNavigationFrame,
+  type AdminNavigationItem,
+} from "@/features/admin/components/AdminNavigationFrame";
+
 type Club = { id: string; name: string; slug: string };
 
 // One server lease per business identity: serialize lifecycle operations.
@@ -43,10 +47,6 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
   const [error, setError] = useState("");
   const refreshLease = useRef<(() => Promise<void>) | null>(null);
   const [leaseRevision, setLeaseRevision] = useState(0);
-  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
-  useEffect(() => {
-    setMobileNavigationOpen(false);
-  }, [location.pathname, slug]);
   useEffect(() => {
     let active = true;
     let renewal: ReturnType<typeof setTimeout> | undefined;
@@ -187,129 +187,90 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
     new URLSearchParams(location.search).get("planningLab") === "1";
   const canOpenLab = modules.tournaments && modules.tournamentPlanning;
   const labPath = `${ROUTES.adminTournamentPlanning}?club=${encodeURIComponent(slug)}&planningLab=1`;
-  const currentLabel =
-    labOpen && canOpenLab && path === ROUTES.adminTournamentPlanning
-      ? "Laboratoire de planification"
-      : (links.find((link) => link.to === path)?.label ?? "Administration");
+  const toItem = (link: (typeof links)[number]) => ({
+    label: link.label,
+    to: `${link.to}?club=${encodeURIComponent(slug)}`,
+    active:
+      link.to === path &&
+      !(labOpen && link.to === ROUTES.adminTournamentPlanning && canOpenLab),
+  });
+  const clubLinks: (typeof links)[number][] = links.filter(
+    (link) =>
+      link.to === ROUTES.adminClubInformation ||
+      link.to === ROUTES.adminPaymentSettings,
+  );
+  const tournamentLinks = links
+    .filter((link) => link.to !== ROUTES.admin && !clubLinks.includes(link))
+    .map(toItem);
+  if (canOpenLab && hasTournament) {
+    tournamentLinks.push({
+      label: "Laboratoire de planification",
+      to: labPath,
+      active: labOpen && path === ROUTES.adminTournamentPlanning,
+    });
+  }
+  const items: AdminNavigationItem[] = links
+    .filter((link) => link.to === ROUTES.admin)
+    .map(toItem);
+  if (clubLinks.length) {
+    items.push({ label: "Club", links: clubLinks.map(toItem) });
+  }
+  if (tournamentLinks.length) {
+    items.push({ label: "Tournois", links: tournamentLinks });
+  }
   return (
-    <div className="admin-shell">
-      <div className="admin-shell__mobile-bar">
-        <div>
-          <span>Administration · {club.name}</span>
-          <strong>{currentLabel}</strong>
-        </div>
-        <button
-          type="button"
-          className="admin-shell__menu-toggle"
-          aria-label={
-            mobileNavigationOpen ? "Fermer le menu" : "Ouvrir le menu"
-          }
-          aria-controls="platform-admin-navigation"
-          aria-expanded={mobileNavigationOpen}
-          onClick={() => setMobileNavigationOpen((open) => !open)}
-        >
-          {mobileNavigationOpen ? (
-            <X aria-hidden="true" />
-          ) : (
-            <Menu aria-hidden="true" />
-          )}
-          <span>{mobileNavigationOpen ? "Fermer" : "Menu"}</span>
-        </button>
-      </div>
-      <aside
-        id="platform-admin-navigation"
-        className={`admin-shell__sidebar${
-          mobileNavigationOpen ? " admin-shell__sidebar--open" : ""
-        }`}
-      >
-        <header>
-          <span>Back Office · Super Admin</span>
-          <strong>Administration</strong>
-          <small>{club.name}</small>
-        </header>
-        <nav aria-label="Navigation de l’administration">
-          {links.map((link) => (
-            <NavLink
-              key={link.to}
-              end
-              className={({ isActive }) =>
-                `admin-shell__link${isActive && !(labOpen && link.to === ROUTES.adminTournamentPlanning) ? " admin-shell__link--active" : ""}`
-              }
-              onClick={() => setMobileNavigationOpen(false)}
-              to={`${link.to}?club=${encodeURIComponent(slug)}`}
-            >
-              {link.label}
-            </NavLink>
-          ))}
-          {canOpenLab && hasTournament && (
-            <NavLink
-              className={`admin-shell__link${
-                labOpen && path === ROUTES.adminTournamentPlanning
-                  ? " admin-shell__link--active"
-                  : ""
-              }`}
-              to={labPath}
-              onClick={() => setMobileNavigationOpen(false)}
-            >
-              Laboratoire de planification
-            </NavLink>
-          )}
-        </nav>
-      </aside>
-      <main className="admin-shell__content">
-        {path === ROUTES.admin ? (
-          <PlatformScopedDashboard
+    <AdminNavigationFrame clubName={club.name} items={items} superAdmin>
+      {path === ROUTES.admin ? (
+        <PlatformScopedDashboard
+          key={club.id}
+          clubId={club.id}
+          clubName={club.name}
+          modules={modules}
+        />
+      ) : path === ROUTES.adminPaymentSettings && modules.payments ? (
+        <AdminPaymentSettingsPage
+          key={club.id}
+          scopedClubId={club.id}
+          licencesEnabled={modules.licences}
+        />
+      ) : path === ROUTES.adminTournamentPlanning && modules.tournaments ? (
+        labOpen && canOpenLab ? (
+          <SuperAdminPlanningLabPage
             key={club.id}
             clubId={club.id}
-            clubName={club.name}
-            modules={modules}
+            ensureAuthorization={async () => {
+              if (!refreshLease.current)
+                throw new Error("Autorisation super-admin indisponible.");
+              await refreshLease.current();
+            }}
+            leaseRevision={leaseRevision}
           />
-        ) : path === ROUTES.adminPaymentSettings && modules.payments ? (
-          <AdminPaymentSettingsPage
-            key={club.id}
-            scopedClubId={club.id}
-            licencesEnabled={modules.licences}
-          />
-        ) : path === ROUTES.adminTournamentPlanning && modules.tournaments ? (
-          labOpen && canOpenLab ? (
-            <SuperAdminPlanningLabPage
-              key={club.id}
-              clubId={club.id}
-              ensureAuthorization={async () => {
-                if (!refreshLease.current)
-                  throw new Error("Autorisation super-admin indisponible.");
-                await refreshLease.current();
-              }}
-              leaseRevision={leaseRevision}
-            />
-          ) : (
-            <AdminTournamentPlanningPage key={club.id} scopedClubId={club.id} />
-          )
-        ) : path === ROUTES.adminTournamentPools && modules.tournaments ? (
-          <AdminTournamentPoolsPage key={club.id} scopedClubId={club.id} />
-        ) : path === ROUTES.adminTournamentAccounts && modules.tournaments ? (
-          <AdminTournamentAccountsPage key={club.id} scopedClubId={club.id} />
-        ) : path === ROUTES.adminTournamentTeams && modules.tournaments ? (
-          <AdminTournamentTeamsPage key={club.id} scopedClubId={club.id} />
-        ) : path === ROUTES.adminTournamentReschedules &&
-          modules.tournaments ? (
-          <AdminTournamentReschedulePage key={club.id} scopedClubId={club.id} />
-        ) : path === ROUTES.adminTournamentResults && modules.tournaments ? (
-          <AdminTournamentResultsPage key={club.id} scopedClubId={club.id} />
-        ) : path === ROUTES.adminTournaments && modules.tournaments ? (
-          <PlatformTournamentsPage clubId={club.id} />
-        ) : path === ROUTES.adminClubInformation ? (
-          <PlatformClubInformationEditor clubId={club.id} />
         ) : (
-          <section className="simple-page">
-            <h1>Administration de {club.name}</h1>
-            <p>
-              Accès Super Administrateur vérifié. Les écrans non encore isolés
-              restent indisponibles dans cet espace.
-            </p>
-          </section>
-        )}
-      </main>
-    </div>
+          <AdminTournamentPlanningPage key={club.id} scopedClubId={club.id} />
+        )
+      ) : path === ROUTES.adminTournamentPools && modules.tournaments ? (
+        <AdminTournamentPoolsPage key={club.id} scopedClubId={club.id} />
+      ) : path === ROUTES.adminTournamentAccounts && modules.tournaments ? (
+        <AdminTournamentAccountsPage key={club.id} scopedClubId={club.id} />
+      ) : path === ROUTES.adminTournamentTeams && modules.tournaments ? (
+        <AdminTournamentTeamsPage key={club.id} scopedClubId={club.id} />
+      ) : path === ROUTES.adminTournamentReschedules && modules.tournaments ? (
+        <AdminTournamentReschedulePage key={club.id} scopedClubId={club.id} />
+      ) : path === ROUTES.adminTournamentResults && modules.tournaments ? (
+        <AdminTournamentResultsPage key={club.id} scopedClubId={club.id} />
+      ) : path === ROUTES.adminTournaments && modules.tournaments ? (
+        <PlatformTournamentsPage clubId={club.id} />
+      ) : path === ROUTES.adminClubInformation ? (
+        <PlatformClubInformationEditor clubId={club.id} />
+      ) : (
+        <section className="simple-page">
+          <h1>Administration de {club.name}</h1>
+          <p>
+            Accès Super Administrateur vérifié. Les écrans non encore isolés
+            restent indisponibles dans cet espace.
+          </p>
+        </section>
+      )}
+    </AdminNavigationFrame>
   );
 }
