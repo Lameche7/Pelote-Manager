@@ -167,6 +167,7 @@ export function AdminPaymentSettingsPage({
       {stripeClubId && (
         <PaymentProviderPreview
           key={stripeClubId}
+          clubId={stripeClubId}
           licencesEnabled={showLicences}
           reservationsEnabled={localReservationsEnabled}
         />
