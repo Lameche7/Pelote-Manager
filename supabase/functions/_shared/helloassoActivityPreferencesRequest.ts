@@ -46,19 +46,20 @@ export async function handleHelloAssoActivityPreferencesRequest(
       typeof body.clubId !== "string" ||
       !uuid.test(body.clubId) ||
       (body.action !== "read" &&
-        body.action !== "setSandboxTournamentHelloAsso")
+        body.action !== "setSandboxTournamentHelloAsso" &&
+        body.action !== "clearSandboxTournamentHelloAsso")
     ) {
       return json({ error: "Invalid request" }, 400);
     }
     if (deps.environment !== "sandbox" && deps.environment !== "production")
       return json({ error: "Preferences unavailable" }, 503);
-    if (body.action === "setSandboxTournamentHelloAsso") {
+    if (body.action !== "read") {
       if (deps.environment !== "sandbox")
         return json({ error: "Production writes disabled" }, 403);
-      const saved = await deps.setSandboxTournamentHelloAsso(
-        actor,
-        body.clubId,
-      );
+      const saved =
+        body.action === "clearSandboxTournamentHelloAsso"
+          ? await deps.clearSandboxTournamentHelloAsso(actor, body.clubId)
+          : await deps.setSandboxTournamentHelloAsso(actor, body.clubId);
       return saved === true
         ? json({ saved: true, environment: "sandbox" }, 200)
         : json({ error: "Preference not saved" }, 403);
