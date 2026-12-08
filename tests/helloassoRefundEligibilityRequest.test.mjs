@@ -67,10 +67,7 @@ test("denied, empty and ambiguous results stay distinct", async () => {
     [[{ ...source, environment: "production" }], 503],
     [[{ ...source, amount_cents: -1 }], 503],
   ]) {
-    const result = await handle(
-      request(),
-      deps({ list: async () => value }),
-    );
+    const result = await handle(request(), deps({ list: async () => value }));
     assert.equal(result.status, status);
     if (status === 200) assert.deepEqual(await result.json(), { sources: [] });
   }
