@@ -53,6 +53,27 @@ begin
         select team,t,play_date,starts_at,ends_at from public.tournament_generated_slots(t) where phase='pools';
       teams:=teams||jsonb_build_array(jsonb_build_object('team_id',team,'display_order',i-1));
     end loop;
+    update public.tournaments set status='registrations_open' where id=t;
+    w:=public.super_admin_get_planning_lab_workspace(c,t);
+    if w->'tournament'->>'status' is distinct from 'registrations_open'
+      or jsonb_array_length(w->'teams')<>3
+      or jsonb_array_length(w->'pool_workspace'->'teams')<>3
+      or jsonb_array_length(w->'slots')=0
+      or jsonb_array_length(w->'availability')<>3
+      or jsonb_array_length(w->'player_identities')<>3
+      or w->'matches' is distinct from '[]'::jsonb
+      or w->'planning' is distinct from '[]'::jsonb
+    then raise exception 'Invalid early laboratory snapshot'; end if;
+    if (select status from public.tournaments where id=t) is distinct from 'registrations_open'
+      or exists(select 1 from public.tournament_pools where tournament_id=t)
+      or exists(select 1 from public.tournament_matches where tournament_id=t)
+      or exists(select 1 from public.tournament_match_planning where tournament_id=t)
+    then raise exception 'Laboratory snapshot modified official data'; end if;
+    begin
+      perform public.super_admin_get_planning_lab_workspace('00000000-0000-0000-0000-000000000001',t);
+      raise exception 'Foreign club laboratory read' using errcode='XX000';
+    exception when insufficient_privilege then null; end;
+    update public.tournaments set status='registrations_closed' where id=t;
     perform public.admin_save_tournament_pools_for_club(c,t,jsonb_build_object('pools',jsonb_build_array(jsonb_build_object('series_id',s,'display_order',0,'target_size',3,'teams',teams))));
     perform public.admin_validate_tournament_pools_for_club(c,t);
     if public.admin_prepare_tournament_matches_for_club(c,t)<>3 then raise exception 'Expected three matches'; end if;
@@ -77,6 +98,10 @@ begin
     raise exception 'Foreign series color accepted' using errcode='XX000';
   exception when invalid_parameter_value then null; end;
   perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+  begin
+    perform public.super_admin_get_planning_lab_workspace(c,t1);
+    raise exception 'Unauthorized laboratory read' using errcode='XX000';
+  exception when insufficient_privilege then null; end;
   begin
     perform public.admin_get_tournament_planning_workspace_for_club(c,t1);
     raise exception 'Unauthorized planning read' using errcode='XX000';
