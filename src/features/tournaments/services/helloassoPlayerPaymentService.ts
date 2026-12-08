@@ -34,9 +34,11 @@ export const helloassoPlayerPaymentService = {
       error ||
       typeof data?.attemptId !== "string" ||
       !uuid.test(data.attemptId) ||
-      !["payment_review", "abandonment_review", "pending_verification"].includes(
-        data.status,
-      )
+      ![
+        "payment_review",
+        "abandonment_review",
+        "pending_verification",
+      ].includes(data.status)
     ) {
       throw new Error("Vérification indisponible.");
     }
