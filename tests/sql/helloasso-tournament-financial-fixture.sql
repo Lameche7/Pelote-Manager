@@ -17,3 +17,9 @@ returns boolean language sql stable set search_path='' as $$
   select exists(select 1 from pilotoki_private.platform_admin_leases
     where business_user_id=$1 and club_id=$2 and revoked_at is null and expires_at>now())
 $$;
+
+-- Match manual-method policy columns consumed by the team overview.
+alter table public.club_payment_policies
+  add column if not exists cash_enabled boolean not null default false,
+  add column if not exists cheque_enabled boolean not null default false,
+  add column if not exists bank_transfer_enabled boolean not null default false;
