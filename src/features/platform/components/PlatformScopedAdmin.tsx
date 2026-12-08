@@ -220,7 +220,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
               key={link.to}
               end
               className={({ isActive }) =>
-                `admin-shell__link${isActive ? " admin-shell__link--active" : ""}`
+                `admin-shell__link${isActive && !(labOpen && link.to === ROUTES.adminTournamentPlanning) ? " admin-shell__link--active" : ""}`
               }
               onClick={() => setMobileNavigationOpen(false)}
               to={`${link.to}?club=${encodeURIComponent(slug)}`}
@@ -230,7 +230,11 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
           ))}
           {canOpenLab && hasTournament && (
             <NavLink
-              className="admin-shell__link"
+              className={`admin-shell__link${
+                labOpen && path === ROUTES.adminTournamentPlanning
+                  ? " admin-shell__link--active"
+                  : ""
+              }`}
               to={labPath}
               onClick={() => setMobileNavigationOpen(false)}
             >
