@@ -7,7 +7,8 @@ declare
   tour uuid:=gen_random_uuid();
   team uuid:=gen_random_uuid();
   cred uuid:=gen_random_uuid();
-  live_cred uuid:=gen_random_uuid();
+  live_cred uuid;
+  live_slug text;
   attempt uuid;
   live_attempt uuid;
   result jsonb;
@@ -22,14 +23,22 @@ begin
     values(team,tour,actor,3000);
   insert into pilotoki_payment_private.helloasso_connections
     (club_id,environment,organization_slug,credential_ref,verified_at,charges_enabled,cash_in_compliance)
-    values(club,'sandbox','ci-return',cred,now(),true,'eligible'),
-    (club,'production','ci-return',live_cred,now(),true,'eligible');
+    values(club,'sandbox','ci-return',cred,now(),true,'eligible');
+  select credential_ref,organization_slug into live_cred,live_slug
+    from pilotoki_payment_private.helloasso_connections where club_id=club and environment='production';
+  if not found then
+    live_cred:=gen_random_uuid();
+    live_slug:='ci-return';
+    insert into pilotoki_payment_private.helloasso_connections
+      (club_id,environment,organization_slug,credential_ref,verified_at,charges_enabled,cash_in_compliance)
+      values(club,'production',live_slug,live_cred,now(),true,'eligible');
+  end if;
   insert into pilotoki_payment_private.helloasso_tournament_attempts
     (club_id,tournament_id,team_id,environment,organization_slug,credential_ref,amount_cents)
     values(club,tour,team,'sandbox','ci-return',cred,3000) returning id into attempt;
   insert into pilotoki_payment_private.helloasso_tournament_attempts
     (club_id,tournament_id,team_id,environment,organization_slug,credential_ref,amount_cents)
-    values(club,tour,team,'production','ci-return',live_cred,3000) returning id into live_attempt;
+    values(club,tour,team,'production',live_slug,live_cred,3000) returning id into live_attempt;
   if pilotoki_payment_private.get_sandbox_tournament_payment_return(actor,live_attempt) is not null
     or pilotoki_payment_private.get_sandbox_tournament_payment_return(gen_random_uuid(),attempt) is not null
     or pilotoki_payment_private.get_sandbox_tournament_payment_return(actor,gen_random_uuid()) is not null
