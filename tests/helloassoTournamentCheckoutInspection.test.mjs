@@ -52,6 +52,7 @@ test("wrong references and malformed orders fail closed", async () => {
     { order: { ...order, formType: "Membership" } },
     { order: { ...order, id: -1 } },
     { order: [] },
+    { order: undefined },
   ]) {
     assert.deepEqual(
       await inspect(input, async () =>
