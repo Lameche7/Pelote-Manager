@@ -86,12 +86,8 @@ test("invalid method, credentials and client overrides cannot run maintenance", 
     401,
   );
   assert.equal(
-    (
-      await handle(
-        request({ body: JSON.stringify({ limit: 100 }) }),
-        deps,
-      )
-    ).status,
+    (await handle(request({ body: JSON.stringify({ limit: 100 }) }), deps))
+      .status,
     400,
   );
   assert.deepEqual(calls, ["authenticate"]);
