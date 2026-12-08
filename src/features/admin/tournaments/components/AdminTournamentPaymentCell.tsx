@@ -1,5 +1,7 @@
 import { AdminTournamentRefundForm } from "@/features/admin/tournaments/components/AdminTournamentRefundForm";
 import { useState, type FormEvent } from "react";
+import { AdminHelloAssoRefundPanel } from "@/features/admin/tournaments/components/AdminHelloAssoRefundPanel";
+import { helloassoTournamentRefundService } from "@/features/admin/tournaments/services/helloassoTournamentRefundService";
 import { supabase } from "@/infrastructure/supabase/client";
 
 export type TeamPayment = {
@@ -65,6 +67,7 @@ export function AdminTournamentPaymentCell({
 }) {
   const [editing, setEditing] = useState(false);
   const [refunding, setRefunding] = useState(false);
+  const [testRefunding, setTestRefunding] = useState(false);
   const [method, setMethod] = useState("");
   const [amount, setAmount] = useState("");
   const [operationId, setOperationId] = useState("");
@@ -149,7 +152,7 @@ export function AdminTournamentPaymentCell({
       {payment.refund_pending_cents > 0 && (
         <small>En attente : {euros(payment.refund_pending_cents)}</small>
       )}
-      {canRefund && !editing && !refunding && (
+      {canRefund && !editing && !refunding && !testRefunding && (
         <button
           type="button"
           disabled={disabled}
@@ -171,7 +174,32 @@ export function AdminTournamentPaymentCell({
           }}
         />
       )}
-      {canRecord && !editing && !refunding && (
+      {helloassoTournamentRefundService.available &&
+        !editing &&
+        !refunding &&
+        !testRefunding && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => setTestRefunding(true)}
+          >
+            Vérifier un remboursement HelloAsso (test)
+          </button>
+        )}
+      {helloassoTournamentRefundService.available && testRefunding && (
+        <AdminHelloAssoRefundPanel
+          key={JSON.stringify([clubId, tournamentId, payment.team_id])}
+          clubId={clubId}
+          tournamentId={tournamentId}
+          teamId={payment.team_id}
+          disabled={disabled}
+          onClose={() => {
+            setTestRefunding(false);
+            onRecorded();
+          }}
+        />
+      )}
+      {canRecord && !editing && !refunding && !testRefunding && (
         <button type="button" disabled={disabled} onClick={open}>
           Enregistrer un règlement
         </button>
