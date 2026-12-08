@@ -16,8 +16,32 @@ export type PlayerPaymentReturn = {
   status: "confirmed" | "refunded" | "not_completed" | "pending_verification";
 };
 
+export type PlayerRecovery = {
+  status: "payment_review" | "abandonment_review" | "pending_verification";
+  attemptId: string;
+};
+
 export const helloassoPlayerPaymentService = {
   available,
+  async review(teamId: string): Promise<PlayerRecovery> {
+    if (!available || !uuid.test(teamId))
+      throw new Error("Vérification indisponible.");
+    const { data, error } = await supabase.functions.invoke(
+      "helloasso-tournament-player-recovery",
+      { body: { teamId } },
+    );
+    if (
+      error ||
+      typeof data?.attemptId !== "string" ||
+      !uuid.test(data.attemptId) ||
+      !["payment_review", "abandonment_review", "pending_verification"].includes(
+        data.status,
+      )
+    ) {
+      throw new Error("Vérification indisponible.");
+    }
+    return { status: data.status, attemptId: data.attemptId };
+  },
   async getReturn(attemptId: string): Promise<PlayerPaymentReturn> {
     if (!available || !uuid.test(attemptId))
       throw new Error("Vérification indisponible.");
