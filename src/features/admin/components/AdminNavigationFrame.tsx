@@ -81,7 +81,7 @@ export function AdminNavigationFrame({
   const location = useLocation();
   const storageKey = "pilotoki:admin-navigation";
   const [collapsed, setCollapsed] = useState(
-    () => readPreference(storageKey + ":collapsed", false) === true,
+    () => readPreference<boolean>(storageKey + ":collapsed", false) === true,
   );
   const [openGroups, setOpenGroups] = useState<string[]>(() => {
     const stored = readPreference<unknown>(storageKey + ":groups", []);
@@ -241,8 +241,8 @@ export function AdminNavigationFrame({
               <span className="admin-shell__nav-label">Aide</span>
             </summary>
             <p>
-              Ouvrez une rubrique pour accéder à ses fonctions. Réduisez le
-              menu pour agrandir votre espace de travail.
+              Ouvrez une rubrique pour accéder à ses fonctions. Réduisez le menu
+              pour agrandir votre espace de travail.
             </p>
           </details>
         </nav>
