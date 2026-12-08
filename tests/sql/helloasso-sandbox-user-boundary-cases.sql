@@ -21,6 +21,54 @@ begin
   end loop;
 end;
 $$;
+-- Freeze the reviewed owner mapping. No administrator-owned wrapper,
+-- login-capable owner, inherited membership or RLS bypass may reappear.
+do $
+declare
+  entry record;
+  owner_row record;
+  owner_count integer;
+begin
+  for entry in select * from (values
+    ('return','return'),('prepare','prepare'),('save','checkout_write'),
+    ('uncertain','checkout_write'),('recovery','recovery'),
+    ('checkout_key','checkout_key'),('inspection_key','checkout_key'),
+    ('refund_outcome','refund_outcome'),('prepare_refund','refund_prepare'),
+    ('claim_refund','refund_prepare'),('refund_sources','refund_read'),
+    ('refund_history','refund_read'),('refund_key','refund_key'),
+    ('preferences','preferences'),('select','preferences'),('clear','preferences'),
+    ('route','route'),('dispatch','route')
+  ) as expected(fn,suffix)
+  loop
+    select count(*) into owner_count from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      join pg_roles r on r.oid=p.proowner
+      where n.nspname='pilotoki_payment_private'
+        and p.proname='user_sandbox_ha_'||entry.fn
+        and r.rolname='pilotoki_ha_user_'||entry.suffix||'_owner';
+    if owner_count<>1 then raise exception 'Unexpected sandbox function owner: %',entry.fn; end if;
+  end loop;
+  for owner_row in select * from pg_roles where rolname like 'pilotoki_ha_user_%_owner'
+  loop
+    if owner_row.rolcanlogin or owner_row.rolsuper or owner_row.rolinherit
+      or owner_row.rolcreaterole or owner_row.rolcreatedb or owner_row.rolreplication
+      or owner_row.rolbypassrls
+      or exists(select 1 from pg_auth_members m where m.member=owner_row.oid)
+      or pg_has_role('pilotoki_ha_sandbox_user',owner_row.oid,'MEMBER')
+      or pg_has_role('pilotoki_ha_sandbox_webhook',owner_row.oid,'MEMBER')
+      or pg_has_role('pilotoki_ha_sandbox_maintenance',owner_row.oid,'MEMBER')
+    then raise exception 'Unsafe sandbox owner role: %',owner_row.rolname; end if;
+    if owner_row.rolname not in ('pilotoki_ha_user_checkout_key_owner','pilotoki_ha_user_refund_key_owner')
+      and has_column_privilege(owner_row.oid,'pilotoki_payment_private.helloasso_credentials','ciphertext','SELECT')
+    then raise exception 'Unexpected encrypted credential access: %',owner_row.rolname; end if;
+    if has_column_privilege(owner_row.oid,'pilotoki_payment_private.helloasso_credentials','ciphertext','UPDATE')
+      or has_column_privilege(owner_row.oid,'pilotoki_payment_private.helloasso_tournament_attempts','amount_cents','UPDATE')
+      or has_column_privilege(owner_row.oid,'pilotoki_payment_private.helloasso_tournament_attempts','payment_id','UPDATE')
+      or has_column_privilege(owner_row.oid,'pilotoki_payment_private.helloasso_tournament_refunds','amount_cents','UPDATE')
+    then raise exception 'Unexpected financial write privilege: %',owner_row.rolname; end if;
+  end loop;
+end;
+$;
 set local role pilotoki_ha_sandbox_user;
 do $$
 declare
