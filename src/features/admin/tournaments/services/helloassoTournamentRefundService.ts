@@ -16,9 +16,32 @@ export type HelloAssoRefundSource = {
   environment: "sandbox";
 };
 
-// Preparation only. No provider submission endpoint is enabled.
+// Separate submission gate remains off until partner MFA is validated.
+const submissionAvailable: boolean = false;
 export const helloassoTournamentRefundService = {
   available,
+  submissionAvailable,
+  async submit(
+    clubId: string,
+    refundId: string,
+  ): Promise<"pending" | "reconcile"> {
+    if (
+      !available ||
+      !submissionAvailable ||
+      !uuid.test(clubId) ||
+      !uuid.test(refundId)
+    ) {
+      throw new Error("Transmission indisponible.");
+    }
+    const { data, error } = await supabase.functions.invoke(
+      "helloasso-tournament-refund-submit",
+      { body: { clubId, refundId } },
+    );
+    if (error || (data?.status !== "pending" && data?.status !== "reconcile")) {
+      throw new Error("Transmission non confirmée.");
+    }
+    return data.status;
+  },
   async list(
     scope: Omit<HelloAssoRefundScope, "attemptId">,
   ): Promise<HelloAssoRefundSource[]> {
