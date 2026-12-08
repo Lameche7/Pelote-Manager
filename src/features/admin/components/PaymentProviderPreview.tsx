@@ -30,8 +30,8 @@ export function PaymentProviderPreview({
       <legend>Prestataire par activité — aperçu</legend>
       <p>
         Simulation de configuration uniquement. Aucun choix n’est enregistré et
-        les paiements actuels ne sont pas modifiés. Le choix du prestataire
-        sera indépendant pour chaque activité.
+        les paiements actuels ne sont pas modifiés. Le choix du prestataire sera
+        indépendant pour chaque activité.
       </p>
       {activities.map(({ key, label }) => (
         <label key={key}>
