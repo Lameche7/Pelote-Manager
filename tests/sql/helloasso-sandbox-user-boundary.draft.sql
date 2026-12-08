@@ -87,6 +87,52 @@ revoke all on function pilotoki_payment_private.user_sandbox_ha_prepare(uuid,uui
 grant execute on function pilotoki_payment_private.user_sandbox_ha_prepare(uuid,uuid)
   to pilotoki_ha_sandbox_user;
 
+-- Sandbox preparation needs row locks on the team, provider preference and
+-- connection. Lock-only UPDATE grants do not imply an RLS update policy.
+create role pilotoki_ha_user_prepare_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+grant usage on schema pilotoki_payment_private,public to pilotoki_ha_user_prepare_owner;
+grant select on public.tournament_teams,public.tournaments to pilotoki_ha_user_prepare_owner;
+grant update(id) on public.tournament_teams,public.tournaments to pilotoki_ha_user_prepare_owner;
+grant select(team_id,livemode,status) on public.tournament_stripe_payment_attempts to pilotoki_ha_user_prepare_owner;
+grant execute on function public.tournament_registration_is_open(uuid) to pilotoki_ha_user_prepare_owner;
+grant select on pilotoki_payment_private.helloasso_tournament_attempts to pilotoki_ha_user_prepare_owner;
+grant insert(club_id,tournament_id,team_id,environment,organization_slug,credential_ref,amount_cents),
+  update(id) on pilotoki_payment_private.helloasso_tournament_attempts to pilotoki_ha_user_prepare_owner;
+create policy ha_user_prepare_attempt_read on pilotoki_payment_private.helloasso_tournament_attempts
+  for select to pilotoki_ha_user_prepare_owner using (environment='sandbox');
+create policy ha_user_prepare_attempt_insert on pilotoki_payment_private.helloasso_tournament_attempts
+  for insert to pilotoki_ha_user_prepare_owner with check (environment='sandbox' and status='creating');
+create policy ha_user_prepare_attempt_lock on pilotoki_payment_private.helloasso_tournament_attempts
+  for update to pilotoki_ha_user_prepare_owner using (environment='sandbox') with check (false);
+grant select on pilotoki_payment_private.helloasso_connections to pilotoki_ha_user_prepare_owner;
+grant update(credential_ref) on pilotoki_payment_private.helloasso_connections to pilotoki_ha_user_prepare_owner;
+create policy ha_user_prepare_connection_read on pilotoki_payment_private.helloasso_connections
+  for select to pilotoki_ha_user_prepare_owner using (environment='sandbox');
+create policy ha_user_prepare_connection_lock on pilotoki_payment_private.helloasso_connections
+  for update to pilotoki_ha_user_prepare_owner using (environment='sandbox') with check (false);
+grant select(credential_ref,reconnect_required,refresh_claim,access_expires_at,refresh_expires_at),
+  update(credential_ref) on pilotoki_payment_private.helloasso_credentials to pilotoki_ha_user_prepare_owner;
+create policy ha_user_prepare_credential_read on pilotoki_payment_private.helloasso_credentials
+  for select to pilotoki_ha_user_prepare_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_connections h
+      where h.credential_ref=helloasso_credentials.credential_ref and h.environment='sandbox')
+  );
+create policy ha_user_prepare_credential_lock on pilotoki_payment_private.helloasso_credentials
+  for update to pilotoki_ha_user_prepare_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_connections h
+      where h.credential_ref=helloasso_credentials.credential_ref and h.environment='sandbox')
+  ) with check (false);
+grant select(club_id,environment,activity,provider),update(club_id)
+  on pilotoki_payment_private.activity_preferences to pilotoki_ha_user_prepare_owner;
+create policy ha_user_prepare_preference_read on pilotoki_payment_private.activity_preferences
+  for select to pilotoki_ha_user_prepare_owner using (environment='sandbox');
+create policy ha_user_prepare_preference_lock on pilotoki_payment_private.activity_preferences
+  for update to pilotoki_ha_user_prepare_owner using (environment='sandbox') with check (false);
+grant execute on function pilotoki_payment_private.prepare_helloasso_tournament_checkout(uuid,uuid,text)
+  to pilotoki_ha_user_prepare_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_prepare(uuid,uuid)
+  owner to pilotoki_ha_user_prepare_owner;
+
 create function pilotoki_payment_private.user_sandbox_ha_checkout_key(uuid,uuid,text,uuid)
 returns jsonb language sql security definer set search_path=''
 as $$
