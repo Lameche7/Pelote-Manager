@@ -440,3 +440,50 @@ alter function pilotoki_payment_private.user_sandbox_ha_refund_sources(uuid,uuid
   owner to pilotoki_ha_user_refund_read_owner;
 alter function pilotoki_payment_private.user_sandbox_ha_refund_history(uuid,uuid,uuid,uuid)
   owner to pilotoki_ha_user_refund_read_owner;
+
+-- Refund credential access is confined to the original, freshly claimed
+-- sandbox refund. Row locks require UPDATE grants, but RLS denies writes.
+create role pilotoki_ha_user_refund_key_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+grant usage on schema pilotoki_payment_private,pilotoki_private,public to pilotoki_ha_user_refund_key_owner;
+grant select(club_id,profile_id,role_id),update(role_id) on public.club_memberships to pilotoki_ha_user_refund_key_owner;
+grant select(role_id,permission_key),update(permission_key) on public.club_role_permissions to pilotoki_ha_user_refund_key_owner;
+grant select(business_user_id,club_id,revoked_at,expires_at),update(business_user_id)
+  on pilotoki_private.platform_admin_leases to pilotoki_ha_user_refund_key_owner;
+create policy ha_refund_key_lease_read on pilotoki_private.platform_admin_leases
+  for select to pilotoki_ha_user_refund_key_owner using (true);
+create policy ha_refund_key_lease_lock on pilotoki_private.platform_admin_leases
+  for update to pilotoki_ha_user_refund_key_owner using (true) with check (false);
+grant select(id,club_id,environment,organization_slug,credential_ref,status,payment_id,amount_cents),update(id)
+  on pilotoki_payment_private.helloasso_tournament_attempts to pilotoki_ha_user_refund_key_owner;
+create policy ha_refund_key_attempt_read on pilotoki_payment_private.helloasso_tournament_attempts
+  for select to pilotoki_ha_user_refund_key_owner using (environment='sandbox');
+create policy ha_refund_key_attempt_lock on pilotoki_payment_private.helloasso_tournament_attempts
+  for update to pilotoki_ha_user_refund_key_owner using (environment='sandbox') with check (false);
+grant select(id,attempt_id,submission_id,requested_by,status,submission_started_at,amount_cents),update(id)
+  on pilotoki_payment_private.helloasso_tournament_refunds to pilotoki_ha_user_refund_key_owner;
+create policy ha_refund_key_refund_read on pilotoki_payment_private.helloasso_tournament_refunds
+  for select to pilotoki_ha_user_refund_key_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_tournament_attempts a where a.id=attempt_id and a.environment='sandbox'));
+create policy ha_refund_key_refund_lock on pilotoki_payment_private.helloasso_tournament_refunds
+  for update to pilotoki_ha_user_refund_key_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_tournament_attempts a where a.id=attempt_id and a.environment='sandbox')) with check (false);
+grant select(club_id,environment,organization_slug,credential_ref,refunds_enabled,verified_at,disconnected_at),update(credential_ref)
+  on pilotoki_payment_private.helloasso_connections to pilotoki_ha_user_refund_key_owner;
+create policy ha_refund_key_connection_read on pilotoki_payment_private.helloasso_connections
+  for select to pilotoki_ha_user_refund_key_owner using (environment='sandbox');
+create policy ha_refund_key_connection_lock on pilotoki_payment_private.helloasso_connections
+  for update to pilotoki_ha_user_refund_key_owner using (environment='sandbox') with check (false);
+grant select(credential_ref,key_version,nonce,ciphertext,reconnect_required,refresh_claim,access_expires_at,refresh_expires_at),update(credential_ref)
+  on pilotoki_payment_private.helloasso_credentials to pilotoki_ha_user_refund_key_owner;
+create policy ha_refund_key_credential_read on pilotoki_payment_private.helloasso_credentials
+  for select to pilotoki_ha_user_refund_key_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_connections h where h.credential_ref=helloasso_credentials.credential_ref and h.environment='sandbox'));
+create policy ha_refund_key_credential_lock on pilotoki_payment_private.helloasso_credentials
+  for update to pilotoki_ha_user_refund_key_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_connections h where h.credential_ref=helloasso_credentials.credential_ref and h.environment='sandbox')) with check (false);
+grant execute on function
+  pilotoki_payment_private.lock_helloasso_payment_authorization(uuid,uuid),
+  pilotoki_payment_private.load_helloasso_refund_submission_credential(uuid,uuid,uuid,uuid,text)
+  to pilotoki_ha_user_refund_key_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_refund_key(uuid,uuid,uuid,uuid)
+  owner to pilotoki_ha_user_refund_key_owner;
