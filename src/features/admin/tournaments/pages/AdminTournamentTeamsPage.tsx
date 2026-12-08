@@ -731,12 +731,13 @@ export function AdminTournamentTeamsPage({
             </>
           )}
 
-          {tab === "finance" && data && financeClubId && !loading && (
+          {data && financeClubId && !loading && (
             <AdminTournamentFinancePanel
               key={`${financeClubId}:${selectedId}:${paymentRevision}`}
               clubId={financeClubId}
               tournamentId={selectedId}
               revision={data}
+              compact={tab !== "finance"}
             />
           )}
 
