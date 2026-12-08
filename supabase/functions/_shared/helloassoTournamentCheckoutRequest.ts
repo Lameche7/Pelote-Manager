@@ -25,7 +25,8 @@ export async function handleHelloAssoTournamentCheckoutRequest(
     return json({ status: "unavailable" }, 401);
   try {
     const actor = await deps.authenticate(request);
-    if (!actor || !uuid.test(actor)) return json({ status: "unavailable" }, 401);
+    if (!actor || !uuid.test(actor))
+      return json({ status: "unavailable" }, 401);
     const raw = await request.text();
     if (raw.length > 1024) return json({ status: "unavailable" }, 400);
     let value: unknown;
