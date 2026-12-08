@@ -333,7 +333,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/scoped-tournament-pool-authorized.sql
       - name: Installer et vérifier les fonctions de programmation multi-club
         run: |
-          for file in tests/sql/scoped-tournament-planning-fixture.sql tests/sql/scoped-tournament-planning-workspace.draft.sql tests/sql/scoped-tournament-planning-mutations.draft.sql tests/sql/scoped-tournament-planning-grants.sql tests/sql/scoped-tournament-planning-authorized.sql; do
+          for file in tests/sql/scoped-tournament-planning-fixture.sql tests/sql/scoped-tournament-planning-workspace.draft.sql tests/sql/scoped-tournament-planning-mutations.draft.sql tests/sql/scoped-tournament-planning-grants.sql tests/sql/super-admin-planning-lab-workspace.draft.sql tests/sql/scoped-tournament-planning-authorized.sql; do
             psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$file" || exit 1
           done
       - name: Vérifier les droits d’exécution du moteur de programmation
