@@ -109,3 +109,24 @@ begin
 end;
 $$;
 revoke all on function pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch(uuid,uuid) from public,anon,authenticated,service_role;
+
+-- Install only after synthetic legacy attempts have been created in CI.
+-- The production variant is deliberately not enabled. The sandbox guard
+-- prevents a stale Stripe screen from creating a new checkout after selection
+-- of HelloAsso. Historical Stripe attempts are not modified.
+create function pilotoki_payment_private.guard_sandbox_stripe_provider_selection()
+returns trigger language plpgsql security invoker set search_path=''
+as $$
+begin
+  if new.livemode then return new; end if;
+  perform 1 from public.tournament_teams t
+    where t.id=new.team_id for update;
+  if exists(select 1 from pilotoki_payment_private.activity_preferences p
+    where p.club_id=new.club_id and p.environment='sandbox'
+      and p.activity='tournament' and p.provider='helloasso')
+  then raise exception 'Selected provider is HelloAsso' using errcode='23514'; end if;
+  return new;
+end;
+$$;
+revoke all on function pilotoki_payment_private.guard_sandbox_stripe_provider_selection() from public,anon,authenticated;
+grant execute on function pilotoki_payment_private.guard_sandbox_stripe_provider_selection() to service_role;
