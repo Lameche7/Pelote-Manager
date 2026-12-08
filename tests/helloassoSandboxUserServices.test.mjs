@@ -65,7 +65,9 @@ test("anonymous users cannot access any composed service", async () => {
     }),
   );
   for (const handle of Object.values(services)) {
-    assert.equal((await handle(request({}))).status, 401);
+    const expected =
+      handle === services.checkout || handle === services.recovery ? 503 : 401;
+    assert.equal((await handle(request({}))).status, expected);
   }
 });
 
@@ -86,5 +88,41 @@ test("configuration reads preserve scope and do not expose credentials", async (
   assert.deepEqual(await response.json(), {
     environment: "sandbox",
     preferences: { tournament: "helloasso" },
+  });
+});
+
+test("provider-facing services require a separate explicit opt-in", async () => {
+  const services = create(config());
+  assert.equal(
+    (await services.checkout(request({ teamId: target }))).status,
+    503,
+  );
+  assert.equal(
+    (await services.recovery(request({ teamId: target }))).status,
+    503,
+  );
+});
+
+test("existing payment is reconciled without a new provider request", async () => {
+  const services = create(
+    config({
+      payments: {
+        enabled: true,
+        resolveKey: async () => assert.fail("Unexpected key lookup"),
+        request: async () => assert.fail("Unexpected provider call"),
+        now: () => 0,
+      },
+      query: async (sql, args) => {
+        assert.match(sql, /prepare_helloasso_tournament_checkout/);
+        assert.deepEqual(args, [actor, target, "sandbox"]);
+        return [{ value: { action: "reconcile", attempt_id: target } }];
+      },
+    }),
+  );
+  const response = await services.checkout(request({ teamId: target }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    status: "reconcile",
+    attemptId: target,
   });
 });
