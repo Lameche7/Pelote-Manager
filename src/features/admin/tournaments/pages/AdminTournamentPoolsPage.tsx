@@ -13,6 +13,7 @@ import {
   buildClubAffiliationMap,
   buildCompatibilityMap,
   commonSlots,
+  displayPoolClubName,
   generateOptimizedPools,
   getPoolClubMetric,
   getPoolMetric,
@@ -89,7 +90,7 @@ const teamName = (team: TournamentPoolTeam) =>
     .join(" / ");
 
 const teamClubs = (team: TournamentPoolTeam) =>
-  team.clubNames.length > 0 ? team.clubNames.join(" · ") : "Club non renseigné";
+  [...new Set(team.clubNames.map(displayPoolClubName).filter(Boolean))].join(" · ") || "Club non renseigné";
 
 const signature = (pools: PoolDraft[]) =>
   JSON.stringify(
@@ -136,6 +137,8 @@ export function AdminTournamentPoolsPage({
   const [persistedPools, setPersistedPools] = useState<PoolDraft[]>([]);
   const [poolCounts, setPoolCounts] = useState<Record<string, PoolCounts>>({});
   const [activeSeriesId, setActiveSeriesId] = useState("");
+  const [onlyClubAlerts, setOnlyClubAlerts] = useState(false);
+  const [compact, setCompact] = useState(true);
   const [draggedTeamId, setDraggedTeamId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -244,6 +247,40 @@ export function AdminTournamentPoolsPage({
   const activePools = pools
     .filter((pool) => pool.seriesId === activeSeriesId)
     .sort((left, right) => left.displayOrder - right.displayOrder);
+  const assignedIds = pools.flatMap((pool) =>
+    pool.teams.map((team) => team.teamId),
+  );
+  const assignedSet = new Set(assignedIds);
+  const knownTeams = workspace?.teams ?? [];
+  const assignedCount = knownTeams.filter((team) => assignedSet.has(team.id)).length;
+  const unassignedCount = knownTeams.length - assignedCount;
+  const duplicateCount = assignedIds.length - assignedSet.size;
+  const invalidPools = pools.filter((pool) =>
+    pool.teams.length < 3 || pool.teams.length > 6 ||
+    pool.teams.some((team) => teamById.get(team.teamId)?.seriesId !== pool.seriesId),
+  ).length;
+  const clubAlertCount = pools.filter(
+    (pool) => getPoolClubMetric(pool, clubAffiliations).duplicatePairCount > 0,
+  ).length;
+  const unknownClubCount = knownTeams.filter(
+    (team) => team.players.some((player) => !displayPoolClubName(player.clubName)),
+  ).length;
+  const visiblePools = activePools.filter(
+    (pool) => !onlyClubAlerts ||
+      getPoolClubMetric(pool, clubAffiliations).duplicatePairCount > 0,
+  );
+  const activeSeriesIndex = Math.max(0, workspace?.series.findIndex(
+    (series) => series.id === activeSeriesId,
+  ) ?? 0);
+  const stage = workspace?.tournament.status;
+  const planningPublished = stage === "planning_published" || stage === "in_progress" || stage === "completed" || stage === "archived";
+  const poolsValidated = stage === "pools_validated" || stage === "planning_generated" || planningPublished;
+  const steps = [
+    { label: "Génération", done: pools.length > 0 },
+    { label: "Enregistrement", done: pools.length > 0 && !dirty },
+    { label: "Validation", done: poolsValidated },
+    { label: "Planning publié", done: planningPublished },
+  ];
   const activePoolCounts = poolCounts[activeSeriesId] ?? emptyPoolCounts();
   const activeRequestedSizes = poolSizesFromCounts(activePoolCounts);
   const activeAssignedCount = activeRequestedSizes.reduce(
@@ -267,6 +304,7 @@ export function AdminTournamentPoolsPage({
     setPersistedPools([]);
     setPoolCounts({});
     setActiveSeriesId("");
+    setOnlyClubAlerts(false);
     setDraggedTeamId(null);
     setLoading(true);
     setError("");
@@ -664,12 +702,53 @@ export function AdminTournamentPoolsPage({
           )}
 
           {workspace && (
+            <>
+              <section className="admin-card admin-tournament-pools__progress" aria-label="Progression du tournoi">
+                {steps.map((step, index) => (
+                  <div key={step.label} className={step.done ? "is-done" : ""}>
+                    <span aria-label={step.done ? "Terminé" : "Non terminé"}>{step.done ? "✓" : index + 1}</span>
+                    <strong>{step.label}</strong>
+                  </div>
+                ))}
+              </section>
+              <section className="admin-tournament-pools__summary" aria-label="Indicateurs de répartition">
+                {[
+                  ["Équipes réparties", `${assignedCount} / ${knownTeams.length}`],
+                  ["Poules", pools.length],
+                  ["Équipes non affectées", unassignedCount],
+                  ["Poules avec clubs communs", clubAlertCount],
+                ].map(([label, value]) => (
+                  <div className="admin-card" key={label}>
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                  </div>
+                ))}
+              </section>
+              <section className="admin-card admin-tournament-pools__checks">
+                <h2>Contrôles de composition</h2>
+                {pools.length === 0 ? (
+                  <p>Aucune composition à contrôler pour le moment.</p>
+                ) : (
+                  <>
+                    <p>{unassignedCount === 0 ? "✓ Toutes les équipes présentes sont affectées" : `⚠ ${unassignedCount} équipe(s) non affectée(s)`}</p>
+                    <p>{duplicateCount === 0 ? "✓ Aucune affectation en double" : `⚠ ${duplicateCount} affectation(s) en double`}</p>
+                    <p>{invalidPools === 0 ? "✓ Tailles et séries des poules cohérentes" : `⚠ ${invalidPools} poule(s) incohérente(s)`}</p>
+                    <p>{pools.length - clubAlertCount} / {pools.length} poules sans club commun identifié.</p>
+                    {unknownClubCount > 0 && <small>{unknownClubCount} équipe(s) avec au moins un club non renseigné ou non identifiable.</small>}
+                    {clubAlertCount > 0 && <small>Les clubs communs sont signalés à titre informatif et ne bloquent pas la validation.</small>}
+                  </>
+                )}
+              </section>
+            </>
+          )}
+
+          {workspace && (
             <div
               className="admin-tournament-pools__series-tabs"
               role="tablist"
               aria-label="Séries du tournoi"
             >
-              {workspace.series.map((series) => {
+              {workspace.series.map((series, seriesIndex) => {
                 const seriesPools = pools.filter(
                   (pool) => pool.seriesId === series.id,
                 );
@@ -689,6 +768,7 @@ export function AdminTournamentPoolsPage({
                         ? "admin-tournament-pools__series-tab admin-tournament-pools__series-tab--active"
                         : "admin-tournament-pools__series-tab"
                     }
+                    data-series-color={seriesIndex % 6}
                     onClick={() => setActiveSeriesId(series.id)}
                   >
                     <strong>{series.name}</strong>
@@ -799,13 +879,28 @@ export function AdminTournamentPoolsPage({
                 </span>
               </div>
 
-              <div className="admin-tournament-pools__board">
-                {activePools.map((pool, poolIndex) => {
+              <div className="admin-card admin-tournament-pools__view-controls">
+                <label>
+                  <input type="checkbox" checked={onlyClubAlerts} onChange={(event) => setOnlyClubAlerts(event.target.checked)} />
+                  Uniquement les poules avec clubs communs
+                </label>
+                <label>
+                  <input type="checkbox" checked={compact} onChange={(event) => setCompact(event.target.checked)} />
+                  Vue compacte
+                </label>
+                <small>{visiblePools.length} / {activePools.length} poules affichées</small>
+              </div>
+              {visiblePools.length === 0 && <p role="status">Aucune poule avec clubs communs dans cette série.</p>}
+              <div className={`admin-tournament-pools__board${compact ? " admin-tournament-pools__board--compact" : ""}`}>
+                {visiblePools.map((pool) => {
+                  const poolIndex = activePools.findIndex((item) => item.key === pool.key);
                   const metric = getPoolMetric(pool, compatibility);
                   const clubMetric = getPoolClubMetric(pool, clubAffiliations);
                   return (
                     <article
                       className="admin-tournament-pool"
+                      data-series-color={activeSeriesIndex % 6}
+                      data-club-alert={clubMetric.duplicatePairCount > 0}
                       key={pool.key}
                       onDragOver={(event) => {
                         if (editable) event.preventDefault();
@@ -882,6 +977,11 @@ export function AdminTournamentPoolsPage({
                                 <div>
                                   <strong>{teamName(team)}</strong>
                                   <small>{teamClubs(team)}</small>
+                                  {team.players.map((player) => (
+                                    <small key={player.role}>
+                                      {player.firstName} {player.lastName} · {displayPoolClubName(player.clubName) || "Club non renseigné"}
+                                    </small>
+                                  ))}
                                   <small>
                                     {team.poolAvailabilityCount} disponibilités
                                     poules
@@ -889,6 +989,8 @@ export function AdminTournamentPoolsPage({
                                 </div>
                               </header>
 
+                              <details className="admin-tournament-pool-team__details" open={!compact}>
+                                <summary>Créneaux communs</summary>
                               <div className="admin-tournament-pool-team__compatibility">
                                 {opponents.map((opponent) => (
                                   <span
@@ -906,6 +1008,7 @@ export function AdminTournamentPoolsPage({
                                   </span>
                                 ))}
                               </div>
+                              </details>
                             </div>
                           );
                         })}
