@@ -190,7 +190,10 @@ export function SuperAdminPlanningLabPage({
                       — Poule {pool.displayOrder + 1}
                     </h4>
                     <p>
-                      {getPoolClubMetric(pool, affiliations).representedClubCount}{" "}
+                      {
+                        getPoolClubMetric(pool, affiliations)
+                          .representedClubCount
+                      }{" "}
                       club(s) représenté(s) ·{" "}
                       {getPoolClubMetric(pool, affiliations).duplicatePairCount}{" "}
                       paire(s) d’équipes partageant un club (cumul par club)
@@ -198,8 +201,9 @@ export function SuperAdminPlanningLabPage({
                     <ul>
                       {pool.teams.map((team) => (
                         <li key={team.teamId}>
-                          {poolTeamById.get(team.teamId)?.players.map(
-                            (player, index) => (
+                          {poolTeamById
+                            .get(team.teamId)
+                            ?.players.map((player, index) => (
                               <span key={index}>
                                 {index > 0 ? " / " : ""}
                                 {player.firstName} {player.lastName} (
@@ -207,8 +211,7 @@ export function SuperAdminPlanningLabPage({
                                   "Sans club renseigné"}
                                 )
                               </span>
-                            ),
-                          ) ?? teamLabels.get(team.teamId)}
+                            )) ?? teamLabels.get(team.teamId)}
                         </li>
                       ))}
                     </ul>
