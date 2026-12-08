@@ -421,3 +421,109 @@
     white-space: normal;
   }
 }
+
+.admin-dashboard__tournament-total {
+  margin: 1rem 0;
+  color: var(--admin-muted);
+}
+
+.admin-dashboard__tournament-total strong {
+  color: var(--admin-ink);
+  font-size: 1.65rem;
+}
+
+.admin-dashboard__tournament-grid,
+.admin-dashboard__shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.admin-dashboard__tournament {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-canvas);
+}
+
+.admin-dashboard__tournament h3 {
+  margin: 0 0 0.3rem;
+  color: var(--admin-ink);
+  font-size: 1rem;
+}
+
+.admin-dashboard__tournament span {
+  color: var(--admin-muted);
+  font-size: 0.8rem;
+}
+
+.admin-dashboard__tournament progress {
+  width: 100%;
+  height: 0.55rem;
+  accent-color: var(--brand-green);
+}
+
+.admin-dashboard__tournament a,
+.admin-dashboard__shortcuts a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--brand-green);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.admin-dashboard__shortcuts a {
+  min-height: 3rem;
+  padding: 0.8rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+}
+
+.admin-dashboard__shortcuts a:hover {
+  background: var(--admin-canvas);
+}
+
+.admin-dashboard__action-list {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+}
+
+.admin-dashboard__action-list > a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  color: var(--admin-ink);
+  text-decoration: none;
+}
+
+.admin-dashboard__action-list > a:hover {
+  background: var(--admin-canvas);
+}
+
+.admin-dashboard__action-list strong {
+  color: var(--brand-green);
+  font-size: 1.25rem;
+}
+
+.admin-dashboard__action-list > p {
+  margin: 0;
+  color: var(--admin-muted);
+}
+
+.admin-dashboard__action-list a:focus-visible,
+.admin-dashboard__shortcuts a:focus-visible,
+.admin-dashboard__tournament a:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 3px;
+}

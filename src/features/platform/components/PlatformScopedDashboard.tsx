@@ -1,4 +1,19 @@
 import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import {
+  CalendarDays,
+  CreditCard,
+  LayoutGrid,
+  RefreshCw,
+  Users,
+} from "lucide-react";
+import { ROUTES } from "@/shared/config";
+import { AdminTournamentActions } from "@/features/admin/components/AdminTournamentActions";
+import { AdminTournamentOverview } from "@/features/admin/components/AdminTournamentOverview";
+import {
+  isProgressiveAdminLinkVisible,
+  useTournamentNavigation,
+} from "@/features/admin/config/useTournamentNavigation";
 import {
   adminDashboardService,
   type AdminDashboard,
@@ -15,6 +30,15 @@ export function PlatformScopedDashboard({
   clubName: string;
   modules: ClubModules;
 }) {
+  const location = useLocation();
+  const clubSlug = new URLSearchParams(location.search).get("club") ?? "";
+  const linkTo = (path: string) =>
+    `${path}?club=${encodeURIComponent(clubSlug)}`;
+  const hasTournament = useTournamentNavigation(
+    clubId,
+    modules.tournaments,
+    true,
+  );
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -80,6 +104,28 @@ export function PlatformScopedDashboard({
     },
   ].filter((card) => card.enabled);
 
+  const shortcuts = [
+    { label: "Inscriptions", to: ROUTES.adminTournamentTeams, icon: Users },
+    { label: "Poules", to: ROUTES.adminTournamentPools, icon: LayoutGrid },
+    {
+      label: "Planning",
+      to: ROUTES.adminTournamentPlanning,
+      icon: CalendarDays,
+    },
+    {
+      label: "Paramètres de paiement",
+      to: ROUTES.adminPaymentSettings,
+      icon: CreditCard,
+    },
+  ].filter((item) =>
+    item.to === ROUTES.adminPaymentSettings
+      ? modules.payments
+      : modules.tournaments &&
+        (item.to !== ROUTES.adminTournamentPlanning ||
+          modules.tournamentPlanning) &&
+        isProgressiveAdminLinkVisible(item.to, modules, hasTournament),
+  );
+
   return (
     <section className="admin-page admin-dashboard">
       <header className="admin-page__header admin-dashboard__header">
@@ -87,10 +133,43 @@ export function PlatformScopedDashboard({
           <p className="admin-page__eyebrow">{clubName}</p>
           <h1>Tableau de bord</h1>
         </div>
-        <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+        <button
+          type="button"
+          className="admin-dashboard__refresh"
+          onClick={() => setRefresh((n) => n + 1)}
+        >
+          <RefreshCw aria-hidden="true" />
           Actualiser
         </button>
       </header>
+      {modules.tournaments && hasTournament && (
+        <AdminTournamentActions
+          clubId={clubId}
+          refresh={refresh}
+          linkTo={linkTo}
+        />
+      )}
+      {modules.tournaments && (
+        <AdminTournamentOverview
+          clubId={clubId}
+          refresh={refresh}
+          linkTo={linkTo}
+          financeClubId={modules.payments ? clubId : undefined}
+        />
+      )}
+      {shortcuts.length > 0 && (
+        <section className="admin-card admin-dashboard__panel">
+          <h2>Accès rapides</h2>
+          <div className="admin-dashboard__shortcuts">
+            {shortcuts.map(({ label, to, icon: Icon }) => (
+              <Link key={to} to={linkTo(to)}>
+                <Icon size={20} aria-hidden="true" />
+                {label}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       {error ? (
         <p role="alert">{error}</p>
       ) : !dashboard ? (

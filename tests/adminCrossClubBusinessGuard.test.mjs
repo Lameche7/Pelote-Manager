@@ -18,7 +18,7 @@ test("cross-club access is guarded", () => {
   assert.ok(shell.includes("data.slug === visualClubSlug"));
   assert.ok(
     shell.indexOf("if (visualClubSlug && !verified)") <
-      shell.indexOf("<Outlet />"),
+      shell.indexOf("<Outlet context={modules} />"),
   );
   assert.ok(shell.includes('params.set("adminClubId", requestedClubId)'));
   assert.ok(shell.includes("adminLink(child.to)"));

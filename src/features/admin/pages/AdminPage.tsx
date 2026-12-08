@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useOutletContext } from "react-router-dom";
 import {
   Activity,
   BellRing,
@@ -27,6 +27,11 @@ import {
   type DashboardActivity,
 } from "@/features/admin/services/adminDashboardService";
 import { ROUTES } from "@/shared/config";
+import { AdminTournamentActions } from "@/features/admin/components/AdminTournamentActions";
+import { AdminTournamentOverview } from "@/features/admin/components/AdminTournamentOverview";
+import type { ClubModules } from "@/features/admin/config/clubModules";
+import { isAdminRouteEnabled } from "@/features/admin/config/clubModuleNavigation";
+import { isProgressiveAdminLinkVisible, useTournamentNavigation } from "@/features/admin/config/useTournamentNavigation";
 import "./AdminDashboard.css";
 
 const dateTimeFormatter = new Intl.DateTimeFormat("fr-FR", {
@@ -65,6 +70,18 @@ const activityPermission: Record<
 
 export function AdminPage() {
   const { hasPermission, access } = useAdminAccess();
+  const modules = useOutletContext<ClubModules>();
+  const location = useLocation();
+  const linkTo = (path: string) => {
+    const params = new URLSearchParams(location.search);
+    const club = params.get("club");
+    return club ? `${path}?club=${encodeURIComponent(club)}` : path;
+  };
+  const enabled = (path: string) => !!modules && isAdminRouteEnabled(path, modules);
+  const canManageTournaments =
+    enabled(ROUTES.adminTournaments) && hasPermission(ADMIN_PERMISSIONS.tournaments);
+  const hasTournament = useTournamentNavigation(access?.clubId, canManageTournaments);
+  const [refresh, setRefresh] = useState(0);
   const requestSequence = useRef(0);
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -180,7 +197,7 @@ export function AdminPage() {
           permission: ADMIN_PERMISSIONS.communication,
           to: ROUTES.adminCommunication,
         },
-      ].filter((metric) => hasPermission(metric.permission))
+      ].filter((metric) => hasPermission(metric.permission) && enabled(metric.to))
     : [];
 
   const recentActivity =
@@ -210,13 +227,51 @@ export function AdminPage() {
           type="button"
           className="admin-dashboard__refresh"
           disabled={loading}
-          onClick={() => void loadDashboard()}
+          onClick={() => {
+            setRefresh((value) => value + 1);
+            void loadDashboard();
+          }}
         >
           <RefreshCw aria-hidden="true" />
           Actualiser
         </button>
       </header>
 
+      {canManageTournaments && hasTournament && (
+        <AdminTournamentActions refresh={refresh} linkTo={linkTo} />
+      )}
+      {canManageTournaments && (
+        <AdminTournamentOverview
+          refresh={refresh}
+          linkTo={linkTo}
+          financeClubId={
+            modules.payments && hasPermission(ADMIN_PERMISSIONS.paymentsRead)
+              ? access?.clubId
+              : undefined
+          }
+        />
+      )}
+      {modules && (
+        <section className="admin-card admin-dashboard__panel">
+          <h2>Accès rapides</h2>
+          <div className="admin-dashboard__shortcuts">
+            {[
+              { label: "Réservations", to: ROUTES.adminReservations, permission: ADMIN_PERMISSIONS.reservations, icon: CalendarDays },
+              { label: "Inscriptions", to: ROUTES.adminTournamentTeams, permission: ADMIN_PERMISSIONS.tournaments, icon: Users },
+              { label: "Poules", to: ROUTES.adminTournamentPools, permission: ADMIN_PERMISSIONS.tournaments, icon: Trophy },
+              { label: "Planning", to: ROUTES.adminTournamentPlanning, permission: ADMIN_PERMISSIONS.tournaments, icon: CalendarClock },
+              { label: "Licences", to: ROUTES.adminLicences, permission: ADMIN_PERMISSIONS.members, icon: UserCheck },
+              { label: "Paiements", to: ROUTES.adminPayments, permission: ADMIN_PERMISSIONS.paymentsRead, icon: CreditCard },
+              { label: "Championnats", to: ROUTES.adminChampionships, permission: ADMIN_PERMISSIONS.championships, icon: Swords },
+            ].filter((item) => hasPermission(item.permission) && enabled(item.to) && isProgressiveAdminLinkVisible(item.to, modules, hasTournament)).map(({ label, to, icon: Icon }) => (
+              <Link key={to} to={linkTo(to)}>
+                <Icon size={20} aria-hidden="true" />
+                {label}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       {error && (
         <div className="admin-dashboard__error" role="alert">
           <CircleAlert aria-hidden="true" />
@@ -248,7 +303,7 @@ export function AdminPage() {
                   {"secondary" in metric && metric.secondary && (
                     <small>{metric.secondary}</small>
                   )}
-                  <Link to={metric.to}>Ouvrir →</Link>
+                  <Link to={linkTo(metric.to)}>Ouvrir →</Link>
                 </article>
               );
             })}
