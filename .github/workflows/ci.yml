@@ -688,6 +688,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-scoped-refund.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-eligibility.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-history.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-scoped-refund-cases.sql
       - name: Vérifier le routage joueur HelloAsso en test
         run: |
