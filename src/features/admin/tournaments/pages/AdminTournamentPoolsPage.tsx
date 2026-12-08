@@ -315,6 +315,79 @@ export function AdminTournamentPoolsPage({
     ? poolSizesFor(activeSeries.acceptedCount)
     : [];
 
+  const exportPoolsAsPdf = (seriesOnly: boolean) => {
+    if (!workspace || pools.length === 0) return;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      setError("Autorisez les fenêtres de Pilotoki pour exporter les poules.");
+      return;
+    }
+    const doc = printWindow.document;
+    doc.title = `Pilotoki - Poules - ${workspace.tournament.name}`;
+    const style = doc.createElement("style");
+    style.textContent = `
+      @page { size: A4 portrait; margin: 12mm; }
+      body { font: 11pt Arial, sans-serif; color: #17253a; }
+      h1 { font-size: 19pt; margin: 0 0 8px; }
+      h2 { font-size: 15pt; margin: 18px 0 8px; }
+      .pool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      article { border: 1px solid #bcc9cd; border-radius: 6px; padding: 8px; break-inside: avoid; }
+      h3 { margin: 0 0 8px; font-size: 12pt; }
+      p { margin: 4px 0; overflow-wrap: anywhere; }
+      small { display: block; color: #526371; font-size: 9pt; }
+      footer { margin-top: 12px; font-size: 9pt; }
+    `;
+    doc.head.appendChild(style);
+    const heading = doc.createElement("h1");
+    heading.textContent = workspace.tournament.name;
+    doc.body.appendChild(heading);
+    const status = doc.createElement("p");
+    status.textContent = dirty
+      ? "Projet de composition — modifications non enregistrées"
+      : poolsValidated
+        ? "Composition validée"
+        : "Composition enregistrée — non validée";
+    doc.body.appendChild(status);
+    for (const series of workspace.series) {
+      if (seriesOnly && series.id !== activeSeriesId) continue;
+      const seriesPools = pools
+        .filter((pool) => pool.seriesId === series.id)
+        .sort((left, right) => left.displayOrder - right.displayOrder);
+      if (seriesPools.length === 0) continue;
+      const title = doc.createElement("h2");
+      title.textContent = series.name;
+      doc.body.appendChild(title);
+      const grid = doc.createElement("div");
+      grid.className = "pool-grid";
+      for (const [index, pool] of seriesPools.entries()) {
+        const card = doc.createElement("article");
+        const name = doc.createElement("h3");
+        name.textContent = `${poolName(index)} · ${pool.teams.length} équipes`;
+        card.appendChild(name);
+        for (const assignment of pool.teams) {
+          const team = teamById.get(assignment.teamId);
+          const line = doc.createElement("p");
+          line.textContent = team ? teamName(team) : "Équipe introuvable";
+          card.appendChild(line);
+          if (team) {
+            const clubs = doc.createElement("small");
+            clubs.textContent = team.players
+              .map((player) => displayPoolClubName(player.clubName) || "Club non renseigné")
+              .join(" / ");
+            card.appendChild(clubs);
+          }
+        }
+        grid.appendChild(card);
+      }
+      doc.body.appendChild(grid);
+    }
+    const footer = doc.createElement("footer");
+    footer.textContent = "Pilotoki · Document de travail administratif · Aucun envoi aux joueurs";
+    doc.body.appendChild(footer);
+    printWindow.focus();
+    printWindow.print();
+  };
+
   const chooseTournament = async (id: string) => {
     setSelectedId(id);
     setWorkspace(null);
@@ -681,6 +754,11 @@ export function AdminTournamentPoolsPage({
                     Valider les poules
                   </button>
                 )}
+                {pools.length > 0 && (
+                  <button type="button" disabled={saving} onClick={() => exportPoolsAsPdf(false)}>
+                    Export PDF · Toutes les séries
+                  </button>
+                )}
                 {validated && (
                   <button
                     type="button"
@@ -965,6 +1043,9 @@ export function AdminTournamentPoolsPage({
                   />
                   Vue compacte
                 </label>
+                <button type="button" className="admin-tournament-pools__move" disabled={saving} onClick={() => exportPoolsAsPdf(true)}>
+                  Export PDF · Cette série
+                </button>
                 <small>
                   {visiblePools.length} / {activePools.length} poules affichées
                 </small>
