@@ -84,6 +84,7 @@
     "supabase/functions/_shared/helloassoTournamentWebhookDatabase.ts",
     "supabase/functions/_shared/helloassoTournamentVerificationBatch.ts",
     "supabase/functions/_shared/helloassoTournamentFinancialEvidence.ts",
+    "supabase/functions/_shared/helloassoTournamentPaymentVerification.ts",
     "supabase/functions/_shared/helloassoTournamentRefundProvider.ts",
     "supabase/functions/_shared/helloassoTournamentRefundService.ts",
     "supabase/functions/_shared/helloassoTournamentRefundRequest.ts",
