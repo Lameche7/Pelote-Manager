@@ -1,5 +1,6 @@
 // Experimental internal maintenance request; no deployed endpoint or cron.
-import type { runSandboxHelloAssoMaintenance } from "./helloassoTournamentMaintenance.js";
+import { runSandboxHelloAssoMaintenance } from "./helloassoTournamentMaintenance.js";
+import { createHelloAssoSchedulerAuthenticator } from "./helloassoSchedulerAuthentication.js";
 
 type Dependencies = {
   enabled: boolean;
@@ -88,4 +89,21 @@ export async function handleHelloAssoMaintenanceSchedule(
   } catch {
     return json(unavailable, 503);
   }
+}
+
+export function createSandboxHelloAssoMaintenanceHandler(
+  config: Parameters<typeof runSandboxHelloAssoMaintenance>[0] & {
+    schedulerSecret: string | null;
+  },
+) {
+  const authenticateScheduler = createHelloAssoSchedulerAuthenticator(
+    config.schedulerSecret,
+  );
+  return (request: Request) =>
+    handleHelloAssoMaintenanceSchedule(request, {
+      enabled: config.enabled,
+      environment: config.environment,
+      authenticateScheduler,
+      run: () => runSandboxHelloAssoMaintenance(config),
+    });
 }
