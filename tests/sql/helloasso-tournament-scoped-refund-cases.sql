@@ -22,6 +22,10 @@ begin
     or has_function_privilege('authenticated',signature,'EXECUTE')
     or has_function_privilege('anon',signature,'EXECUTE')
   then raise exception 'Refund preparation enabled prematurely'; end if;
+  if has_function_privilege('service_role','pilotoki_payment_private.list_sandbox_helloasso_refund_sources(uuid,uuid,uuid,uuid)','EXECUTE')
+    or has_function_privilege('authenticated','pilotoki_payment_private.list_sandbox_helloasso_refund_sources(uuid,uuid,uuid,uuid)','EXECUTE')
+    or has_function_privilege('anon','pilotoki_payment_private.list_sandbox_helloasso_refund_sources(uuid,uuid,uuid,uuid)','EXECUTE')
+  then raise exception 'Refund eligibility exposed prematurely'; end if;
   insert into pilotoki_payment_private.helloasso_connections(club_id,environment,organization_slug,credential_ref,verified_at,charges_enabled,refunds_enabled,cash_in_compliance)
   values(club,'sandbox','ci-scoped-refund',cred,now(),true,true,'eligible');
   insert into pilotoki_payment_private.helloasso_credentials
@@ -40,6 +44,12 @@ begin
   update pilotoki_payment_private.helloasso_tournament_attempts
     set status='paid',order_id=998702,payment_id=998703,paid_at=clock_timestamp()
     where id=attempt;
+  result:=pilotoki_payment_private.list_sandbox_helloasso_refund_sources(actor,club,tour,team);
+  if result is distinct from jsonb_build_array(jsonb_build_object('attempt_id',attempt,'amount_cents',3000,'environment','sandbox'))
+  then raise exception 'Eligible source incorrect: %',result; end if;
+  if pilotoki_payment_private.list_sandbox_helloasso_refund_sources(actor,club,tour,gen_random_uuid()) is distinct from '[]'::jsonb
+    or pilotoki_payment_private.list_sandbox_helloasso_refund_sources(actor,other_club,tour,team) is not null
+  then raise exception 'Refund eligibility scope leak'; end if;
   update pilotoki_payment_private.helloasso_connections set refunds_enabled=false where credential_ref=cred;
   if pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox') is not null
   then raise exception 'Disabled refund permission ignored'; end if;
@@ -58,6 +68,8 @@ begin
   if result->>'action' is distinct from 'prepared' or result->>'amount_cents' is distinct from '3000'
   then raise exception 'Valid synthetic refund refused'; end if;
   refund:=(result->>'refund_id')::uuid;
+  if pilotoki_payment_private.list_sandbox_helloasso_refund_sources(actor,club,tour,team) is distinct from '[]'::jsonb
+  then raise exception 'Existing refund still eligible'; end if;
   result:=pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox');
   if result->>'action' is distinct from 'reconcile' or result->>'refund_id' is distinct from refund::text
   then raise exception 'Duplicate refund request'; end if;
