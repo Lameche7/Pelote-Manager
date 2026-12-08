@@ -139,6 +139,7 @@ export function AdminTournamentPoolsPage({
   const [activeSeriesId, setActiveSeriesId] = useState("");
   const [onlyClubAlerts, setOnlyClubAlerts] = useState(false);
   const [compact, setCompact] = useState(true);
+  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [draggedTeamId, setDraggedTeamId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -305,6 +306,7 @@ export function AdminTournamentPoolsPage({
     setPoolCounts({});
     setActiveSeriesId("");
     setOnlyClubAlerts(false);
+    setSelectedTeamId(null);
     setDraggedTeamId(null);
     setLoading(true);
     setError("");
@@ -533,10 +535,10 @@ export function AdminTournamentPoolsPage({
     setDraggedTeamId(null);
   };
 
-  const dropOnPool = (targetPoolKey: string) => {
-    if (!draggedTeamId || !editable) return;
+  const moveTeam = (teamId: string, targetPoolKey: string) => {
+    if (!editable || saving) return;
     setPools((current) => {
-      const moved = movePoolTeam(current, draggedTeamId, targetPoolKey);
+      const moved = movePoolTeam(current, teamId, targetPoolKey);
       const sizes = moved
         .filter((pool) => pool.seriesId === activeSeriesId)
         .map((pool) => pool.teams.length);
@@ -546,8 +548,17 @@ export function AdminTournamentPoolsPage({
       }));
       return moved;
     });
+    setSelectedTeamId(null);
     setDraggedTeamId(null);
   };
+
+  const dropOnPool = (targetPoolKey: string) => {
+    if (draggedTeamId) moveTeam(draggedTeamId, targetPoolKey);
+  };
+
+  const selectedTeamPool = activePools.find((pool) =>
+    pool.teams.some((team) => team.teamId === selectedTeamId),
+  );
 
   if (loading && tournaments.length === 0) {
     return (
@@ -769,7 +780,10 @@ export function AdminTournamentPoolsPage({
                         : "admin-tournament-pools__series-tab"
                     }
                     data-series-color={seriesIndex % 6}
-                    onClick={() => setActiveSeriesId(series.id)}
+                    onClick={() => {
+                      setActiveSeriesId(series.id);
+                      setSelectedTeamId(null);
+                    }}
                   >
                     <strong>{series.name}</strong>
                     <span>
@@ -890,6 +904,13 @@ export function AdminTournamentPoolsPage({
                 </label>
                 <small>{visiblePools.length} / {activePools.length} poules affichées</small>
               </div>
+              {editable && selectedTeamPool && selectedTeamId && (
+                <div className="admin-card admin-tournament-pools__selection" role="status">
+                  <strong>Équipe sélectionnée : {teamById.get(selectedTeamId) ? teamName(teamById.get(selectedTeamId)!) : ""}</strong>
+                  <span>Choisissez une équipe dans une autre poule pour l’échanger, ou une poule compatible pour la déplacer.</span>
+                  <button type="button" onClick={() => setSelectedTeamId(null)}>Annuler la sélection</button>
+                </div>
+              )}
               {visiblePools.length === 0 && <p role="status">Aucune poule avec clubs communs dans cette série.</p>}
               <div className={`admin-tournament-pools__board${compact ? " admin-tournament-pools__board--compact" : ""}`}>
                 {visiblePools.map((pool) => {
@@ -926,6 +947,19 @@ export function AdminTournamentPoolsPage({
                         </div>
                       </header>
 
+                      {editable && selectedTeamId && selectedTeamPool &&
+                        selectedTeamPool.key !== pool.key &&
+                        selectedTeamPool.teams.length > 3 &&
+                        pool.teams.length < 6 && (
+                          <button
+                            type="button"
+                            className="admin-tournament-pools__move"
+                            disabled={saving}
+                            onClick={() => moveTeam(selectedTeamId, pool.key)}
+                          >
+                            Déplacer ici l’équipe sélectionnée
+                          </button>
+                        )}
                       <div className="admin-tournament-pool__teams">
                         {pool.teams.map((assignment) => {
                           const team = teamById.get(assignment.teamId);
@@ -956,7 +990,8 @@ export function AdminTournamentPoolsPage({
                             <div
                               className="admin-tournament-pool-team"
                               key={assignment.teamId}
-                              draggable={Boolean(editable)}
+                              data-team-selected={selectedTeamId === assignment.teamId}
+                              draggable={Boolean(editable && !saving)}
                               onDragStart={() =>
                                 setDraggedTeamId(assignment.teamId)
                               }
@@ -989,6 +1024,26 @@ export function AdminTournamentPoolsPage({
                                 </div>
                               </header>
 
+                              {editable && (
+                                <button
+                                  className="admin-tournament-pools__move"
+                                  type="button"
+                                  disabled={saving || Boolean(selectedTeamPool && selectedTeamPool.key === pool.key && selectedTeamId !== assignment.teamId)}
+                                  aria-pressed={selectedTeamId === assignment.teamId}
+                                  onClick={() => {
+                                    if (selectedTeamId === assignment.teamId) {
+                                      setSelectedTeamId(null);
+                                    } else if (selectedTeamId && selectedTeamPool && selectedTeamPool.key !== pool.key) {
+                                      setPools((current) => swapPoolTeams(current, selectedTeamId, assignment.teamId));
+                                      setSelectedTeamId(null);
+                                    } else {
+                                      setSelectedTeamId(assignment.teamId);
+                                    }
+                                  }}
+                                >
+                                  {selectedTeamId === assignment.teamId ? "Annuler la sélection" : selectedTeamPool && selectedTeamPool.key !== pool.key ? "Échanger avec l’équipe sélectionnée" : "Sélectionner pour déplacer / échanger"}
+                                </button>
+                              )}
                               <details className="admin-tournament-pool-team__details" open={!compact}>
                                 <summary>Créneaux communs</summary>
                               <div className="admin-tournament-pool-team__compatibility">
