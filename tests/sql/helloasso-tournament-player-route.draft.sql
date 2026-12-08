@@ -51,3 +51,61 @@ end;
 $$;
 revoke all on function pilotoki_payment_private.resolve_sandbox_tournament_payment_route(uuid,uuid) from public,anon,authenticated,service_role;
 -- Advisory read only. The checkout writer rechecks eligibility under lock.
+
+-- Separate advisory dispatch for the mixed-provider UI. Existing real Stripe
+-- payments retain their original route. Never infer Stripe from an API error.
+create function pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch(
+  target_actor uuid,target_team uuid
+) returns jsonb language plpgsql security invoker set search_path=''
+as $$
+declare
+  t public.tournament_teams%rowtype;
+  tour public.tournaments%rowtype;
+  stripe_active boolean;
+  helloasso_active boolean;
+  helloasso_selected boolean;
+begin
+  if target_actor is null or target_team is null then return null; end if;
+  select * into t from public.tournament_teams
+    where id=target_team and submitted_by=target_actor;
+  if not found then return null; end if;
+  select * into tour from public.tournaments where id=t.tournament_id;
+  if not found then return null; end if;
+  select exists(
+    select 1 from public.tournament_stripe_payment_attempts a
+    where a.team_id=t.id and a.club_id=tour.club_id and a.tournament_id=tour.id
+      and a.status in ('creating','open','processing','paid','disputed','refunded')
+  ) into stripe_active;
+  select exists(
+    select 1 from pilotoki_payment_private.helloasso_tournament_attempts a
+    where a.team_id=t.id and a.club_id=tour.club_id and a.tournament_id=tour.id
+      and a.status in ('creating','open','processing','paid','uncertain','refunded')
+  ) into helloasso_active;
+  if stripe_active and helloasso_active then
+    return jsonb_build_object('route','blocked');
+  elsif helloasso_active then
+    -- Production HelloAsso is not supported by this experimental dispatch.
+    if exists(select 1 from pilotoki_payment_private.helloasso_tournament_attempts a
+      where a.team_id=t.id and a.environment='production'
+        and a.status in ('creating','open','processing','paid','uncertain','refunded'))
+    then return jsonb_build_object('route','blocked'); end if;
+    return jsonb_build_object('route','helloasso','action','review');
+  elsif stripe_active then
+    return jsonb_build_object('route','stripe');
+  end if;
+  select exists(select 1 from pilotoki_payment_private.activity_preferences p
+    where p.club_id=tour.club_id and p.environment='sandbox'
+      and p.activity='tournament' and p.provider='helloasso')
+    into helloasso_selected;
+  if helloasso_selected then
+    return pilotoki_payment_private.resolve_sandbox_tournament_payment_route(target_actor,target_team);
+  end if;
+  -- An unexpected production HelloAsso preference must never route to Stripe.
+  if exists(select 1 from pilotoki_payment_private.activity_preferences p
+    where p.club_id=tour.club_id and p.environment='production'
+      and p.activity='tournament' and p.provider='helloasso')
+  then return jsonb_build_object('route','blocked'); end if;
+  return jsonb_build_object('route','stripe');
+end;
+$$;
+revoke all on function pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch(uuid,uuid) from public,anon,authenticated,service_role;
