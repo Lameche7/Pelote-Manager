@@ -117,6 +117,28 @@ revoke all on function pilotoki_payment_private.user_sandbox_ha_uncertain(uuid,t
 grant execute on function pilotoki_payment_private.user_sandbox_ha_uncertain(uuid,text)
   to pilotoki_ha_sandbox_user;
 
+-- Persist only checkout identifiers and uncertain state. This owner cannot
+-- confirm payment, alter beneficiary/amount, or access provider credentials.
+create role pilotoki_ha_user_checkout_write_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+grant usage on schema pilotoki_payment_private to pilotoki_ha_user_checkout_write_owner;
+grant select on pilotoki_payment_private.helloasso_tournament_attempts to pilotoki_ha_user_checkout_write_owner;
+grant update(checkout_intent_id,checkout_redirect_url,status)
+  on pilotoki_payment_private.helloasso_tournament_attempts to pilotoki_ha_user_checkout_write_owner;
+create policy ha_user_checkout_write_read on pilotoki_payment_private.helloasso_tournament_attempts
+  for select to pilotoki_ha_user_checkout_write_owner using (environment='sandbox');
+create policy ha_user_checkout_write_update on pilotoki_payment_private.helloasso_tournament_attempts
+  for update to pilotoki_ha_user_checkout_write_owner
+  using (environment='sandbox' and status in ('creating','open','uncertain'))
+  with check (environment='sandbox' and status in ('open','uncertain'));
+grant execute on function
+  pilotoki_payment_private.save_helloasso_tournament_checkout(uuid,text,text,bigint,text),
+  pilotoki_payment_private.mark_helloasso_checkout_uncertain(uuid,text,text)
+  to pilotoki_ha_user_checkout_write_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_save(uuid,text,bigint,text)
+  owner to pilotoki_ha_user_checkout_write_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_uncertain(uuid,text)
+  owner to pilotoki_ha_user_checkout_write_owner;
+
 create function pilotoki_payment_private.user_sandbox_ha_recovery(uuid,uuid)
 returns jsonb language sql security definer set search_path=''
 as $$
