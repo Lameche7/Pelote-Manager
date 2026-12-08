@@ -35,10 +35,12 @@ export function AdminTournamentFinancePanel({
   clubId,
   tournamentId,
   revision,
+  compact = false,
 }: {
   clubId: string;
   tournamentId: string;
   revision: object;
+  compact?: boolean;
 }) {
   const [summary, setSummary] = useState<Finance | null>(null);
   const [error, setError] = useState("");
@@ -76,6 +78,34 @@ export function AdminTournamentFinancePanel({
             Réessayer
           </button>
         )}
+      </section>
+    );
+  }
+
+  if (compact) {
+    return (
+      <section
+        className="admin-card admin-tournament-finance-summary"
+        aria-label="Synthèse financière"
+      >
+        <div>
+          <span>Équipes inscrites</span>
+          <strong>
+            {summary.registered_teams} / {summary.capacity}
+          </strong>
+        </div>
+        <div>
+          <span>Recettes nettes hors frais</span>
+          <strong>{euros(summary.net_received_cents)}</strong>
+        </div>
+        <div>
+          <span>Attendu à ce jour</span>
+          <strong>{euros(summary.expected_cents)}</strong>
+        </div>
+        <div>
+          <span>Reste à encaisser</span>
+          <strong>{euros(summary.outstanding_cents)}</strong>
+        </div>
       </section>
     );
   }
