@@ -194,7 +194,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
       link.to === path &&
       !(labOpen && link.to === ROUTES.adminTournamentPlanning && canOpenLab),
   });
-  const clubLinks = links.filter(
+  const clubLinks: (typeof links)[number][] = links.filter(
     (link) =>
       link.to === ROUTES.adminClubInformation ||
       link.to === ROUTES.adminPaymentSettings,
@@ -254,8 +254,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
         <AdminTournamentAccountsPage key={club.id} scopedClubId={club.id} />
       ) : path === ROUTES.adminTournamentTeams && modules.tournaments ? (
         <AdminTournamentTeamsPage key={club.id} scopedClubId={club.id} />
-      ) : path === ROUTES.adminTournamentReschedules &&
-        modules.tournaments ? (
+      ) : path === ROUTES.adminTournamentReschedules && modules.tournaments ? (
         <AdminTournamentReschedulePage key={club.id} scopedClubId={club.id} />
       ) : path === ROUTES.adminTournamentResults && modules.tournaments ? (
         <AdminTournamentResultsPage key={club.id} scopedClubId={club.id} />
