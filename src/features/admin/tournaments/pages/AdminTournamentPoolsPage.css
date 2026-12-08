@@ -432,3 +432,157 @@
     grid-template-columns: 1fr;
   }
 }
+
+.admin-tournament-pools__progress,
+.admin-tournament-pools__summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.admin-tournament-pools__progress > div {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.4rem;
+  text-align: center;
+  font-size: 0.78rem;
+}
+
+.admin-tournament-pools__progress > div > span {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #e8edf0;
+  color: #526371;
+  font-weight: 750;
+}
+
+.admin-tournament-pools__progress > .is-done > span {
+  background: var(--club-primary, #0f3d2e);
+  color: #fff;
+}
+
+.admin-tournament-pools__summary > div {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  align-content: start;
+}
+
+.admin-tournament-pools__summary span {
+  font-size: 0.78rem;
+  color: #526371;
+}
+
+.admin-tournament-pools__summary strong {
+  font-size: clamp(1.2rem, 3vw, 1.8rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-tournament-pools__checks {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.admin-tournament-pools__checks h2,
+.admin-tournament-pools__checks p {
+  margin: 0;
+}
+
+.admin-tournament-pools__checks h2 {
+  font-size: 1rem;
+}
+
+.admin-tournament-pools__checks small {
+  color: #526371;
+}
+
+.admin-tournament-pools__view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.admin-tournament-pools__view-controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+[data-series-color="0"] {
+  --pool-series-color: #275e9b;
+}
+[data-series-color="1"] {
+  --pool-series-color: #714f92;
+}
+[data-series-color="2"] {
+  --pool-series-color: #166348;
+}
+[data-series-color="3"] {
+  --pool-series-color: #95602a;
+}
+[data-series-color="4"] {
+  --pool-series-color: #526477;
+}
+[data-series-color="5"] {
+  --pool-series-color: #8e475f;
+}
+
+.admin-tournament-pools__series-tab[data-series-color] {
+  border-inline-start: 4px solid var(--pool-series-color);
+}
+
+.admin-tournament-pool[data-series-color] {
+  min-height: 0;
+  border-top: 4px solid var(--pool-series-color);
+}
+
+.admin-tournament-pool > header h2 {
+  color: var(--pool-series-color, #0f3d2e);
+}
+
+.admin-tournament-pool[data-club-alert="true"] > header small {
+  color: #805100;
+  opacity: 1;
+}
+
+.admin-tournament-pool-team__details summary {
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.3rem 0;
+}
+
+.admin-tournament-pool-team__details[open] summary {
+  margin-bottom: 0.35rem;
+}
+
+.admin-tournament-pools__board--compact {
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+}
+
+.admin-tournament-pools__board--compact .admin-tournament-pool-team {
+  padding: 0.55rem;
+  gap: 0.25rem;
+}
+
+@media (max-width: 760px) {
+  .admin-tournament-pools__summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-tournament-pools__progress {
+    gap: 0.35rem;
+  }
+
+  .admin-tournament-pools__progress strong {
+    overflow-wrap: anywhere;
+    font-size: 0.68rem;
+  }
+}
