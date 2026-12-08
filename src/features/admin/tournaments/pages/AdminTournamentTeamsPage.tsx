@@ -674,6 +674,7 @@ export function AdminTournamentTeamsPage({
               clubId={financeClubId}
               tournamentId={selectedId}
               revision={data}
+              automaticRefresh={combinedPaymentOverviewAvailable}
             />
           )}
 
