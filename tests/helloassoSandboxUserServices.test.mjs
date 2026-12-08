@@ -65,15 +65,14 @@ test("anonymous users cannot access any composed service", async () => {
     }),
   );
   for (const handle of Object.values(services)) {
-    const expected =
-      [
-        services.checkout,
-        services.recovery,
-        services.refundPrepare,
-        services.refundSubmit,
-      ].includes(handle)
-        ? 503
-        : 401;
+    const expected = [
+      services.checkout,
+      services.recovery,
+      services.refundPrepare,
+      services.refundSubmit,
+    ].includes(handle)
+      ? 503
+      : 401;
     assert.equal((await handle(request({}))).status, expected);
   }
 });
