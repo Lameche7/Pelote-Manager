@@ -1,3 +1,25 @@
+-- Private, planning-only pseudonym; never used to authorize an account.
+-- A club-scoped key prevents cross-club correlation in the browser.
+create or replace function pilotoki_private.planning_registration_player_key(
+  club_id uuid, first_name text, last_name text, phone text
+)
+returns text
+language sql
+immutable
+set search_path = ''
+as $key$
+  select case when club_id is not null
+    and nullif(public.normalize_member_identity(first_name), '') is not null
+    and nullif(public.normalize_member_identity(last_name), '') is not null
+    and length(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')) >= 9
+  then 'registration:' || encode(sha256(convert_to(jsonb_build_array(
+    club_id, public.normalize_member_identity(first_name),
+    public.normalize_member_identity(last_name),
+    regexp_replace(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), '^(0033|33)([1-9][0-9]{8})$', '0\2')
+  )::text, 'UTF8')), 'hex') end
+$key$;
+revoke all on function pilotoki_private.planning_registration_player_key(uuid,text,text,text) from public, anon, authenticated;
+
 -- CI-only draft: read-only super-admin laboratory snapshot; no official mutations.
 create or replace function public.super_admin_get_planning_lab_workspace(
   target_club_id uuid,
@@ -203,6 +225,8 @@ begin
                       current_player.member_id = other_player.member_id
                       or current_player.external_identity_id = other_player.external_identity_id
                       or current_identity.profile_id = other_identity.profile_id
+                      or pilotoki_private.planning_registration_player_key(target_club_id,current_player.first_name,current_player.last_name,current_player.phone)
+                        = pilotoki_private.planning_registration_player_key(target_club_id,other_player.first_name,other_player.last_name,other_player.phone)
                     )
                 )
             )
@@ -223,7 +247,8 @@ begin
         'keys', array_remove(array[
           case when player.member_id is not null then 'member:' || player.member_id::text end,
           case when player.external_identity_id is not null then 'external:' || player.external_identity_id::text end,
-          case when identity.profile_id is not null then 'profile:' || identity.profile_id::text end
+          case when identity.profile_id is not null then 'profile:' || identity.profile_id::text end,
+          pilotoki_private.planning_registration_player_key(target_club_id,player.first_name,player.last_name,player.phone)
         ], null)
       )), '[]'::jsonb)
       from public.tournament_team_players player

@@ -27,6 +27,15 @@ declare
   event_id_value uuid;
   series_id_value uuid;
 begin
+  if pilotoki_private.planning_registration_player_key(c,'Jean','Dupont','06 12 34 56 78')
+    is distinct from pilotoki_private.planning_registration_player_key(c,' JEAN ','DUPONT','+33 6 12 34 56 78')
+    or pilotoki_private.planning_registration_player_key(c,'Jean','Dupont','0612345678') is null
+    or pilotoki_private.planning_registration_player_key(c,'Jean','Dupont','0612345678')
+      is not distinct from pilotoki_private.planning_registration_player_key(c,'Paul','Dupont','0612345678')
+    or pilotoki_private.planning_registration_player_key(c,'Jean','Dupont','0612345678')
+      is not distinct from pilotoki_private.planning_registration_player_key('00000000-0000-0000-0000-000000000001','Jean','Dupont','0612345678')
+    or pilotoki_private.planning_registration_player_key(c,'Jean','Dupont','') is not null
+  then raise exception 'Invalid planning-only registration identity'; end if;
   insert into public.reservable_resources(id,club_id,name) values(r2,c,'CI second court');
   for j in 1..2 loop
   t := public.platform_admin_create_tournament(c,jsonb_build_object(
