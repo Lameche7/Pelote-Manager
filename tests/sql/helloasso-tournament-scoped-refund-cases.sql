@@ -68,6 +68,12 @@ begin
   if result->>'action' is distinct from 'prepared' or result->>'amount_cents' is distinct from '3000'
   then raise exception 'Valid synthetic refund refused'; end if;
   refund:=(result->>'refund_id')::uuid;
+  if pilotoki_payment_private.list_sandbox_helloasso_refund_history(actor,club,tour,team) is distinct from jsonb_build_array(jsonb_build_object('refund_id',refund,'attempt_id',attempt,'amount_cents',3000,'status','requested','environment','sandbox'))
+  then raise exception 'Prepared refund missing from history'; end if;
+  if pilotoki_payment_private.list_sandbox_helloasso_refund_history(actor,other_club,tour,team) is not null
+    or pilotoki_payment_private.list_sandbox_helloasso_refund_history(gen_random_uuid(),club,tour,team) is not null
+    or pilotoki_payment_private.list_sandbox_helloasso_refund_history(actor,club,tour,gen_random_uuid()) is not null
+  then raise exception 'Refund history scope leak'; end if;
   if pilotoki_payment_private.list_sandbox_helloasso_refund_sources(actor,club,tour,team) is distinct from '[]'::jsonb
   then raise exception 'Existing refund still eligible'; end if;
   result:=pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox');
@@ -85,6 +91,12 @@ begin
   end;
   update pilotoki_payment_private.helloasso_tournament_refunds set status='submitting' where id=refund;
   update pilotoki_payment_private.helloasso_tournament_refunds set status='uncertain' where id=refund;
+  if pilotoki_payment_private.list_sandbox_helloasso_refund_history(actor,club,tour,team)->0->>'status' is distinct from 'uncertain'
+  then raise exception 'Refund history not refreshed'; end if;
+  if has_function_privilege('service_role','pilotoki_payment_private.list_sandbox_helloasso_refund_history(uuid,uuid,uuid,uuid)','EXECUTE')
+    or has_function_privilege('authenticated','pilotoki_payment_private.list_sandbox_helloasso_refund_history(uuid,uuid,uuid,uuid)','EXECUTE')
+    or has_function_privilege('anon','pilotoki_payment_private.list_sandbox_helloasso_refund_history(uuid,uuid,uuid,uuid)','EXECUTE')
+  then raise exception 'Refund history exposed prematurely'; end if;
   result:=pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'sandbox');
   if result->>'status' is distinct from 'uncertain' or result->>'action' is distinct from 'reconcile'
   then raise exception 'Ambiguous refund retried'; end if;
