@@ -61,15 +61,19 @@ export function AdminTournamentOverview({
     void (async () => {
       try {
         const tournaments = (await service.list()).filter(
-          (item) => !["completed", "archived", "cancelled"].includes(item.status),
+          (item) =>
+            !["completed", "archived", "cancelled"].includes(item.status),
         );
         const results = await Promise.all(
           tournaments.map(async (tournament): Promise<Entry> => {
             const financePromise = financeClubId
-              ? supabase.rpc("admin_get_tournament_financial_summary_for_club", {
-                  target_club_id: financeClubId,
-                  target_tournament_id: tournament.id,
-                })
+              ? supabase.rpc(
+                  "admin_get_tournament_financial_summary_for_club",
+                  {
+                    target_club_id: financeClubId,
+                    target_tournament_id: tournament.id,
+                  },
+                )
               : Promise.resolve(null);
             const { data, error } = await supabase.rpc(
               clubId
@@ -82,10 +86,20 @@ export function AdminTournamentOverview({
             );
             const financeResponse = await financePromise;
             const summary = financeResponse?.data;
-            const finance = !financeResponse?.error && summary &&
-              [summary.unpaid_teams, summary.outstanding_cents, summary.net_received_cents].every(Number.isFinite)
-              ? { unpaid: summary.unpaid_teams, outstanding: summary.outstanding_cents, net: summary.net_received_cents }
-              : null;
+            const finance =
+              !financeResponse?.error &&
+              summary &&
+              [
+                summary.unpaid_teams,
+                summary.outstanding_cents,
+                summary.net_received_cents,
+              ].every(Number.isFinite)
+                ? {
+                    unpaid: summary.unpaid_teams,
+                    outstanding: summary.outstanding_cents,
+                    net: summary.net_received_cents,
+                  }
+                : null;
             const series = data?.series;
             if (error || !Array.isArray(series)) {
               return { tournament, accepted: null, capacity: null, finance };
@@ -168,7 +182,9 @@ export function AdminTournamentOverview({
                 )}
                 {finance ? (
                   <small>
-                    {finance.unpaid} équipe(s) à régler · {euros(finance.outstanding)} restant à encaisser · {euros(finance.net)} net hors frais
+                    {finance.unpaid} équipe(s) à régler ·{" "}
+                    {euros(finance.outstanding)} restant à encaisser ·{" "}
+                    {euros(finance.net)} net hors frais
                   </small>
                 ) : financeClubId ? (
                   <small>Suivi financier indisponible</small>
