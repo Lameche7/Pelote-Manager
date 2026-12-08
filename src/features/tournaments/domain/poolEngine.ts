@@ -89,8 +89,20 @@ const clubAliases = new Map<string, string>([
 ]);
 
 const noClubNames = new Set([
-  "", "aucun", "sans", "sans club", "sens club", "pas de club",
-  "non licencie", "non licenciee", "ras", "neant", "n c", "n a", "na", "so",
+  "",
+  "aucun",
+  "sans",
+  "sans club",
+  "sens club",
+  "pas de club",
+  "non licencie",
+  "non licenciee",
+  "ras",
+  "neant",
+  "n c",
+  "n a",
+  "na",
+  "so",
 ]);
 
 export const displayPoolClubName = (value: string) => {
