@@ -6,6 +6,8 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type PlayerPaymentRoute =
   { route: "helloasso"; action: "start" | "review" } | { route: "blocked" };
 
+export type PlayerPaymentDispatch = PlayerPaymentRoute | { route: "stripe" };
+
 export type PlayerCheckout =
   { status: "reconcile" } | { status: "redirect"; redirectUrl: string };
 
@@ -73,6 +75,23 @@ export const helloassoPlayerPaymentService = {
       tournamentId: data.tournamentId,
       status: data.status,
     };
+  },
+  async dispatch(teamId: string): Promise<PlayerPaymentDispatch> {
+    if (!available || !uuid.test(teamId)) return { route: "blocked" };
+    const { data, error } = await supabase.functions.invoke(
+      "helloasso-tournament-player-dispatch",
+      { body: { teamId } },
+    );
+    if (error) return { route: "blocked" };
+    if (data?.route === "stripe" && data.action === undefined)
+      return { route: "stripe" };
+    if (
+      data?.route === "helloasso" &&
+      (data.action === "start" || data.action === "review")
+    ) {
+      return { route: "helloasso", action: data.action };
+    }
+    return { route: "blocked" };
   },
   async resolve(teamId: string): Promise<PlayerPaymentRoute> {
     if (!available || !uuid.test(teamId)) return { route: "blocked" };
