@@ -57,34 +57,51 @@ end;
 $$;
 -- Exercise successful calls through the restricted owners, not just missing IDs.
 reset role;
+select set_config('pilotoki.test_user_tour',gen_random_uuid()::text,true);
+select set_config('pilotoki.test_user_team',gen_random_uuid()::text,true);
+select set_config('pilotoki.test_user_team2',gen_random_uuid()::text,true);
+select set_config('pilotoki.test_user_attempt',gen_random_uuid()::text,true);
+select set_config('pilotoki.test_user_attempt2',gen_random_uuid()::text,true);
 do $$
 declare
   club uuid:='00000000-0000-0000-0000-000000000002';
   actor uuid:='20000000-0000-0000-0000-000000000004';
-  tour uuid:='57000000-0000-0000-0000-000000000001';
-  team uuid:='67000000-0000-0000-0000-000000000001';
-  cred uuid:=gen_random_uuid();
+  tour uuid:=current_setting('pilotoki.test_user_tour')::uuid;
+  team uuid:=current_setting('pilotoki.test_user_team')::uuid;
+  cred uuid;
+  slug text;
 begin
   insert into public.tournaments(id,club_id) values(tour,club);
   insert into public.tournament_teams(id,tournament_id,submitted_by,registration_price_cents)
     values(team,tour,actor,3000),
-          ('67000000-0000-0000-0000-000000000002',tour,actor,3000);
-  insert into pilotoki_payment_private.helloasso_connections
-    (club_id,environment,organization_slug,credential_ref,verified_at,charges_enabled,cash_in_compliance)
-    values(club,'sandbox','ci-user-boundary',cred,now(),true,'eligible');
+          (current_setting('pilotoki.test_user_team2')::uuid,tour,actor,3000);
+  select credential_ref,organization_slug into cred,slug
+    from pilotoki_payment_private.helloasso_connections where club_id=club and environment='sandbox';
+  if not found then
+    cred:=gen_random_uuid();
+    slug:='ci-user-boundary';
+    insert into pilotoki_payment_private.helloasso_connections
+      (club_id,environment,organization_slug,credential_ref,verified_at,charges_enabled,cash_in_compliance)
+      values(club,'sandbox',slug,cred,now(),true,'eligible');
+  else
+    update pilotoki_payment_private.helloasso_connections
+      set verified_at=now(),disconnected_at=null,charges_enabled=true,cash_in_compliance='eligible'
+      where credential_ref=cred;
+  end if;
+  perform set_config('pilotoki.test_user_slug',slug,true);
   insert into pilotoki_payment_private.helloasso_tournament_attempts
     (id,club_id,tournament_id,team_id,environment,organization_slug,credential_ref,amount_cents)
-    values('77000000-0000-0000-0000-000000000001',club,tour,team,'sandbox','ci-user-boundary',cred,3000),
-          ('77000000-0000-0000-0000-000000000002',club,tour,'67000000-0000-0000-0000-000000000002','sandbox','ci-user-boundary',cred,3000);
+    values(current_setting('pilotoki.test_user_attempt')::uuid,club,tour,team,'sandbox',slug,cred,3000),
+          (current_setting('pilotoki.test_user_attempt2')::uuid,club,tour,current_setting('pilotoki.test_user_team2')::uuid,'sandbox',slug,cred,3000);
 end;
 $$;
 set local role pilotoki_ha_sandbox_user;
 do $$
 declare
   actor uuid:='20000000-0000-0000-0000-000000000004';
-  team uuid:='67000000-0000-0000-0000-000000000001';
-  attempt uuid:='77000000-0000-0000-0000-000000000001';
-  uncertain_attempt uuid:='77000000-0000-0000-0000-000000000002';
+  team uuid:=current_setting('pilotoki.test_user_team')::uuid;
+  attempt uuid:=current_setting('pilotoki.test_user_attempt')::uuid;
+  uncertain_attempt uuid:=current_setting('pilotoki.test_user_attempt2')::uuid;
   url text:='https://www.helloasso-sandbox.com/checkout/998799';
 begin
   if pilotoki_payment_private.user_sandbox_ha_return(actor,attempt)->>'status' is distinct from 'pending_verification'
@@ -94,14 +111,14 @@ begin
   then raise exception 'Restricted return or recovery scope failed'; end if;
   if pilotoki_payment_private.user_sandbox_ha_save(attempt,'wrong-club',998799,url)
   then raise exception 'Wrong beneficiary accepted'; end if;
-  if not pilotoki_payment_private.user_sandbox_ha_save(attempt,'ci-user-boundary',998799,url)
-    or not pilotoki_payment_private.user_sandbox_ha_save(attempt,'ci-user-boundary',998799,url)
+  if not pilotoki_payment_private.user_sandbox_ha_save(attempt,current_setting('pilotoki.test_user_slug'),998799,url)
+    or not pilotoki_payment_private.user_sandbox_ha_save(attempt,current_setting('pilotoki.test_user_slug'),998799,url)
   then raise exception 'Restricted checkout persistence failed'; end if;
-  if pilotoki_payment_private.user_sandbox_ha_save(attempt,'ci-user-boundary',998798,url)
-    or pilotoki_payment_private.user_sandbox_ha_uncertain(attempt,'ci-user-boundary')
+  if pilotoki_payment_private.user_sandbox_ha_save(attempt,current_setting('pilotoki.test_user_slug'),998798,url)
+    or pilotoki_payment_private.user_sandbox_ha_uncertain(attempt,current_setting('pilotoki.test_user_slug'))
   then raise exception 'Persisted checkout changed'; end if;
-  if not pilotoki_payment_private.user_sandbox_ha_uncertain(uncertain_attempt,'ci-user-boundary')
-    or pilotoki_payment_private.user_sandbox_ha_save(uncertain_attempt,'ci-user-boundary',998797,url)
+  if not pilotoki_payment_private.user_sandbox_ha_uncertain(uncertain_attempt,current_setting('pilotoki.test_user_slug'))
+    or pilotoki_payment_private.user_sandbox_ha_save(uncertain_attempt,current_setting('pilotoki.test_user_slug'),998797,url)
   then raise exception 'Restricted uncertain transition failed'; end if;
   if pilotoki_payment_private.user_sandbox_ha_return(actor,attempt)->>'status' is distinct from 'pending_verification'
     or pilotoki_payment_private.user_sandbox_ha_recovery(actor,team)->>'status' is distinct from 'open'
