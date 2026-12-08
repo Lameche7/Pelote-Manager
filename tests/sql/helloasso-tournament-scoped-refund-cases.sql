@@ -46,7 +46,7 @@ begin
   update pilotoki_payment_private.helloasso_connections set refunds_enabled=true where credential_ref=cred;
   if pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(gen_random_uuid(),club,tour,team,attempt,'sandbox') is not null
     or pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,other_club,tour,team,attempt,'sandbox') is not null
-    or pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'production')
+    or pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,team,attempt,'production') is not null
     or pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,gen_random_uuid(),team,attempt,'sandbox') is not null
     or pilotoki_payment_private.prepare_scoped_helloasso_tournament_refund(actor,club,tour,gen_random_uuid(),attempt,'sandbox') is not null
   then raise exception 'Unauthorized refund accepted'; end if;
