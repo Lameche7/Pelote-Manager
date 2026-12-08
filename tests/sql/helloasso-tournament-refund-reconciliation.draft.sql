@@ -45,3 +45,41 @@ revoke all on function pilotoki_payment_private.load_helloasso_refund_reconcilia
 revoke all on function pilotoki_payment_private.load_helloasso_refund_reconciliation_credential(uuid,uuid,uuid,text,text,uuid,bigint,bigint,integer) from public,anon,authenticated,service_role;
 -- Read-only inspection remains possible after refund permission is withdrawn.
 -- No caller is authorized yet; a trusted worker must be designed separately.
+
+-- Sandbox-only bounded work discovery. A durable cooldown avoids repeatedly
+-- selecting the same unresolved refunds and starving later requests.
+alter table pilotoki_payment_private.helloasso_tournament_refunds
+  add column next_reconciliation_at timestamptz not null default clock_timestamp();
+
+create function pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(target_limit integer)
+returns jsonb language plpgsql security invoker set search_path=''
+as $$
+declare
+  result jsonb;
+begin
+  if target_limit is null or target_limit<1 or target_limit>10
+  then return '[]'::jsonb; end if;
+  with selected as (
+    select r.id
+    from pilotoki_payment_private.helloasso_tournament_refunds r
+    join pilotoki_payment_private.helloasso_tournament_attempts a on a.id=r.attempt_id
+    where a.environment='sandbox' and a.status='paid'
+      and r.status in ('submitting','pending','uncertain')
+      and r.submission_id is not null
+      and r.next_reconciliation_at<=clock_timestamp()
+      and a.payment_id is not null and a.order_id is not null
+    order by r.next_reconciliation_at,r.id
+    limit target_limit for update of r skip locked
+  ), claimed as (
+    update pilotoki_payment_private.helloasso_tournament_refunds r
+    set next_reconciliation_at=clock_timestamp()+interval '2 minutes'
+    from selected s where r.id=s.id
+    returning r.id,r.attempt_id
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('refund_id',c.id,'club_id',a.club_id)),'[]'::jsonb)
+    into result from claimed c
+    join pilotoki_payment_private.helloasso_tournament_attempts a on a.id=c.attempt_id;
+  return result;
+end;
+$$;
+revoke all on function pilotoki_payment_private.claim_sandbox_helloasso_refund_checks(integer) from public,anon,authenticated,service_role;
