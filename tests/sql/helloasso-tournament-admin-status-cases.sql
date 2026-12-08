@@ -65,8 +65,8 @@ begin
     if item->>'status' is distinct from expected_status[i]
       or item->'sources' is distinct from expected_sources[i]
       or (item->>'received_cents')::integer is distinct from expected_received[i]
-      or (item->>'refunded_cents')::integer is distinct from case when i=4 then 3000 else 0 end
-      or (item->>'refund_pending_cents')::integer is distinct from case when i=7 then 3000 else 0 end
+      or (item->>'refunded_cents')::integer is distinct from (case when i=4 then 3000 else 0 end)
+      or (item->>'refund_pending_cents')::integer is distinct from (case when i=7 then 3000 else 0 end)
     then raise exception 'Unexpected team overview case %: %',i,item; end if;
     if i in (2,4,6,7) and item->>'can_refund' is distinct from 'false'
     then raise exception 'Legacy refund exposed for HelloAsso'; end if;
