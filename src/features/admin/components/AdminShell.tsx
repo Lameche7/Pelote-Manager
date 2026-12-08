@@ -235,16 +235,13 @@ function ClubAdminNavigation({
 
   return (
     <AdminNavigationFrame clubName={clubName} items={items}>
-      {modules.tournaments &&
-        hasPermission(ADMIN_PERMISSIONS.tournaments) && (
+      {modules.tournaments && hasPermission(ADMIN_PERMISSIONS.tournaments) && (
         <AdminBlockedFinalsAlerts />
-        )}
+      )}
       {routeEnabled(location.pathname) ? (
         <Outlet />
       ) : (
-        <p role="alert">
-        Cette fonctionnalité n’est pas activée pour ce club.
-        </p>
+        <p role="alert">Cette fonctionnalité n’est pas activée pour ce club.</p>
       )}
     </AdminNavigationFrame>
   );
