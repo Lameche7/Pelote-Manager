@@ -4,12 +4,10 @@ const available: boolean = false;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type PlayerPaymentRoute =
-  | { route: "helloasso"; action: "start" | "review" }
-  | { route: "blocked" };
+  { route: "helloasso"; action: "start" | "review" } | { route: "blocked" };
 
 export type PlayerCheckout =
-  | { status: "reconcile" }
-  | { status: "redirect"; redirectUrl: string };
+  { status: "reconcile" } | { status: "redirect"; redirectUrl: string };
 
 export const helloassoPlayerPaymentService = {
   available,
