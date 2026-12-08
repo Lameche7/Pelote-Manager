@@ -9,6 +9,9 @@ declare
   stripe_team uuid:=gen_random_uuid();
   live_team uuid:=gen_random_uuid();
   cred uuid:=gen_random_uuid();
+  other_tour uuid:=gen_random_uuid();
+  other_team uuid:=gen_random_uuid();
+  other_actor uuid:='20000000-0000-0000-0000-000000000001';
   result jsonb;
   signature text:='pilotoki_payment_private.resolve_sandbox_tournament_payment_route(uuid,uuid)';
 begin
@@ -16,7 +19,10 @@ begin
     or has_function_privilege('anon',signature,'EXECUTE')
     or has_function_privilege('service_role',signature,'EXECUTE')
   then raise exception 'Routing exposed prematurely'; end if;
-  insert into public.tournaments(id,club_id) values(tour,club);
+  insert into public.tournaments(id,club_id) values(tour,club),
+    (other_tour,'00000000-0000-0000-0000-000000000001');
+  insert into public.tournament_teams(id,tournament_id,submitted_by,registration_price_cents)
+    values(other_team,other_tour,other_actor,3000);
   insert into public.tournament_teams(id,tournament_id,submitted_by,registration_price_cents)
     values(team,tour,actor,3000),(stripe_team,tour,actor,3000),(live_team,tour,actor,3000);
   if pilotoki_payment_private.resolve_sandbox_tournament_payment_route(gen_random_uuid(),team) is not null
@@ -39,6 +45,10 @@ begin
   result:=pilotoki_payment_private.resolve_sandbox_tournament_payment_route(actor,team);
   if result is distinct from '{"route":"helloasso","action":"start"}'::jsonb
   then raise exception 'Eligible route unavailable: %',result; end if;
+  if pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch(other_actor,other_team) is distinct from '{"route":"stripe"}'::jsonb
+    or pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch(actor,team) is distinct from '{"route":"helloasso","action":"start"}'::jsonb
+    or pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch(actor,other_team) is not null
+  then raise exception 'Mixed provider dispatch isolation failed'; end if;
   update pilotoki_payment_private.helloasso_credentials set reconnect_required=true where credential_ref=cred;
   result:=pilotoki_payment_private.resolve_sandbox_tournament_payment_route(actor,team);
   if result->>'reason' is distinct from 'connection_unavailable'
@@ -51,6 +61,8 @@ begin
   result:=pilotoki_payment_private.resolve_sandbox_tournament_payment_route(actor,stripe_team);
   if result is distinct from '{"route":"blocked","reason":"existing_stripe"}'::jsonb
   then raise exception 'Existing Stripe attempt ignored'; end if;
+  if pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch(actor,stripe_team) is distinct from '{"route":"stripe"}'::jsonb
+  then raise exception 'Original Stripe route lost'; end if;
   insert into public.tournament_manual_receipts(club_id,tournament_id,team_id,amount_cents)
     values(club,tour,live_team,3000);
   result:=pilotoki_payment_private.resolve_sandbox_tournament_payment_route(actor,live_team);
@@ -64,6 +76,8 @@ begin
   result:=pilotoki_payment_private.resolve_sandbox_tournament_payment_route(actor,team);
   if result is distinct from '{"route":"helloasso","action":"review"}'::jsonb
   then raise exception 'Existing HelloAsso payment lost after configuration change'; end if;
+  if pilotoki_payment_private.resolve_sandbox_tournament_payment_dispatch(actor,team) is distinct from '{"route":"helloasso","action":"review"}'::jsonb
+  then raise exception 'Original HelloAsso route lost'; end if;
   result:=pilotoki_payment_private.resolve_sandbox_tournament_payment_route(actor,live_team);
   if result->>'reason' is distinct from 'registration_unavailable'
   then raise exception 'Closed registration accepted'; end if;
