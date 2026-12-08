@@ -17,7 +17,7 @@ const dashboard = readFileSync(
 
 test("explicit club context blocks legacy admin routes", () => {
   const guard = shell.indexOf("if (requestedClubId) {");
-  const outlet = shell.indexOf("<Outlet />");
+  const outlet = shell.indexOf("<Outlet context={modules} />");
   assert.ok(guard !== -1, "explicit club guard must exist");
   assert.ok(outlet > guard, "guard must run before rendering admin routes");
   assert.ok(
