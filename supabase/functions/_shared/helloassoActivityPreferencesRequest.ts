@@ -45,7 +45,8 @@ export async function handleHelloAssoActivityPreferencesRequest(
       Object.keys(body).some((key) => key !== "action" && key !== "clubId") ||
       typeof body.clubId !== "string" ||
       !uuid.test(body.clubId) ||
-      (body.action !== "read" && body.action !== "setSandboxTournamentHelloAsso")
+      (body.action !== "read" &&
+        body.action !== "setSandboxTournamentHelloAsso")
     ) {
       return json({ error: "Invalid request" }, 400);
     }
@@ -54,7 +55,10 @@ export async function handleHelloAssoActivityPreferencesRequest(
     if (body.action === "setSandboxTournamentHelloAsso") {
       if (deps.environment !== "sandbox")
         return json({ error: "Production writes disabled" }, 403);
-      const saved = await deps.setSandboxTournamentHelloAsso(actor, body.clubId);
+      const saved = await deps.setSandboxTournamentHelloAsso(
+        actor,
+        body.clubId,
+      );
       return saved === true
         ? json({ saved: true, environment: "sandbox" }, 200)
         : json({ error: "Preference not saved" }, 403);
