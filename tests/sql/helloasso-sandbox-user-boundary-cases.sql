@@ -23,7 +23,7 @@ end;
 $$;
 -- Freeze the reviewed owner mapping. No administrator-owned wrapper,
 -- login-capable owner, inherited membership or RLS bypass may reappear.
-do $
+do $audit$
 declare
   entry record;
   owner_row record;
@@ -68,7 +68,7 @@ begin
     then raise exception 'Unexpected financial write privilege: %',owner_row.rolname; end if;
   end loop;
 end;
-$;
+$audit$;
 set local role pilotoki_ha_sandbox_user;
 do $$
 declare
