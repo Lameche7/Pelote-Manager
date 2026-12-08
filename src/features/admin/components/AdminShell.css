@@ -325,3 +325,154 @@
     transition: none;
   }
 }
+
+.admin-shell__sidebar header {
+  position: relative;
+  padding-right: 2rem;
+}
+
+.admin-shell__sidebar .admin-shell__collapse,
+.admin-shell__group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--admin-sidebar-text);
+  background: transparent;
+  border: 0;
+  border-radius: 0.65rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.admin-shell__collapse {
+  position: absolute;
+  right: 0;
+  top: 0.4rem;
+  padding: 0.4rem;
+}
+
+.admin-shell__group-toggle {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.admin-shell__group-toggle:hover,
+.admin-shell__collapse:hover,
+.admin-shell__group-toggle--active {
+  color: #fff;
+  background: rgb(255 255 255 / 10%);
+}
+
+.admin-shell__group-toggle:focus-visible,
+.admin-shell__collapse:focus-visible,
+.admin-shell__help summary:focus-visible {
+  outline: 3px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.admin-shell__chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.admin-shell__group-toggle[aria-expanded="false"] .admin-shell__chevron {
+  transform: rotate(-90deg);
+}
+
+.admin-shell__link {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.75rem;
+}
+
+.admin-shell__link svg,
+.admin-shell__group-toggle svg {
+  flex-shrink: 0;
+}
+
+.admin-shell__group {
+  margin: 0;
+}
+
+.admin-shell__group-links:not([hidden]) {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.admin-shell__group .admin-shell__link {
+  padding-left: 2.4rem;
+}
+
+.admin-shell__help {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgb(255 255 255 / 15%);
+  color: var(--admin-sidebar-text);
+  font-size: 0.85rem;
+}
+
+.admin-shell__help summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.admin-shell__help summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-shell__help p {
+  margin: 0.5rem 0.8rem;
+  line-height: 1.5;
+}
+
+@media (min-width: 50.01rem) {
+  .admin-shell--collapsed {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  .admin-shell--collapsed .admin-shell__sidebar {
+    padding-inline: 0.5rem;
+  }
+
+  .admin-shell--collapsed .admin-shell__sidebar header {
+    min-height: 3rem;
+    padding: 0 0 0.75rem;
+  }
+
+  .admin-shell--collapsed .admin-shell__collapse {
+    position: static;
+    justify-self: center;
+  }
+
+  .admin-shell--collapsed .admin-shell__nav-label,
+  .admin-shell--collapsed .admin-shell__chevron,
+  .admin-shell--collapsed .admin-shell__group-links,
+  .admin-shell--collapsed .admin-shell__help {
+    display: none;
+  }
+
+  .admin-shell--collapsed .admin-shell__link,
+  .admin-shell--collapsed .admin-shell__group-toggle {
+    justify-content: center;
+    padding-inline: 0;
+  }
+}
+
+@media (max-width: 50rem) {
+  .admin-shell__group .admin-shell__link {
+    padding-left: 2.4rem;
+  }
+
+  .admin-shell__collapse {
+    display: none;
+  }
+}
