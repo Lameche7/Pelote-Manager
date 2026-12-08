@@ -105,3 +105,116 @@ capacité partenaire non confirmée, ou CI non verte bloque la mise en service.
 Le passage à la préparation d'un club pilote nécessite une validation explicite
 du responsable Pilotoki et du club concerné. Aucun déploiement, fusion ou
 activation implicite n'est autorisé par la réussite de la CI.
+
+
+## Mise en service progressive — procédure opératoire
+
+Cette procédure est un plan, pas une autorisation de déploiement. La version
+actuelle est préparatoire : les adaptations de production et les migrations
+revues restent à réaliser après la recette partenaire. Ne jamais activer le
+routage sandbox sur une inscription réelle.
+
+### Phase A — préparation et décision GO/NO-GO
+
+1. Obtenir les accords Pilotoki, HelloAsso et club pilote ; identifier les
+   responsables du suivi et de l'arrêt d'urgence.
+2. Exiger les 25 scénarios de recette PASS sur la version candidate, un
+   contrôle des droits sur le schéma cible, une CI verte et une revue indépendante
+   des écritures financières. Tout BLOCKED ou FAIL financier impose NO-GO.
+3. Vérifier les dépendances des migrations, les verrous, contraintes,
+   propriétaires SQL, politiques RLS et procédures de sauvegarde/restauration
+   sur une copie de test. Préparer les migrations versionnées et non destructives.
+4. Capturer l'état initial des routages et capacités par club, sans exporter
+   de secrets. Identifier les tentatives en cours et les remboursements non
+   rapprochés. Ne pas déplacer une tentative existante d'un prestataire à l'autre.
+5. Vérifier que les parcours historiques Lourdes (licences HelloAsso) et
+   Morlaàs (tournois Stripe) n'utilisent ni les nouvelles clés ni les nouveaux
+   traitements. Les conserver inchangés durant le pilote.
+6. Prévoir des contrôles serveur distincts pour autoriser les nouvelles
+   collectes par club/environnement/activité, les remboursements et les tâches
+   de rapprochement. Leur existence effective et leur comportement sont des
+   prérequis, pas des capacités présumées.
+
+### Phase B — déploiement inactif
+
+Après autorisation explicite, déployer d'abord le schéma et les services
+compatibles, fonctionnalités partenaires désactivées. Vérifier les parcours
+existants, l'absence de nouvelles collectes partenaires et les permissions.
+Les migrations ne doivent ni importer les anciennes clés globales, ni changer
+les bénéficiaires, ni convertir les historiques Stripe ou HelloAsso.
+Configurer les secrets uniquement via le coffre serveur approprié.
+Ne pas mettre de secret dans GitHub, les logs, les tickets ou le navigateur.
+
+### Phase C — un seul club pilote, une seule activité
+
+- Rattacher le club volontaire à son association vérifiée, en production,
+  par le flux partenaire validé. Le club pilote n'est pas choisi par ce document.
+- Vérifier l'identité du bénéficiaire, les capacités de collecte et de
+  remboursement, la disponibilité des jetons et le fonctionnement du worker.
+- Activer explicitement les nouveaux paiements de tournois du seul club
+  pilote. Préférer un tournoi test maîtrisé et convenu avec le club ; ne pas
+  basculer une compétition en cours sans rapprochement préalable.
+- Vérifier un premier paiement réel autorisé par le club et rapprocher sa
+  référence, son montant et son bénéficiaire dans les deux systèmes.
+  Ne pas inventer de transaction ni rembourser automatiquement pour tester.
+- Activer la capacité de remboursement seulement après validation distincte
+  du contrat et du parcours de remboursement. Maintenir les anciennes
+  transactions sur leur prestataire initial.
+- Étendre à un autre club uniquement après décision explicite documentée,
+  rapprochement des transactions du pilote et absence d'anomalie bloquante.
+
+### Surveillance et seuils d'arrêt
+
+Les indicateurs ci-dessous sont à instrumenter et à vérifier avant activation.
+Les seuils sont des critères opérationnels proposés, à valider avec le club
+et HelloAsso, et non des engagements de disponibilité du prestataire.
+
+| Indicateur | Signal d'arrêt ou d'investigation |
+|---|---|
+| Bénéficiaire, montant, devise, identité de transaction | Toute incohérence : arrêt immédiat des nouvelles collectes du périmètre affecté |
+| Double paiement ou double remboursement | Toute suspicion : arrêt immédiat et rapprochement |
+| Accès hors club ou secret exposé | Arrêt du périmètre concerné, confinement et procédure d'incident |
+| Tentative ou remboursement incertain | Pas de resoumission ; rapprochement individuel, alerte si l'état perdure au-delà du délai contractuel |
+| Webhooks non traités / file de vérification | Alerter sur l'âge des éléments, les erreurs répétées et l'absence de progression |
+| Renouvellement des jetons | Alerter avant expiration ; reconnexion si rotation incertaine ; suspendre la collecte si nécessaire |
+| Totaux financiers | Comparer les transactions confirmées, remboursements et écarts par club ; exclure toute transaction sandbox |
+| Parcours historiques | Toute régression bloque l'extension du pilote et déclenche analyse |
+
+Conserver des traces expurgées : SHA déployé, club, environnement, identifiants
+de corrélation non secrets, transitions d'état, erreurs classifiées, heure UTC.
+Ne pas exposer les charges utiles contenant des données personnelles ou tokens.
+Les alertes et tableaux de rapprochement doivent être testés avant le pilote.
+
+### Arrêt d'urgence et reprise
+
+1. Désactiver les **nouvelles** collectes et, si nécessaire, les nouvelles
+   demandes de remboursement du club concerné au niveau serveur. En cas de
+   fuite de secrets ou d'isolation compromise, étendre le confinement au
+   périmètre affecté et révoquer les accès compromis.
+2. Préserver les données de paiement, les identifiants immuables, l'historique
+   et les traitements de rapprochement sûrs. Si un worker est lui-même
+   compromis, suspendre ce worker et conserver sa file pour reprise contrôlée.
+3. Identifier les opérations en cours, ouvertes, incertaines ou remboursées ;
+   vérifier leur état par les moyens autorisés du prestataire. Ne jamais
+   marquer arbitrairement une transaction comme échouée pour autoriser un
+   second paiement. Ne pas transférer une tentative HelloAsso vers Stripe.
+4. Si nécessaire, revenir à la version applicative compatible précédente
+   après vérification de sa compatibilité avec les données et le schéma.
+   Ne pas supprimer les tables ou restaurer aveuglément une sauvegarde :
+   cela pourrait effacer la preuve d'une transaction réelle.
+5. Réconcilier les anomalies avec le club et HelloAsso. Conserver un relevé
+   des écarts et des décisions. Les autres clubs ne doivent pas être basculés
+   par défaut.
+6. Réactiver uniquement après correction, CI verte, validation des scénarios
+   concernés, vérification financière et accord explicite du responsable.
+
+### Registre de décision
+
+Pour chaque étape consigner : date UTC, club, activité, SHA, environnement,
+responsable, accord du club, preuves de recette, contrôles de rapprochement,
+état des opérations ouvertes, décision GO/NO-GO, action de retour arrière
+et résultat. Ne pas stocker les valeurs des secrets.
+
+Statut initial : **NO-GO production**. Accord et accès partenaire, recette
+réelle, migrations cibles revues, contrôles de mise en service effectifs et
+autorisation explicite restent indispensables.
