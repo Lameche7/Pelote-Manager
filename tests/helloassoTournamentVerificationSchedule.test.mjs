@@ -77,7 +77,9 @@ test("scheduler rejects missing or unauthorized credentials", async () => {
 test("caller cannot select a club or override batch configuration", async () => {
   const { calls, deps } = fixture();
   const response = await handle(
-    request({ body: JSON.stringify({ limit: 500, environment: "production" }) }),
+    request({
+      body: JSON.stringify({ limit: 500, environment: "production" }),
+    }),
     deps,
   );
   assert.equal(response.status, 400);
