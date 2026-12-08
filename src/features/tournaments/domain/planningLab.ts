@@ -120,6 +120,7 @@ export function simulatePlanningLab(
     const proposal = generatePlanningProposal({
       ...constraints,
       iterations: options.iterations ?? 20,
+      repairUnscheduled: true,
       random: options.random,
     });
     const validation = validatePlanning({
