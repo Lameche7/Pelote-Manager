@@ -12,7 +12,10 @@ const available: boolean = false;
 
 async function invoke(
   clubId: string,
-  action: "read" | "setSandboxTournamentHelloAsso",
+  action:
+    | "read"
+    | "setSandboxTournamentHelloAsso"
+    | "clearSandboxTournamentHelloAsso",
 ): Promise<Record<string, unknown>> {
   if (
     !available ||
@@ -57,6 +60,12 @@ export const helloassoActivityPreferencesService = {
       preferences[activity] = provider;
     }
     return { environment: data.environment, preferences };
+  },
+  async clearSandboxTournamentHelloAsso(clubId: string): Promise<void> {
+    const data = await invoke(clubId, "clearSandboxTournamentHelloAsso");
+    if (data.saved !== true || data.environment !== "sandbox") {
+      throw new Error("Désactivation non confirmée.");
+    }
   },
   async setSandboxTournamentHelloAsso(clubId: string): Promise<void> {
     const data = await invoke(clubId, "setSandboxTournamentHelloAsso");
