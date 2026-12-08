@@ -46,11 +46,16 @@ export function simulatePlanningLab(
       slots.push({ ...slot, id });
     }
     slotsByTournament.set(tournament.id, allowed);
-    const localTeams = tournament.pools.series.flatMap((series) => series.teams);
+    const localTeams = tournament.pools.series.flatMap(
+      (series) => series.teams,
+    );
     for (const team of localTeams) {
       if (teamIds.has(team.id)) throw new Error("Équipe dupliquée.");
       teamIds.add(team.id);
-      playerIdsByTeam.set(team.id, tournament.playerIdsByTeam.get(team.id) ?? []);
+      playerIdsByTeam.set(
+        team.id,
+        tournament.playerIdsByTeam.get(team.id) ?? [],
+      );
       availability.push({
         teamId: team.id,
         slots: tournament.availability
@@ -75,13 +80,17 @@ export function simulatePlanningLab(
       const expected = tournament.pools.series.flatMap((series) =>
         series.teams.map((team) => team.id),
       );
-      const assigned = pools.flatMap((pool) => pool.teams.map((team) => team.teamId));
+      const assigned = pools.flatMap((pool) =>
+        pool.teams.map((team) => team.teamId),
+      );
       if (
         assigned.length !== expected.length ||
         new Set(assigned).size !== expected.length ||
         expected.some((id) => !assigned.includes(id))
       ) {
-        throw new Error("Les poules simulées ne couvrent pas toutes les équipes.");
+        throw new Error(
+          "Les poules simulées ne couvrent pas toutes les équipes.",
+        );
       }
       poolsByTournament.set(tournament.id, pools);
       const generated = buildRoundRobinMatches(
@@ -93,7 +102,10 @@ export function simulatePlanningLab(
         })),
       );
       for (const match of generated) {
-        allowedSlotIdsByMatch.set(match.id, slotsByTournament.get(tournament.id)!);
+        allowedSlotIdsByMatch.set(
+          match.id,
+          slotsByTournament.get(tournament.id)!,
+        );
         matches.push(match);
       }
     }
