@@ -253,6 +253,9 @@ function ClubAdminNavigation({
           type="button"
           className="admin-shell__menu-toggle"
           aria-controls="admin-navigation"
+          aria-label={
+            mobileNavigationOpen ? "Fermer le menu" : "Ouvrir le menu"
+          }
           aria-expanded={mobileNavigationOpen}
           onClick={() => setMobileNavigationOpen((open) => !open)}
         >

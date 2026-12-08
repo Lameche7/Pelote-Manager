@@ -4,15 +4,15 @@
   --brand-blue: var(--club-secondary, #1e5aa8);
   --brand-red: var(--club-accent, #b22525);
   --muted: var(--club-neutral, #6b7280);
+  --navigation-surface: color-mix(
+    in srgb,
+    var(--club-primary, #0f3d2e) 72%,
+    #000
+  );
 }
 
 .app-layout .app-header {
-  background: linear-gradient(
-    105deg,
-    color-mix(in srgb, var(--club-primary, #0f3d2e) 72%, #000),
-    color-mix(in srgb, var(--club-primary, #0f3d2e) 84%, #000) 52%,
-    color-mix(in srgb, var(--club-primary, #0f3d2e) 68%, #000)
-  );
+  background: var(--navigation-surface);
 }
 
 .app-layout .app-footer {
