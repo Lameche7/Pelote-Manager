@@ -9,6 +9,8 @@ begin
   then return false; end if;
   if not pilotoki_payment_private.lock_helloasso_payment_authorization(target_actor,target_club)
   then return false; end if;
+  -- Serialize preference writes with sandbox checkout preparation.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pilotoki:sandbox:tournament:'||target_club::text,0));
   perform 1 from pilotoki_payment_private.helloasso_connections h
     join pilotoki_payment_private.helloasso_credentials c using (credential_ref)
     where h.club_id=target_club and h.environment='sandbox'
@@ -41,6 +43,7 @@ as $$
 begin
   if not pilotoki_payment_private.lock_helloasso_payment_authorization(target_actor,target_club)
   then return false; end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pilotoki:sandbox:tournament:'||target_club::text,0));
   delete from pilotoki_payment_private.activity_preferences
     where club_id=target_club and environment='sandbox'
       and activity='tournament' and provider='helloasso';
