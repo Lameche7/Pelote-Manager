@@ -73,6 +73,7 @@
     "supabase/functions/_shared/helloassoTournamentCheckoutRequest.ts",
     "supabase/functions/_shared/helloassoPlayerRouteRequest.ts",
     "supabase/functions/_shared/helloassoTournamentReturnRequest.ts",
+    "supabase/functions/_shared/helloassoPlayerRecoveryRequest.ts",
     "supabase/functions/_shared/helloassoTournamentCheckoutDatabase.ts",
     "supabase/functions/_shared/helloassoTournamentCheckoutRecovery.ts",
     "supabase/functions/_shared/helloassoTournamentCheckoutInspection.ts",
