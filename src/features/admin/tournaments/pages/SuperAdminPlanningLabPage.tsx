@@ -29,7 +29,9 @@ export function SuperAdminPlanningLabPage({ clubId }: { clubId: string }) {
       .list()
       .then((items) => {
         if (active) {
-          setTournaments(items.filter((item) => eligibleStatuses.has(item.status)));
+          setTournaments(
+            items.filter((item) => eligibleStatuses.has(item.status)),
+          );
         }
       })
       .catch(() => {
