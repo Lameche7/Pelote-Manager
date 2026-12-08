@@ -44,7 +44,7 @@ begin
 end;
 $$;
 reset role;
-do $
+do $$
 declare
   a uuid := '00000000-0000-0000-0000-000000000001';
   b uuid := '00000000-0000-0000-0000-000000000002';
@@ -71,8 +71,8 @@ begin
     or has_function_privilege('anon','pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(uuid,uuid)','EXECUTE')
   then raise exception 'Deactivation exposed prematurely'; end if;
 end;
-$;
-do $
+$$;
+do $$
 begin
   if has_function_privilege('authenticated','pilotoki_payment_private.get_activity_payment_preferences(uuid,uuid,text)','EXECUTE')
     or has_function_privilege('anon','pilotoki_payment_private.set_sandbox_activity_payment_preference(uuid,uuid,text,text)','EXECUTE')
