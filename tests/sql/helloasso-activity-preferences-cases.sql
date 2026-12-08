@@ -44,7 +44,35 @@ begin
 end;
 $$;
 reset role;
-do $$
+do $
+declare
+  a uuid := '00000000-0000-0000-0000-000000000001';
+  b uuid := '00000000-0000-0000-0000-000000000002';
+  actor uuid := '20000000-0000-0000-0000-000000000001';
+begin
+  if pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(actor,a)
+  then raise exception 'Revoked administrator cleared preference'; end if;
+  update public.club_role_permissions set permission_key='payments.manage'
+    where role_id='10000000-0000-0000-0000-000000000001' and permission_key='settings.manage';
+  if pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(actor,b)
+  then raise exception 'Cross-club preference removal'; end if;
+  insert into pilotoki_payment_private.activity_preferences(club_id,environment,activity,provider)
+    values(a,'production','tournament','helloasso'),(a,'sandbox','licence','helloasso'),(b,'sandbox','tournament','helloasso');
+  if not pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(actor,a)
+    or not pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(actor,a)
+  then raise exception 'Idempotent deactivation failed'; end if;
+  if pilotoki_payment_private.get_activity_payment_preferences(actor,a,'sandbox') is distinct from '{"licence":"helloasso"}'::jsonb
+    or pilotoki_payment_private.get_activity_payment_preferences(actor,a,'production') is distinct from '{"tournament":"helloasso"}'::jsonb
+    or not exists(select 1 from pilotoki_payment_private.activity_preferences where club_id=b and environment='sandbox' and activity='tournament' and provider='helloasso')
+    or not exists(select 1 from pilotoki_payment_private.helloasso_connections where club_id=a and environment='sandbox')
+  then raise exception 'Preference deactivation changed unrelated data'; end if;
+  if has_function_privilege('service_role','pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(uuid,uuid)','EXECUTE')
+    or has_function_privilege('authenticated','pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(uuid,uuid)','EXECUTE')
+    or has_function_privilege('anon','pilotoki_payment_private.clear_sandbox_tournament_helloasso_preference(uuid,uuid)','EXECUTE')
+  then raise exception 'Deactivation exposed prematurely'; end if;
+end;
+$;
+do $
 begin
   if has_function_privilege('authenticated','pilotoki_payment_private.get_activity_payment_preferences(uuid,uuid,text)','EXECUTE')
     or has_function_privilege('anon','pilotoki_payment_private.set_sandbox_activity_payment_preference(uuid,uuid,text,text)','EXECUTE')
