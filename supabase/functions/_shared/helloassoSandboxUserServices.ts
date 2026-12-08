@@ -18,11 +18,20 @@ import { handleHelloAssoTournamentCheckoutRequest } from "./helloassoTournamentC
 import { createHelloAssoTournamentRecoveryDatabase } from "./helloassoTournamentRecoveryDatabase.js";
 import { handleHelloAssoPlayerRecoveryRequest } from "./helloassoPlayerRecoveryRequest.js";
 
+import { createHelloAssoScopedRefundDatabase } from "./helloassoScopedRefundDatabase.js";
+import { handleHelloAssoRefundEligibilityRequest } from "./helloassoRefundEligibilityRequest.js";
+import { handleHelloAssoRefundHistoryRequest } from "./helloassoRefundHistoryRequest.js";
+import { handleHelloAssoTournamentRefundRequest } from "./helloassoTournamentRefundRequest.js";
+import { handleSandboxHelloAssoRefundSubmission } from "./helloassoTournamentRefundSubmissionRequest.js";
+import { createHelloAssoTournamentRefundDatabase } from "./helloassoTournamentRefundDatabase.js";
+import { executeHelloAssoTournamentRefund } from "./helloassoTournamentRefundService.js";
+
 type Config = {
   enabled: boolean;
   environment: "sandbox" | "production";
   getUser: Parameters<typeof createHelloAssoUserAuthenticator>[0];
   query: PrivateQuery;
+  refunds?: { preparationEnabled: boolean; submissionEnabled: boolean };
   payments?: {
     enabled: boolean;
     resolveKey: (version: string) => Promise<Uint8Array<ArrayBuffer>>;
@@ -63,7 +72,47 @@ export function createHelloAssoSandboxUserServices(config: Config) {
     resolveKey,
   );
 
+  const scopedRefunds = createHelloAssoScopedRefundDatabase(config.query);
+  const refundDatabase = createHelloAssoTournamentRefundDatabase(
+    config.query,
+    resolveKey,
+  );
+  const preparationEnabled =
+    common.enabled && config.refunds?.preparationEnabled === true;
+  const submissionEnabled =
+    preparationEnabled &&
+    paymentEnabled &&
+    config.refunds?.submissionEnabled === true;
+
   return {
+    refundEligibility: (incoming: Request) =>
+      handleHelloAssoRefundEligibilityRequest(incoming, {
+        ...common,
+        list: scopedRefunds.list,
+      }),
+    refundHistory: (incoming: Request) =>
+      handleHelloAssoRefundHistoryRequest(incoming, {
+        ...common,
+        list: scopedRefunds.history,
+      }),
+    refundPrepare: (incoming: Request) =>
+      handleHelloAssoTournamentRefundRequest(incoming, {
+        ...common,
+        enabled: preparationEnabled,
+        prepare: scopedRefunds.prepare,
+      }),
+    refundSubmit: (incoming: Request) =>
+      handleSandboxHelloAssoRefundSubmission(incoming, {
+        ...common,
+        enabled: submissionEnabled,
+        execute: (actorId, refundId, clubId) =>
+          executeHelloAssoTournamentRefund(actorId, refundId, clubId, {
+            ...refundDatabase,
+            enabled: submissionEnabled,
+            environment: "sandbox",
+            request,
+          }),
+      }),
     checkout: (incoming: Request) =>
       handleHelloAssoTournamentCheckoutRequest(incoming, {
         ...common,
