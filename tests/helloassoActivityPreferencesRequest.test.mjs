@@ -117,3 +117,37 @@ test("sandbox write confirms only success returned by storage", async () => {
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { saved: true, environment: "sandbox" });
 });
+
+test("sandbox deactivation uses verified identity and exact club scope", async () => {
+  const clear = { action: "clearSandboxTournamentHelloAsso", clubId: club };
+  const res = await handle(
+    request(clear),
+    deps({
+      clearSandboxTournamentHelloAsso: async (...args) => {
+        assert.deepEqual(args, [actor, club]);
+        return true;
+      },
+    }),
+  );
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { saved: true, environment: "sandbox" });
+});
+
+test("production and denied deactivation cannot confirm changes", async () => {
+  const clear = { action: "clearSandboxTournamentHelloAsso", clubId: other };
+  const d = deps({
+    clearSandboxTournamentHelloAsso: async (...args) => {
+      assert.deepEqual(args, [actor, other]);
+      return false;
+    },
+  });
+  assert.equal((await handle(request(clear), d)).status, 403);
+  assert.equal(
+    (await handle(request(clear), deps({ environment: "production" }))).status,
+    403,
+  );
+  assert.equal(
+    (await handle(request({ ...clear, actorId: other }), deps())).status,
+    400,
+  );
+});
