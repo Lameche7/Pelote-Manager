@@ -687,4 +687,5 @@ jobs:
       - name: Vérifier les remboursements ciblés HelloAsso en test
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-scoped-refund.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-refund-eligibility.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-scoped-refund-cases.sql
