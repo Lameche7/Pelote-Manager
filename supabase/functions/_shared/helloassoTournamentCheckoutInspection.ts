@@ -63,9 +63,9 @@ export async function inspectHelloAssoTournamentCheckout(
     if (metadata?.pilotokiTournamentAttemptId !== input.attemptId) {
       return unavailable;
     }
-    // Only an explicit null/absent order on a verified intent is an
-    // observation of absence. It is not proof of expiration by itself.
-    if (row.order === null || row.order === undefined) {
+    // Require explicit absence; an omitted field may indicate schema drift.
+    // Even explicit null is not definitive abandonment evidence.
+    if (row.order === null) {
       return { kind: "no_order" };
     }
     const order = record(row.order);
