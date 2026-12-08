@@ -299,7 +299,11 @@ export function AdminTournamentTeamsPage({
   }, [data]);
 
   const normalizeSearch = (value: string) =>
-    value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
   const matchesFilters = (team: AdminTournamentTeam) => {
     const payment = paymentsByTeam.get(team.id);
     return (
@@ -309,9 +313,13 @@ export function AdminTournamentTeamsPage({
       (!unpaidOnly ||
         ((team.status === "pending" || team.status === "accepted") &&
           (payment?.remaining_cents ?? 0) > 0)) &&
-      normalizeSearch(search).split(/\s+/).every((word) =>
-        normalizeSearch([playerName(team), ...teamClubNames(team)].join(" ")).includes(word),
-      )
+      normalizeSearch(search)
+        .split(/\s+/)
+        .every((word) =>
+          normalizeSearch(
+            [playerName(team), ...teamClubNames(team)].join(" "),
+          ).includes(word),
+        )
     );
   };
   const filteredCount = (data?.teams ?? []).filter(matchesFilters).length;
@@ -694,15 +702,21 @@ export function AdminTournamentTeamsPage({
                     setTab("teams");
                   }}
                 >
-                  {unpaidCount} équipe(s) restant à régler — Voir les inscriptions
+                  {unpaidCount} équipe(s) restant à régler — Voir les
+                  inscriptions
                 </button>
               )}
-              <nav className="admin-tournament-teams__tabs" aria-label="Vue des inscriptions">
-                {([
-                  ["teams", "Équipes"],
-                  ["series", "Séries"],
-                  ...(financeClubId ? [["finance", "Finances"]] : []),
-                ] as const).map(([id, label]) => (
+              <nav
+                className="admin-tournament-teams__tabs"
+                aria-label="Vue des inscriptions"
+              >
+                {(
+                  [
+                    ["teams", "Équipes"],
+                    ["series", "Séries"],
+                    ...(financeClubId ? [["finance", "Finances"]] : []),
+                  ] as const
+                ).map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
@@ -918,7 +932,9 @@ export function AdminTournamentTeamsPage({
                   <p className="admin-page__eyebrow">Inscriptions</p>
                   <h2>Tableau des équipes</h2>
                 </div>
-                <small>{filteredCount} / {data.teams.length} équipe(s)</small>
+                <small>
+                  {filteredCount} / {data.teams.length} équipe(s)
+                </small>
                 {financeClubId && (
                   <button
                     type="button"
@@ -932,37 +948,72 @@ export function AdminTournamentTeamsPage({
               <div className="admin-tournament-teams__filters">
                 <label>
                   Rechercher un joueur ou un club
-                  <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nom, prénom, club…" />
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Nom, prénom, club…"
+                  />
                 </label>
                 <label>
                   Série
-                  <select value={seriesFilter} onChange={(event) => setSeriesFilter(event.target.value)}>
+                  <select
+                    value={seriesFilter}
+                    onChange={(event) => setSeriesFilter(event.target.value)}
+                  >
                     <option value="">Toutes les séries</option>
-                    {data.series.map((series) => <option key={series.id} value={series.id}>{series.name}</option>)}
+                    {data.series.map((series) => (
+                      <option key={series.id} value={series.id}>
+                        {series.name}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label>
                   Statut
-                  <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                  <select
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                  >
                     <option value="">Tous les statuts</option>
-                    {Object.entries(teamStatusLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                    {Object.entries(teamStatusLabels).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 {financeClubId && (
                   <label>
                     Règlement
-                    <select value={paymentFilter} onChange={(event) => setPaymentFilter(event.target.value)} disabled={payments.length === 0 || Boolean(paymentError)}>
+                    <select
+                      value={paymentFilter}
+                      onChange={(event) => setPaymentFilter(event.target.value)}
+                      disabled={payments.length === 0 || Boolean(paymentError)}
+                    >
                       <option value="">Tous les règlements</option>
                       {Object.entries({
-                        paid: "Réglé", unpaid: "Non réglé", partial: "Partiel",
-                        processing: "En cours", free: "Gratuit", expired: "Expiré",
-                        failed: "Non abouti", disputed: "En litige", refunded: "Remboursé",
-                        partially_refunded: "Partiellement remboursé", refund_pending: "Remboursement en cours",
-                      }).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                        paid: "Réglé",
+                        unpaid: "Non réglé",
+                        partial: "Partiel",
+                        processing: "En cours",
+                        free: "Gratuit",
+                        expired: "Expiré",
+                        failed: "Non abouti",
+                        disputed: "En litige",
+                        refunded: "Remboursé",
+                        partially_refunded: "Partiellement remboursé",
+                        refund_pending: "Remboursement en cours",
+                      }).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 )}
-                <button type="button" onClick={resetFilters}>Réinitialiser</button>
+                <button type="button" onClick={resetFilters}>
+                  Réinitialiser
+                </button>
               </div>
 
               {financeClubId && (
@@ -995,9 +1046,16 @@ export function AdminTournamentTeamsPage({
                       </tr>
                     </thead>
                     {data.series.map((series) => {
-                      const seriesTeams = (teamsBySeries.get(series.id) ?? []).filter(matchesFilters);
-                      if (seriesFilter && seriesFilter !== series.id) return null;
-                      if (!seriesTeams.length && (search || statusFilter || paymentFilter || unpaidOnly)) return null;
+                      const seriesTeams = (
+                        teamsBySeries.get(series.id) ?? []
+                      ).filter(matchesFilters);
+                      if (seriesFilter && seriesFilter !== series.id)
+                        return null;
+                      if (
+                        !seriesTeams.length &&
+                        (search || statusFilter || paymentFilter || unpaidOnly)
+                      )
+                        return null;
                       return (
                         <tbody
                           id={seriesAnchor(series.id)}
@@ -1030,7 +1088,10 @@ export function AdminTournamentTeamsPage({
                           ) : (
                             seriesTeams.map((team) => (
                               <tr key={team.id}>
-                                <td className="admin-tournament-team-table__team" data-label="Équipe">
+                                <td
+                                  className="admin-tournament-team-table__team"
+                                  data-label="Équipe"
+                                >
                                   <strong>{playerName(team)}</strong>
                                   {team.comments && (
                                     <small>{team.comments}</small>
@@ -1045,7 +1106,10 @@ export function AdminTournamentTeamsPage({
                                     <small>Non renseigné</small>
                                   )}
                                 </td>
-                                <td className="admin-tournament-team-table__contacts" data-label="Coordonnées joueurs">
+                                <td
+                                  className="admin-tournament-team-table__contacts"
+                                  data-label="Coordonnées joueurs"
+                                >
                                   {team.players.map((player) => (
                                     <div key={player.role}>
                                       <strong>
@@ -1120,52 +1184,58 @@ export function AdminTournamentTeamsPage({
                                   <details className="admin-tournament-team-table__action-menu">
                                     <summary>Actions</summary>
                                     <div className="admin-tournament-team-table__actions">
-                                    {editable &&
-                                      team.status !== "withdrawn" && (
-                                        <button
-                                          type="button"
-                                          disabled={saving || loadingDraft}
-                                          onClick={() => void beginEdit(team)}
-                                        >
-                                          Modifier
-                                        </button>
-                                      )}
-                                    {editable &&
-                                      team.status !== "accepted" &&
-                                      team.status !== "withdrawn" && (
-                                        <button
-                                          type="button"
-                                          disabled={saving || loadingDraft}
-                                          onClick={() =>
-                                            void changeStatus(team, "accepted")
-                                          }
-                                        >
-                                          Réactiver
-                                        </button>
-                                      )}
-                                    {editable &&
-                                      team.status !== "withdrawn" && (
+                                      {editable &&
+                                        team.status !== "withdrawn" && (
+                                          <button
+                                            type="button"
+                                            disabled={saving || loadingDraft}
+                                            onClick={() => void beginEdit(team)}
+                                          >
+                                            Modifier
+                                          </button>
+                                        )}
+                                      {editable &&
+                                        team.status !== "accepted" &&
+                                        team.status !== "withdrawn" && (
+                                          <button
+                                            type="button"
+                                            disabled={saving || loadingDraft}
+                                            onClick={() =>
+                                              void changeStatus(
+                                                team,
+                                                "accepted",
+                                              )
+                                            }
+                                          >
+                                            Réactiver
+                                          </button>
+                                        )}
+                                      {editable &&
+                                        team.status !== "withdrawn" && (
+                                          <button
+                                            className="admin-tournament-team-card__danger"
+                                            type="button"
+                                            disabled={saving || loadingDraft}
+                                            onClick={() =>
+                                              void changeStatus(
+                                                team,
+                                                "withdrawn",
+                                              )
+                                            }
+                                          >
+                                            Retirer
+                                          </button>
+                                        )}
+                                      {editable && (
                                         <button
                                           className="admin-tournament-team-card__danger"
                                           type="button"
                                           disabled={saving || loadingDraft}
-                                          onClick={() =>
-                                            void changeStatus(team, "withdrawn")
-                                          }
+                                          onClick={() => void deleteTeam(team)}
                                         >
-                                          Retirer
+                                          Supprimer
                                         </button>
                                       )}
-                                    {editable && (
-                                      <button
-                                        className="admin-tournament-team-card__danger"
-                                        type="button"
-                                        disabled={saving || loadingDraft}
-                                        onClick={() => void deleteTeam(team)}
-                                      >
-                                        Supprimer
-                                      </button>
-                                    )}
                                     </div>
                                   </details>
                                 </td>
