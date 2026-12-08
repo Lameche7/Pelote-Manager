@@ -694,6 +694,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-player-route.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-player-route-cases.sql
+          python3 tests/sql/helloasso-tournament-provider-lock-load.py
       - name: Vérifier le retour joueur HelloAsso en test
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/helloasso-tournament-return.draft.sql
