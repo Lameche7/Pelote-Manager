@@ -102,6 +102,7 @@
     "supabase/functions/_shared/helloassoTournamentRefundOrder.ts",
     "supabase/functions/_shared/helloassoTournamentRefundReconciliation.ts",
     "supabase/functions/_shared/helloassoTournamentRefundReconciliationDatabase.ts",
+    "supabase/functions/_shared/helloassoTournamentRefundWorker.ts",
     "src/features/platform/budget/platformBudgetForecast.ts",
     "src/features/reservations/domain/booking.ts",
     "src/features/reservations/domain/calendar.ts",
