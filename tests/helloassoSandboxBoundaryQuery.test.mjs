@@ -40,48 +40,54 @@ const expected = {
 };
 
 for (const [scope, cases] of Object.entries(expected)) {
-  test(scope + " translates every operation with exact argument order", async () => {
-    assert.equal(catalog[scope].length, cases.length);
-    for (const [i, [name, ...constants]] of cases.entries()) {
-      const statement = catalog[scope][i];
-      const types = [...statement.matchAll(/\$\d+::([a-z]+)/g)].map(
-        (match) => match[1],
-      );
-      const args = types.map((_, index) => "fixture-" + index);
-      for (const [index, value] of constants) args[index] = value;
-      const kept = types
-        .map((type, index) => ({ type, index }))
-        .filter(({ index }) => !constants.some(([i]) => i === index));
-      const signature = kept
-        .map(({ type }, index) => "$" + (index + 1) + "::" + type)
-        .join(",");
-      const call = "pilotoki_payment_private." + name + "(" + signature + ")";
-      const target = statement.startsWith("select coalesce")
-        ? "select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb) as value from " +
-          call +
-          " c"
-        : "select " + call + " as value";
-      let calls = 0;
-      const query = create({
-        enabled: true,
-        environment: "sandbox",
-        scope,
-        execute: async (sql, params) => {
-          calls++;
-          assert.equal(sql, target);
-          assert.deepEqual(params, kept.map(({ index }) => args[index]));
-          return [{ value: "fixture" }];
-        },
-      });
-      assert.deepEqual(await query(statement, args), [{ value: "fixture" }]);
-      for (const [index] of constants) {
-        const invalid = [...args];
-        invalid[index] = "production";
-        await assert.rejects(query(statement, invalid));
+  test(
+    scope + " translates every operation with exact argument order",
+    async () => {
+      assert.equal(catalog[scope].length, cases.length);
+      for (const [i, [name, ...constants]] of cases.entries()) {
+        const statement = catalog[scope][i];
+        const types = [...statement.matchAll(/\$\d+::([a-z]+)/g)].map(
+          (match) => match[1],
+        );
+        const args = types.map((_, index) => "fixture-" + index);
+        for (const [index, value] of constants) args[index] = value;
+        const kept = types
+          .map((type, index) => ({ type, index }))
+          .filter(({ index }) => !constants.some(([i]) => i === index));
+        const signature = kept
+          .map(({ type }, index) => "$" + (index + 1) + "::" + type)
+          .join(",");
+        const call = "pilotoki_payment_private." + name + "(" + signature + ")";
+        const target = statement.startsWith("select coalesce")
+          ? "select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb) as value from " +
+            call +
+            " c"
+          : "select " + call + " as value";
+        let calls = 0;
+        const query = create({
+          enabled: true,
+          environment: "sandbox",
+          scope,
+          execute: async (sql, params) => {
+            calls++;
+            assert.equal(sql, target);
+            assert.deepEqual(
+              params,
+              kept.map(({ index }) => args[index]),
+            );
+            return [{ value: "fixture" }];
+          },
+        });
+        assert.deepEqual(await query(statement, args), [{ value: "fixture" }]);
+        for (const [index] of constants) {
+          const invalid = [...args];
+          invalid[index] = "production";
+          await assert.rejects(query(statement, invalid));
+        }
+        assert.equal(calls, 1);
       }
-      assert.equal(calls, 1);
-    }
-  });
+    },
+  );
 }
 
 test("all scopes reject other catalogs and disabled or production access", async () => {
@@ -97,7 +103,10 @@ test("all scopes reject other catalogs and disabled or production access", async
       if (other === scope) continue;
       for (const statement of statements) {
         await assert.rejects(
-          query(statement, [...statement.matchAll(/\$\d+::/g)].map(() => null)),
+          query(
+            statement,
+            [...statement.matchAll(/\$\d+::/g)].map(() => null),
+          ),
         );
       }
     }
