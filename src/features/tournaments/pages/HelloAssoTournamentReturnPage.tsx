@@ -49,7 +49,9 @@ function ReturnStatus({ attemptId }: { attemptId: string }) {
       <h1>Retour du paiement HelloAsso — test</h1>
       <p>Aucun règlement réel ni validation de votre inscription.</p>
       {loading && <p>Vérification du paiement…</p>}
-      {error && <p>Vérification indisponible. Connectez-vous puis réessayez.</p>}
+      {error && (
+        <p>Vérification indisponible. Connectez-vous puis réessayez.</p>
+      )}
       {payment?.status === "confirmed" && <h2>Paiement de test confirmé</h2>}
       {payment?.status === "refunded" && <h2>Paiement de test remboursé</h2>}
       {payment?.status === "not_completed" && (
