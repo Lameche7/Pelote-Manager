@@ -75,7 +75,9 @@ export function AdminTournamentPaymentCell({
   const allowed = payment.manual_methods.filter((key) => key in methods);
   const sources = Array.isArray(payment.sources) ? payment.sources : [];
   const sourceNames = sources.map((source) =>
-    Object.prototype.hasOwnProperty.call(sourceLabels, source) ? sourceLabels[source] : "À vérifier",
+    Object.prototype.hasOwnProperty.call(sourceLabels, source)
+      ? sourceLabels[source]
+      : "À vérifier",
   );
   const hasHelloAsso =
     sources.includes("helloasso") || Boolean(payment.helloasso_status);
