@@ -174,6 +174,41 @@ revoke all on function pilotoki_payment_private.user_sandbox_ha_inspection_key(u
 grant execute on function pilotoki_payment_private.user_sandbox_ha_inspection_key(uuid,uuid,text,uuid,bigint)
   to pilotoki_ha_sandbox_user;
 
+-- Read-only encrypted credential lookup for checkout and recovery.
+-- No token rotation, no payment writes, and no production credentials.
+create role pilotoki_ha_user_checkout_key_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+grant usage on schema pilotoki_payment_private,public to pilotoki_ha_user_checkout_key_owner;
+grant select(id,club_id,tournament_id,team_id,environment,organization_slug,credential_ref,status,checkout_intent_id)
+  on pilotoki_payment_private.helloasso_tournament_attempts to pilotoki_ha_user_checkout_key_owner;
+create policy ha_user_checkout_key_attempt_read on pilotoki_payment_private.helloasso_tournament_attempts
+  for select to pilotoki_ha_user_checkout_key_owner using (environment='sandbox');
+grant select(credential_ref,club_id,environment,organization_slug,disconnected_at,verified_at,charges_enabled,cash_in_compliance)
+  on pilotoki_payment_private.helloasso_connections to pilotoki_ha_user_checkout_key_owner;
+create policy ha_user_checkout_key_connection_read on pilotoki_payment_private.helloasso_connections
+  for select to pilotoki_ha_user_checkout_key_owner using (environment='sandbox');
+grant select(credential_ref,key_version,nonce,ciphertext,reconnect_required,refresh_claim,access_expires_at,refresh_expires_at)
+  on pilotoki_payment_private.helloasso_credentials to pilotoki_ha_user_checkout_key_owner;
+create policy ha_user_checkout_key_credential_read on pilotoki_payment_private.helloasso_credentials
+  for select to pilotoki_ha_user_checkout_key_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_connections h
+      where h.credential_ref=helloasso_credentials.credential_ref and h.environment='sandbox')
+  );
+grant select(club_id,environment,activity,provider)
+  on pilotoki_payment_private.activity_preferences to pilotoki_ha_user_checkout_key_owner;
+create policy ha_user_checkout_key_preference_read on pilotoki_payment_private.activity_preferences
+  for select to pilotoki_ha_user_checkout_key_owner using (environment='sandbox');
+grant select(id,tournament_id,status) on public.tournament_teams to pilotoki_ha_user_checkout_key_owner;
+grant select on public.tournaments to pilotoki_ha_user_checkout_key_owner;
+grant execute on function public.tournament_registration_is_open(uuid) to pilotoki_ha_user_checkout_key_owner;
+grant execute on function
+  pilotoki_payment_private.load_helloasso_checkout_credential(uuid,uuid,text,text,uuid),
+  pilotoki_payment_private.load_helloasso_inspection_credential(uuid,uuid,text,text,uuid,bigint)
+  to pilotoki_ha_user_checkout_key_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_checkout_key(uuid,uuid,text,uuid)
+  owner to pilotoki_ha_user_checkout_key_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_inspection_key(uuid,uuid,text,uuid,bigint)
+  owner to pilotoki_ha_user_checkout_key_owner;
+
 create function pilotoki_payment_private.user_sandbox_ha_prepare_refund(uuid,uuid,uuid,uuid,uuid)
 returns jsonb language sql security definer set search_path=''
 as $$
