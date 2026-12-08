@@ -109,20 +109,21 @@ export function AdminHelloAssoRefundPanel({
       </button>
       {!error &&
         history !== null &&
-        sources?.filter(
-          (source) =>
-            !history.some((entry) => entry.attemptId === source.attemptId),
-        ).map((source) => (
-        <button
-          key={source.attemptId}
-          type="button"
-          disabled={disabled}
-          onClick={() => setSelected(source)}
-        >
-          Préparer le remboursement de{" "}
-          {euros(source.amountCents)}
-        </button>
-      ))}
+        sources
+          ?.filter(
+            (source) =>
+              !history.some((entry) => entry.attemptId === source.attemptId),
+          )
+          .map((source) => (
+            <button
+              key={source.attemptId}
+              type="button"
+              disabled={disabled}
+              onClick={() => setSelected(source)}
+            >
+              Préparer le remboursement de {euros(source.amountCents)}
+            </button>
+          ))}
       <button type="button" onClick={onClose}>
         Fermer
       </button>
