@@ -16,6 +16,17 @@ export type HelloAssoRefundSource = {
   environment: "sandbox";
 };
 
+export type HelloAssoRefundHistory = HelloAssoRefundSource & {
+  refundId: string;
+  status:
+    | "requested"
+    | "submitting"
+    | "pending"
+    | "uncertain"
+    | "succeeded"
+    | "failed";
+};
+
 // Separate submission gate remains off until partner MFA is validated.
 const submissionAvailable: boolean = false;
 export const helloassoTournamentRefundService = {
@@ -41,6 +52,55 @@ export const helloassoTournamentRefundService = {
       throw new Error("Transmission non confirmée.");
     }
     return data.status;
+  },
+  async history(
+    scope: Omit<HelloAssoRefundScope, "attemptId">,
+  ): Promise<HelloAssoRefundHistory[]> {
+    if (
+      !available ||
+      ![scope.clubId, scope.tournamentId, scope.teamId].every((id) =>
+        uuid.test(id),
+      )
+    ) {
+      throw new Error("Historique indisponible.");
+    }
+    const { data, error } = await supabase.functions.invoke(
+      "helloasso-tournament-refund-history",
+      { body: { ...scope } },
+    );
+    if (error || !Array.isArray(data?.history) || data.history.length > 100) {
+      throw new Error("Historique indisponible.");
+    }
+    return data.history.map((row: HelloAssoRefundHistory) => {
+      if (
+        !row ||
+        typeof row.refundId !== "string" ||
+        !uuid.test(row.refundId) ||
+        typeof row.attemptId !== "string" ||
+        !uuid.test(row.attemptId) ||
+        row.environment !== "sandbox" ||
+        !Number.isSafeInteger(row.amountCents) ||
+        row.amountCents <= 0 ||
+        row.amountCents > 2147483647 ||
+        ![
+          "requested",
+          "submitting",
+          "pending",
+          "uncertain",
+          "succeeded",
+          "failed",
+        ].includes(row.status)
+      ) {
+        throw new Error("Historique invalide.");
+      }
+      return {
+        refundId: row.refundId,
+        attemptId: row.attemptId,
+        amountCents: row.amountCents,
+        status: row.status,
+        environment: "sandbox",
+      };
+    });
   },
   async list(
     scope: Omit<HelloAssoRefundScope, "attemptId">,
