@@ -560,7 +560,9 @@
     overflow-wrap: anywhere;
   }
 
-  .admin-tournament-team-table-card .admin-tournament-team-table td[data-label]::before {
+  .admin-tournament-team-table-card
+    .admin-tournament-team-table
+    td[data-label]::before {
     display: block;
     margin-bottom: 0.2rem;
     color: #526371;
