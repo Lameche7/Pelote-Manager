@@ -314,3 +314,31 @@ revoke all on function pilotoki_payment_private.user_sandbox_ha_refund_outcome(u
   from public,anon,authenticated,service_role,pilotoki_ha_sandbox_webhook,pilotoki_ha_sandbox_maintenance;
 grant execute on function pilotoki_payment_private.user_sandbox_ha_refund_outcome(uuid,uuid,uuid,text)
   to pilotoki_ha_sandbox_user;
+
+-- Refund submission results are not financial confirmation. This owner may
+-- only record pending or uncertain outcomes against an existing sandbox claim.
+create role pilotoki_ha_user_refund_outcome_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+grant usage on schema pilotoki_payment_private to pilotoki_ha_user_refund_outcome_owner;
+grant select(id,club_id,environment) on pilotoki_payment_private.helloasso_tournament_attempts
+  to pilotoki_ha_user_refund_outcome_owner;
+create policy ha_user_refund_outcome_attempt_read on pilotoki_payment_private.helloasso_tournament_attempts
+  for select to pilotoki_ha_user_refund_outcome_owner using (environment='sandbox');
+grant select(id,attempt_id,submission_id,status),update(status)
+  on pilotoki_payment_private.helloasso_tournament_refunds to pilotoki_ha_user_refund_outcome_owner;
+create policy ha_user_refund_outcome_read on pilotoki_payment_private.helloasso_tournament_refunds
+  for select to pilotoki_ha_user_refund_outcome_owner using (
+    exists(select 1 from pilotoki_payment_private.helloasso_tournament_attempts a
+      where a.id=attempt_id and a.environment='sandbox')
+  );
+create policy ha_user_refund_outcome_update on pilotoki_payment_private.helloasso_tournament_refunds
+  for update to pilotoki_ha_user_refund_outcome_owner
+  using (status in ('submitting','pending','uncertain') and
+    exists(select 1 from pilotoki_payment_private.helloasso_tournament_attempts a
+      where a.id=attempt_id and a.environment='sandbox'))
+  with check (status in ('pending','uncertain') and
+    exists(select 1 from pilotoki_payment_private.helloasso_tournament_attempts a
+      where a.id=attempt_id and a.environment='sandbox'));
+grant execute on function pilotoki_payment_private.save_helloasso_refund_submission_outcome(uuid,uuid,uuid,text,text)
+  to pilotoki_ha_user_refund_outcome_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_refund_outcome(uuid,uuid,uuid,text)
+  owner to pilotoki_ha_user_refund_outcome_owner;
