@@ -72,6 +72,7 @@ export type GeneratePlanningOptions = {
   minimumRestMinutes?: number;
   allowedSlotIdsByMatch?: ReadonlyMap<string, ReadonlySet<string>>;
   playerIdsByTeam?: ReadonlyMap<string, readonly string[]>;
+  repairUnscheduled?: boolean;
   iterations?: number;
   random?: () => number;
 };
@@ -416,6 +417,7 @@ export const generatePlanningProposal = ({
   minimumRestMinutes = 0,
   allowedSlotIdsByMatch,
   playerIdsByTeam,
+  repairUnscheduled = false,
   iterations = 250,
   random = Math.random,
 }: GeneratePlanningOptions): PlanningProposal => {
@@ -502,6 +504,66 @@ export const generatePlanningProposal = ({
     if (proposalIsBetter(candidate, best)) best = candidate;
     if (best.unscheduledMatchIds.length === 0 && best.quality.score === 100)
       break;
+  }
+  if (repairUnscheduled && best.unscheduledMatchIds.length > 0) {
+    // Bounded one-displacement repair, isolated to experimental callers.
+    const assignments = [...best.assignments];
+    const canPlace = (
+      match: PlanningMatch,
+      slot: PlanningSlot,
+      others: PlanningAssignment[],
+    ) =>
+      hasSufficientRest(
+        match,
+        slot,
+        others,
+        matchById,
+        slotById,
+        minimumRestMinutes,
+        playerIdsByTeam,
+      );
+    for (const matchId of best.unscheduledMatchIds) {
+      const match = matchById.get(matchId)!;
+      for (const slot of compatibleSlots.get(matchId) ?? []) {
+        const blockers = assignments.filter(
+          (entry) => !canPlace(match, slot, [entry]),
+        );
+        if (blockers.length > 1) continue;
+        const candidate = { matchId, slotId: slot.id };
+        if (blockers.length === 0) {
+          assignments.push(candidate);
+          break;
+        }
+        const blocker = blockers[0]!;
+        const others = assignments.filter((entry) => entry !== blocker);
+        const displaced = matchById.get(blocker.matchId)!;
+        const replacement = (compatibleSlots.get(displaced.id) ?? []).find(
+          (alternative) =>
+            canPlace(displaced, alternative, [...others, candidate]),
+        );
+        if (!replacement) continue;
+        assignments.splice(assignments.indexOf(blocker), 1, {
+          matchId: displaced.id,
+          slotId: replacement.id,
+        });
+        assignments.push(candidate);
+        break;
+      }
+    }
+    const scheduled = new Set(assignments.map((entry) => entry.matchId));
+    const unscheduledMatchIds = matches
+      .filter((match) => !scheduled.has(match.id))
+      .map((match) => match.id);
+    best = {
+      assignments,
+      unscheduledMatchIds,
+      diagnostics: buildDiagnostics(
+        matches,
+        unscheduledMatchIds,
+        compatibleSlotCount,
+      ),
+      quality: qualityFor(matches, assignments, matchById, slotById),
+    };
   }
   return best;
 };
