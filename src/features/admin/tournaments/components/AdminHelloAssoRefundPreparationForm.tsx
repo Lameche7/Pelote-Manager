@@ -128,7 +128,9 @@ export function AdminHelloAssoRefundPreparationForm({
               </button>
             </>
           ) : (
-            <p>Transmission désactivée en attente de validation du partenaire.</p>
+            <p>
+              Transmission désactivée en attente de validation du partenaire.
+            </p>
           )}
         </>
       )}
