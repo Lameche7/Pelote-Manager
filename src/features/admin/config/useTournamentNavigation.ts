@@ -13,11 +13,14 @@ export function useTournamentNavigation(
   clubId: string | undefined,
   enabled: boolean,
   scoped = false,
+  leaseRevision = 0,
 ) {
   const [hasTournament, setHasTournament] = useState(false);
   useEffect(() => {
-    setHasTournament(false);
-    if (!clubId || !enabled) return;
+    if (!clubId || !enabled) {
+      setHasTournament(false);
+      return;
+    }
     let active = true;
     let revision = 0;
     const service = scoped
@@ -43,7 +46,7 @@ export function useTournamentNavigation(
       window.removeEventListener(tournamentNavigationChanged, refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [clubId, enabled, scoped]);
+  }, [clubId, enabled, scoped, leaseRevision]);
   return hasTournament;
 }
 
