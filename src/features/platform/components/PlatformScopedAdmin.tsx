@@ -170,13 +170,14 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
       isProgressiveAdminLinkVisible(link.to, modules, hasTournament),
   );
   const path = location.pathname;
-  const labOpen = new URLSearchParams(location.search).get("planningLab") === "1";
+  const labOpen =
+    new URLSearchParams(location.search).get("planningLab") === "1";
   const canOpenLab = modules.tournaments && modules.tournamentPlanning;
   const labPath = `${ROUTES.adminTournamentPlanning}?club=${encodeURIComponent(slug)}&planningLab=1`;
   const currentLabel =
     labOpen && canOpenLab && path === ROUTES.adminTournamentPlanning
       ? "Laboratoire de planification"
-      : links.find((link) => link.to === path)?.label ?? "Administration";
+      : (links.find((link) => link.to === path)?.label ?? "Administration");
   return (
     <div className="admin-shell">
       <div className="admin-shell__mobile-bar">
