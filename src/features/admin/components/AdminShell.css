@@ -4,7 +4,7 @@
   --admin-border: #e0e6eb;
   --admin-ink: #172a37;
   --admin-muted: #526371;
-  --admin-sidebar: #102d26;
+  --admin-sidebar: var(--navigation-surface, #102d26);
   --admin-sidebar-text: #d3e2dc;
   --admin-sidebar-muted: #a7c3b9;
   --admin-focus: #ffd166;
@@ -162,7 +162,7 @@
     padding: 0.65rem 0.8rem;
     border-bottom: 1px solid rgb(255 255 255 / 10%);
     color: #fff;
-    background: rgb(16 45 38 / 98%);
+    background: var(--admin-sidebar);
     box-shadow: 0 0.35rem 1rem rgb(16 45 38 / 16%);
     backdrop-filter: blur(10px);
   }
