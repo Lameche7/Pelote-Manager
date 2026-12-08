@@ -50,7 +50,8 @@ export async function handleHelloAssoTournamentRefundRequest(
     const { clubId, tournamentId, teamId, attemptId } = body;
     if (
       Object.keys(body).some(
-        (key) => !["clubId", "tournamentId", "teamId", "attemptId"].includes(key),
+        (key) =>
+          !["clubId", "tournamentId", "teamId", "attemptId"].includes(key),
       ) ||
       typeof clubId !== "string" ||
       !uuid.test(clubId) ||
