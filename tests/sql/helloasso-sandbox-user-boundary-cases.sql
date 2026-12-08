@@ -214,4 +214,68 @@ begin
   then raise exception 'Restricted preference activation failed'; end if;
 end;
 $$;
+-- Full synthetic refund lifecycle through restricted user-facing wrappers.
+reset role;
+update pilotoki_payment_private.helloasso_connections set refunds_enabled=true
+  where credential_ref=current_setting('pilotoki.test_user_cred')::uuid;
+update pilotoki_payment_private.helloasso_tournament_attempts
+  set status='paid',order_id=998782,payment_id=998783,paid_at=clock_timestamp()
+  where id=current_setting('pilotoki.test_user_attempt')::uuid;
+set local role pilotoki_ha_sandbox_user;
+do $$
+declare
+  actor uuid:='20000000-0000-0000-0000-000000000001';
+  club uuid:='00000000-0000-0000-0000-000000000002';
+  tour uuid:=current_setting('pilotoki.test_user_tour')::uuid;
+  team uuid:=current_setting('pilotoki.test_user_team')::uuid;
+  attempt uuid:=current_setting('pilotoki.test_user_attempt')::uuid;
+  refund uuid;
+  submission uuid;
+  result jsonb;
+begin
+  if pilotoki_payment_private.user_sandbox_ha_refund_sources(actor,club,tour,team)
+    is distinct from jsonb_build_array(jsonb_build_object('attempt_id',attempt,'amount_cents',3000,'environment','sandbox'))
+    or pilotoki_payment_private.user_sandbox_ha_refund_history(actor,club,tour,team) is distinct from '[]'::jsonb
+  then raise exception 'Restricted refund read failed'; end if;
+  if pilotoki_payment_private.user_sandbox_ha_prepare_refund(gen_random_uuid(),club,tour,team,attempt) is not null
+    or pilotoki_payment_private.user_sandbox_ha_prepare_refund(actor,club,tour,gen_random_uuid(),attempt) is not null
+  then raise exception 'Restricted refund authorization failed'; end if;
+  result:=pilotoki_payment_private.user_sandbox_ha_prepare_refund(actor,club,tour,team,attempt);
+  refund:=(result->>'refund_id')::uuid;
+  if refund is null or result->>'action' is distinct from 'prepared' or result->>'amount_cents' is distinct from '3000'
+  then raise exception 'Restricted refund preparation failed: %',result; end if;
+  result:=pilotoki_payment_private.user_sandbox_ha_prepare_refund(actor,club,tour,team,attempt);
+  if result->>'action' is distinct from 'reconcile' or result->>'refund_id' is distinct from refund::text
+    or pilotoki_payment_private.user_sandbox_ha_refund_sources(actor,club,tour,team) is distinct from '[]'::jsonb
+  then raise exception 'Restricted duplicate refund preparation'; end if;
+  result:=pilotoki_payment_private.user_sandbox_ha_claim_refund(refund,actor,club);
+  submission:=(result->>'submission_id')::uuid;
+  if submission is null or result->>'amount_cents' is distinct from '3000'
+    or pilotoki_payment_private.user_sandbox_ha_claim_refund(refund,actor,club) is not null
+  then raise exception 'Restricted one-shot refund claim failed'; end if;
+  if pilotoki_payment_private.user_sandbox_ha_refund_key(refund,submission,actor,club)
+    is distinct from jsonb_build_object('key_version','ci-v1','nonce',repeat('A',16),'ciphertext',repeat('B',32))
+    or pilotoki_payment_private.user_sandbox_ha_refund_key(refund,gen_random_uuid(),actor,club) is not null
+    or pilotoki_payment_private.user_sandbox_ha_refund_key(refund,submission,gen_random_uuid(),club) is not null
+  then raise exception 'Restricted refund credential scope failed'; end if;
+  if pilotoki_payment_private.user_sandbox_ha_refund_outcome(refund,submission,club,'succeeded')
+    or pilotoki_payment_private.user_sandbox_ha_refund_outcome(refund,gen_random_uuid(),club,'uncertain')
+  then raise exception 'Unauthorized refund outcome accepted'; end if;
+  if not pilotoki_payment_private.user_sandbox_ha_refund_outcome(refund,submission,club,'uncertain')
+    or not pilotoki_payment_private.user_sandbox_ha_refund_outcome(refund,submission,club,'uncertain')
+  then raise exception 'Restricted refund outcome persistence failed'; end if;
+  if pilotoki_payment_private.user_sandbox_ha_refund_key(refund,submission,actor,club) is not null
+    or pilotoki_payment_private.user_sandbox_ha_claim_refund(refund,actor,club) is not null
+    or pilotoki_payment_private.user_sandbox_ha_refund_history(actor,club,tour,team)->0->>'status' is distinct from 'uncertain'
+  then raise exception 'Ambiguous refund could be retried or history lost'; end if;
+end;
+$$;
+reset role;
+do $$
+begin
+  if not exists(select 1 from pilotoki_payment_private.helloasso_tournament_attempts
+    where id=current_setting('pilotoki.test_user_attempt')::uuid and status='paid' and amount_cents=3000)
+  then raise exception 'Refund submission modified original payment'; end if;
+end;
+$$;
 rollback;
