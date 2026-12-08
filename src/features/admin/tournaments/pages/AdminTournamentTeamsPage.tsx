@@ -1030,13 +1030,13 @@ export function AdminTournamentTeamsPage({
                           ) : (
                             seriesTeams.map((team) => (
                               <tr key={team.id}>
-                                <td className="admin-tournament-team-table__team">
+                                <td className="admin-tournament-team-table__team" data-label="Équipe">
                                   <strong>{playerName(team)}</strong>
                                   {team.comments && (
                                     <small>{team.comments}</small>
                                   )}
                                 </td>
-                                <td>
+                                <td data-label="Club(s)">
                                   {teamClubNames(team).length > 0 ? (
                                     teamClubNames(team).map((clubName) => (
                                       <small key={clubName}>{clubName}</small>
@@ -1045,7 +1045,7 @@ export function AdminTournamentTeamsPage({
                                     <small>Non renseigné</small>
                                   )}
                                 </td>
-                                <td className="admin-tournament-team-table__contacts">
+                                <td className="admin-tournament-team-table__contacts" data-label="Coordonnées joueurs">
                                   {team.players.map((player) => (
                                     <div key={player.role}>
                                       <strong>
@@ -1075,7 +1075,7 @@ export function AdminTournamentTeamsPage({
                                     </div>
                                   ))}
                                 </td>
-                                <td>
+                                <td data-label="Disponibilités">
                                   <strong>
                                     {availabilitySummary(team, data)}
                                   </strong>
@@ -1084,10 +1084,10 @@ export function AdminTournamentTeamsPage({
                                     {team.weekendAvailabilitySlotCount}
                                   </small>
                                 </td>
-                                <td>
+                                <td data-label="Origine">
                                   {team.submittedBy ? "En ligne" : "Admin"}
                                 </td>
-                                <td>
+                                <td data-label="Statut">
                                   <span
                                     className={`admin-tournament-team-status admin-tournament-team-status--${team.status}`}
                                   >
@@ -1095,7 +1095,7 @@ export function AdminTournamentTeamsPage({
                                   </span>
                                 </td>
                                 {financeClubId && (
-                                  <td>
+                                  <td data-label="Règlement">
                                     {paymentsByTeam.has(team.id) ? (
                                       <AdminTournamentPaymentCell
                                         key={`${selectedId}:${team.id}`}
@@ -1116,8 +1116,10 @@ export function AdminTournamentTeamsPage({
                                     )}
                                   </td>
                                 )}
-                                <td>
-                                  <div className="admin-tournament-team-table__actions">
+                                <td data-label="Actions">
+                                  <details className="admin-tournament-team-table__action-menu">
+                                    <summary>Actions</summary>
+                                    <div className="admin-tournament-team-table__actions">
                                     {editable &&
                                       team.status !== "withdrawn" && (
                                         <button
@@ -1164,7 +1166,8 @@ export function AdminTournamentTeamsPage({
                                         Supprimer
                                       </button>
                                     )}
-                                  </div>
+                                    </div>
+                                  </details>
                                 </td>
                               </tr>
                             ))
