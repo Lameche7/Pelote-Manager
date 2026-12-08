@@ -27,7 +27,11 @@ export async function runSandboxHelloAssoRefundWorker(config: {
     [config.limit],
   );
   const value = rows[0]?.value;
-  if (rows.length !== 1 || !Array.isArray(value) || value.length > config.limit) {
+  if (
+    rows.length !== 1 ||
+    !Array.isArray(value) ||
+    value.length > config.limit
+  ) {
     throw new Error("Invalid refund batch");
   }
   const claims = value.map((row: unknown) => {
