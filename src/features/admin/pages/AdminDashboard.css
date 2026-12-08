@@ -487,3 +487,43 @@
 .admin-dashboard__shortcuts a:hover {
   background: var(--admin-canvas);
 }
+
+.admin-dashboard__action-list {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+}
+
+.admin-dashboard__action-list > a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+  color: var(--admin-ink);
+  text-decoration: none;
+}
+
+.admin-dashboard__action-list > a:hover {
+  background: var(--admin-canvas);
+}
+
+.admin-dashboard__action-list strong {
+  color: var(--brand-green);
+  font-size: 1.25rem;
+}
+
+.admin-dashboard__action-list > p {
+  margin: 0;
+  color: var(--admin-muted);
+}
+
+.admin-dashboard__action-list a:focus-visible,
+.admin-dashboard__shortcuts a:focus-visible,
+.admin-dashboard__tournament a:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 3px;
+}
