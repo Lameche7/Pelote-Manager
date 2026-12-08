@@ -239,7 +239,7 @@ function ClubAdminNavigation({
         <AdminBlockedFinalsAlerts />
       )}
       {routeEnabled(location.pathname) ? (
-        <Outlet />
+        <Outlet context={modules} />
       ) : (
         <p role="alert">Cette fonctionnalité n’est pas activée pour ce club.</p>
       )}
