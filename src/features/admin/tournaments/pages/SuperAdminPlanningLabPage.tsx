@@ -3,6 +3,11 @@ import { createPlatformTournamentAdminService } from "../services/tournamentAdmi
 import type { TournamentSummary } from "../services/tournamentAdminService";
 import { loadPlanningLabTournament } from "../services/planningLabService";
 import { simulatePlanningLab } from "@/features/tournaments/domain/planningLab";
+import {
+  buildClubAffiliationMap,
+  displayPoolClubName,
+  getPoolClubMetric,
+} from "@/features/tournaments/domain/poolEngine";
 
 type Snapshot = Awaited<ReturnType<typeof loadPlanningLabTournament>>;
 type Simulation = ReturnType<typeof simulatePlanningLab>;
@@ -88,6 +93,9 @@ export function SuperAdminPlanningLabPage({
       item.planning.teams.map((team) => [team.id, team.label] as const),
     ),
   );
+  const poolTeams = snapshots.flatMap((item) => item.pools.teams);
+  const poolTeamById = new Map(poolTeams.map((team) => [team.id, team]));
+  const affiliations = buildClubAffiliationMap(poolTeams);
   const slotById = new Map(result?.slots.map((slot) => [slot.id, slot]));
   const assignmentByMatch = new Map(
     result?.proposal.assignments.map((entry) => [entry.matchId, entry.slotId]),
@@ -181,9 +189,30 @@ export function SuperAdminPlanningLabPage({
                       }{" "}
                       — Poule {pool.displayOrder + 1}
                     </h4>
+                    <p>
+                      {
+                        getPoolClubMetric(pool, affiliations)
+                          .representedClubCount
+                      }{" "}
+                      club(s) représenté(s) ·{" "}
+                      {getPoolClubMetric(pool, affiliations).duplicatePairCount}{" "}
+                      paire(s) d’équipes partageant un club (cumul par club)
+                    </p>
                     <ul>
                       {pool.teams.map((team) => (
-                        <li key={team.teamId}>{teamLabels.get(team.teamId)}</li>
+                        <li key={team.teamId}>
+                          {poolTeamById
+                            .get(team.teamId)
+                            ?.players.map((player, index) => (
+                              <span key={index}>
+                                {index > 0 ? " / " : ""}
+                                {player.firstName} {player.lastName} (
+                                {displayPoolClubName(player.clubName) ||
+                                  "Sans club renseigné"}
+                                )
+                              </span>
+                            )) ?? teamLabels.get(team.teamId)}
+                        </li>
                       ))}
                     </ul>
                     <ul>

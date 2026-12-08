@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   buildClubAffiliationMap,
+  displayPoolClubName,
   generateOptimizedPools,
   getPoolClubMetric,
   getSeriesClubMetric,
@@ -107,4 +108,40 @@ test("les interfaces demandent et affichent le club", async () => {
   assert.match(poolPage, /clubNames: team\.clubNames/);
   assert.match(service, /get_public_tournament_v2/);
   assert.match(service, /save_my_tournament_registration_v4/);
+});
+
+test("les variantes de Morlaas comptent comme un seul club", () => {
+  const aliases = [
+    "MPC",
+    "Morlaas",
+    "Morlaàs Pelotari Club",
+    "PELOTARIS CLUB MORLAAS",
+    "Morlaas PC",
+  ];
+  for (const alias of aliases) {
+    assert.equal(displayPoolClubName(alias), "Morlaàs Pelotari Club");
+  }
+  const teams = [
+    { id: "a", clubNames: aliases },
+    { id: "b", clubNames: ["MPC"] },
+    { id: "c", clubNames: ["Serres-Morlaàs"] },
+    { id: "d", clubNames: ["Aucun", "RAS", "-", "Non licencié"] },
+  ];
+  const affiliations = buildClubAffiliationMap(teams);
+  assert.equal(affiliations.get("a").length, 1);
+  assert.deepEqual(affiliations.get("d"), []);
+  assert.notDeepEqual(affiliations.get("a"), affiliations.get("c"));
+  const metric = getPoolClubMetric(
+    {
+      key: "p1",
+      seriesId: "s1",
+      displayOrder: 0,
+      targetSize: 4,
+      teams: teams.map((team) => ({ teamId: team.id })),
+    },
+    affiliations,
+  );
+  assert.equal(metric.representedClubCount, 2);
+  assert.equal(metric.duplicatePairCount, 1);
+  assert.equal(metric.maxTeamsPerClub, 2);
 });

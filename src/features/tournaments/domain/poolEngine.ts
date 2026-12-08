@@ -55,8 +55,64 @@ export type ClubAffiliations = ReadonlyMap<string, readonly string[]>;
 const compatibilityKey = (left: string, right: string) =>
   left < right ? `${left}|${right}` : `${right}|${left}`;
 
+const clubNameKey = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("fr-FR")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const clubAliases = new Map<string, string>([
+  ["mpc", "Morlaàs Pelotari Club"],
+  ["morlaas", "Morlaàs Pelotari Club"],
+  ["morlaas pc", "Morlaàs Pelotari Club"],
+  ["morlaas pelotari club", "Morlaàs Pelotari Club"],
+  ["morlaas pelotaris club", "Morlaàs Pelotari Club"],
+  ["pelotari club morlaas", "Morlaàs Pelotari Club"],
+  ["pelotaris club morlaas", "Morlaàs Pelotari Club"],
+  ["pcl", "Pelotari Club Lourdais"],
+  ["pc lourdais", "Pelotari Club Lourdais"],
+  ["pelotari club lourdais", "Pelotari Club Lourdais"],
+  ["pelotaris club lourdais", "Pelotari Club Lourdais"],
+  ["lourdes", "Pelotari Club Lourdais"],
+  ["lescar", "Lescar Pelotari Club"],
+  ["lescar pelotari club", "Lescar Pelotari Club"],
+  ["billere", "Billère Pelotari Club"],
+  ["billere pc", "Billère Pelotari Club"],
+  ["billere pelotari club", "Billère Pelotari Club"],
+  ["section paloise", "Section Paloise"],
+  ["section paloise pelote", "Section Paloise"],
+  ["bizanos", "Avenir de Bizanos"],
+  ["avenir de bizanos", "Avenir de Bizanos"],
+  ["avenir bizanos", "Avenir de Bizanos"],
+]);
+
+const noClubNames = new Set([
+  "",
+  "aucun",
+  "sans",
+  "sans club",
+  "sens club",
+  "pas de club",
+  "non licencie",
+  "non licenciee",
+  "ras",
+  "neant",
+  "n c",
+  "n a",
+  "na",
+  "so",
+]);
+
+export const displayPoolClubName = (value: string) => {
+  const key = clubNameKey(value);
+  if (noClubNames.has(key)) return "";
+  return clubAliases.get(key) ?? value.trim().replace(/\s+/g, " ");
+};
+
 const normalizeClubName = (value: string) =>
-  value.trim().toLocaleLowerCase("fr-FR");
+  clubNameKey(displayPoolClubName(value));
 
 const distinctClubNames = (values: readonly string[]) => [
   ...new Set(values.map(normalizeClubName).filter(Boolean)),
