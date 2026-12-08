@@ -15,7 +15,15 @@ const eligibleStatuses = new Set([
   "planning_generated",
 ]);
 
-export function SuperAdminPlanningLabPage({ clubId }: { clubId: string }) {
+export function SuperAdminPlanningLabPage({
+  clubId,
+  ensureAuthorization,
+  leaseRevision,
+}: {
+  clubId: string;
+  ensureAuthorization: () => Promise<void>;
+  leaseRevision: number;
+}) {
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
@@ -29,18 +37,24 @@ export function SuperAdminPlanningLabPage({ clubId }: { clubId: string }) {
       .list()
       .then((items) => {
         if (active) {
+          setError("");
           setTournaments(
             items.filter((item) => eligibleStatuses.has(item.status)),
           );
         }
       })
-      .catch(() => {
-        if (active) setError("Impossible de charger les tournois.");
+      .catch((reason: unknown) => {
+        if (active)
+          setError(
+            reason instanceof Error
+              ? `Impossible de charger les tournois : ${reason.message}`
+              : "Impossible de charger les tournois.",
+          );
       });
     return () => {
       active = false;
     };
-  }, [clubId]);
+  }, [clubId, leaseRevision]);
 
   const reset = () => {
     setSnapshots([]);
@@ -53,6 +67,7 @@ export function SuperAdminPlanningLabPage({ clubId }: { clubId: string }) {
     reset();
     setBusy(true);
     try {
+      await ensureAuthorization();
       const loaded = await Promise.all(
         selected.map((id) => loadPlanningLabTournament(clubId, id)),
       );
