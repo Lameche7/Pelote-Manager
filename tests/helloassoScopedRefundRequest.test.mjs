@@ -81,7 +81,10 @@ test("denied and repeated requests preserve authoritative database result", asyn
     [{ action: "reconcile", refund_id: refundId }, 200],
     [{ action: "succeeded", refund_id: refundId }, 503],
   ]) {
-    const result = await handle(request(), deps({ prepare: async () => value }));
+    const result = await handle(
+      request(),
+      deps({ prepare: async () => value }),
+    );
     assert.equal(result.status, status);
     if (status === 200) {
       assert.deepEqual(await result.json(), { status: "reconcile", refundId });
@@ -92,5 +95,7 @@ test("denied and repeated requests preserve authoritative database result", asyn
 test("adapter rejects invalid scope and ambiguous database response", async () => {
   const db = createHelloAssoScopedRefundDatabase(async () => []);
   await assert.rejects(db.prepare(...ids.slice(0, 5)));
-  await assert.rejects(db.prepare("invalid", clubId, tournamentId, teamId, attemptId));
+  await assert.rejects(
+    db.prepare("invalid", clubId, tournamentId, teamId, attemptId),
+  );
 });
