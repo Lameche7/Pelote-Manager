@@ -60,6 +60,7 @@
     "supabase/functions/_shared/helloassoConnectionRequest.ts",
     "supabase/functions/_shared/helloassoPrivateDatabase.ts",
     "supabase/functions/_shared/helloassoActivityPreferencesDatabase.ts",
+    "supabase/functions/_shared/helloassoActivityPreferencesRequest.ts",
     "supabase/functions/_shared/helloassoConnectionService.ts",
     "supabase/functions/_shared/helloassoVerifierEnvelope.ts",
     "supabase/functions/_shared/helloassoProviderDependencies.ts",
