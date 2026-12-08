@@ -70,6 +70,8 @@ export type GeneratePlanningOptions = {
   slots: PlanningSlot[];
   availability: TeamPlanningAvailability[];
   minimumRestMinutes?: number;
+  allowedSlotIdsByMatch?: ReadonlyMap<string, ReadonlySet<string>>;
+  playerIdsByTeam?: ReadonlyMap<string, readonly string[]>;
   iterations?: number;
   random?: () => number;
 };
@@ -171,17 +173,33 @@ const hasSufficientRest = (
   matchById: Map<string, PlanningMatch>,
   slotById: Map<string, PlanningSlot>,
   minimumRestMinutes: number,
+  playerIdsByTeam?: ReadonlyMap<string, readonly string[]>,
 ) => {
   const candidate = slotRange(slot);
   const teams = new Set(matchTeams(match));
+  const players = new Set(
+    matchTeams(match).flatMap((teamId) => playerIdsByTeam?.get(teamId) ?? []),
+  );
 
   for (const assignment of assignments) {
     const otherMatch = matchById.get(assignment.matchId);
     const otherSlot = slotById.get(assignment.slotId);
     if (!otherMatch || !otherSlot) continue;
-    if (!matchTeams(otherMatch).some((teamId) => teams.has(teamId))) continue;
-
     const other = slotRange(otherSlot);
+    if (
+      slot.resourceId === otherSlot.resourceId &&
+      candidate.start < other.end &&
+      candidate.end > other.start
+    ) {
+      return false;
+    }
+    const sharedTeam = matchTeams(otherMatch).some((teamId) =>
+      teams.has(teamId),
+    );
+    const sharedPlayer = matchTeams(otherMatch).some((teamId) =>
+      (playerIdsByTeam?.get(teamId) ?? []).some((id) => players.has(id)),
+    );
+    if (!sharedTeam && !sharedPlayer) continue;
     const gap =
       candidate.start >= other.end
         ? candidate.start - other.end
@@ -320,6 +338,8 @@ export const validatePlanning = ({
   availability,
   assignments,
   minimumRestMinutes = 0,
+  allowedSlotIdsByMatch,
+  playerIdsByTeam,
 }: Omit<GeneratePlanningOptions, "iterations" | "random"> & {
   assignments: PlanningAssignment[];
 }): PlanningValidation => {
@@ -349,6 +369,12 @@ export const validatePlanning = ({
       const teamB = availabilityMap.get(match.teamBId) ?? new Set<string>();
       if (!teamA.has(key) || !teamB.has(key)) valid = false;
       if (
+        allowedSlotIdsByMatch &&
+        !allowedSlotIdsByMatch.get(match.id)?.has(slot.id)
+      ) {
+        valid = false;
+      }
+      if (
         valid &&
         !hasSufficientRest(
           match,
@@ -357,6 +383,7 @@ export const validatePlanning = ({
           matchById,
           slotById,
           minimumRestMinutes,
+          playerIdsByTeam,
         )
       ) {
         valid = false;
@@ -387,6 +414,8 @@ export const generatePlanningProposal = ({
   slots,
   availability,
   minimumRestMinutes = 0,
+  allowedSlotIdsByMatch,
+  playerIdsByTeam,
   iterations = 250,
   random = Math.random,
 }: GeneratePlanningOptions): PlanningProposal => {
@@ -396,7 +425,11 @@ export const generatePlanningProposal = ({
   const compatibleSlots = new Map(
     matches.map((match) => [
       match.id,
-      compatibleSlotsForMatch(match, slots, availabilityMap),
+      compatibleSlotsForMatch(match, slots, availabilityMap).filter(
+        (slot) =>
+          !allowedSlotIdsByMatch ||
+          allowedSlotIdsByMatch.get(match.id)?.has(slot.id),
+      ),
     ]),
   );
   const compatibleSlotCount = new Map(
@@ -427,6 +460,7 @@ export const generatePlanningProposal = ({
             matchById,
             slotById,
             minimumRestMinutes,
+            playerIdsByTeam,
           ),
         )
         .map((slot) => ({

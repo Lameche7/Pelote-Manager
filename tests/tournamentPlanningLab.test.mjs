@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  generatePlanningProposal,
+  validatePlanning,
+} from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
+import { simulatePlanningLab } from "../.test-dist/src/features/tournaments/domain/planningLab.js";
+
+const slot = (id, resourceId, startsAt, endsAt) => ({
+  id,
+  resourceId,
+  resourceName: resourceId,
+  date: "2027-01-05",
+  startsAt,
+  endsAt,
+});
+
+const matches = [
+  {
+    id: "m1",
+    poolId: "p1",
+    seriesId: "s1",
+    teamAId: "a",
+    teamBId: "b",
+    displayOrder: 0,
+  },
+  {
+    id: "m2",
+    poolId: "p2",
+    seriesId: "s2",
+    teamAId: "c",
+    teamBId: "d",
+    displayOrder: 0,
+  },
+];
+
+const fixture = (slots) => ({
+  matches,
+  slots,
+  availability: ["a", "b", "c", "d"].map((teamId) => ({
+    teamId,
+    slots,
+  })),
+  allowedSlotIdsByMatch: new Map([
+    ["m1", new Set([slots[0].id])],
+    ["m2", new Set([slots[1].id])],
+  ]),
+  iterations: 3,
+});
+
+test("un joueur commun ne joue pas simultanement sur deux installations", () => {
+  const options = {
+    ...fixture([
+      slot("x", "trinquet", "17:00", "18:00"),
+      slot("y", "mur", "17:30", "18:30"),
+    ]),
+    playerIdsByTeam: new Map([
+      ["a", ["player-1"]],
+      ["c", ["player-1"]],
+    ]),
+  };
+  assert.equal(generatePlanningProposal(options).assignments.length, 1);
+  assert.equal(
+    validatePlanning({
+      ...options,
+      assignments: [
+        { matchId: "m1", slotId: "x" },
+        { matchId: "m2", slotId: "y" },
+      ],
+    }).valid,
+    false,
+  );
+});
+
+test("deux joueurs distincts peuvent jouer simultanement sur deux terrains", () => {
+  const options = fixture([
+    slot("x", "trinquet", "17:00", "18:00"),
+    slot("y", "mur", "17:30", "18:30"),
+  ]);
+  assert.equal(generatePlanningProposal(options).assignments.length, 2);
+});
+
+test("deux identifiants de creneau ne permettent pas de doubler un terrain", () => {
+  const options = fixture([
+    slot("x", "trinquet", "17:00", "18:00"),
+    slot("y", "trinquet", "17:30", "18:30"),
+  ]);
+  assert.equal(generatePlanningProposal(options).assignments.length, 1);
+  assert.equal(
+    validatePlanning({
+      ...options,
+      assignments: [
+        { matchId: "m1", slotId: "x" },
+        { matchId: "m2", slotId: "y" },
+      ],
+    }).valid,
+    false,
+  );
+});
+
+test("une partie ne peut pas emprunter un creneau de l autre tournoi", () => {
+  const options = fixture([
+    slot("x", "trinquet", "17:00", "18:00"),
+    slot("y", "mur", "18:00", "19:00"),
+  ]);
+  assert.equal(
+    validatePlanning({
+      ...options,
+      assignments: [{ matchId: "m1", slotId: "y" }],
+    }).valid,
+    false,
+  );
+});
+
+const tournament = (id, resourceId, slots) => {
+  const teams = ["a", "b", "c"].map((suffix) => ({
+    id: id + suffix,
+    seriesId: id + "-series",
+    clubNames: [],
+  }));
+  return {
+    id,
+    pools: {
+      series: [{ id: id + "-series", name: id, teams }],
+      pairings: [],
+      iterationsPerSeries: 2,
+    },
+    slots: slots.map((entry) => ({ ...entry, resourceId })),
+    availability: teams.map((team) => ({ teamId: team.id, slots })),
+    playerIdsByTeam: new Map([[teams[0].id, ["shared-player"]]]),
+  };
+};
+
+test("le laboratoire conserve toutes les equipes et ne modifie pas les entrees", () => {
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+    slot("4", "court", "20:00", "21:00"),
+  ];
+  const inputs = [
+    tournament("a", "trinquet", slots),
+    tournament("b", "mur", slots),
+  ];
+  const original = JSON.stringify(inputs);
+  const result = simulatePlanningLab(inputs, {
+    rounds: 2,
+    iterations: 10,
+  });
+  assert.equal(result.matches.length, 6);
+  assert.equal(result.poolsByTournament.size, 2);
+  assert.equal(result.validation.valid, true);
+  assert.equal(JSON.stringify(inputs), original);
+  assert.equal(new Set(result.slots.map((entry) => entry.id)).size, 8);
+  assert.equal(
+    result.proposal.assignments.length +
+      result.proposal.unscheduledMatchIds.length,
+    6,
+  );
+});
+
+test("le laboratoire refuse une selection dupliquee", () => {
+  const input = tournament("a", "trinquet", []);
+  assert.throws(() => simulatePlanningLab([input, input]), /invalide/);
+});

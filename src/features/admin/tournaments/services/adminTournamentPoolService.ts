@@ -75,7 +75,7 @@ const fail = (error: unknown, fallback: string): never => {
   throw new Error(getSupabaseErrorMessage(error, fallback));
 };
 
-const mapWorkspace = (value: unknown): TournamentPoolWorkspace => {
+export const mapPoolWorkspace = (value: unknown): TournamentPoolWorkspace => {
   const root = (value ?? {}) as Row;
   const tournament = (root.tournament ?? {}) as Row;
 
@@ -157,7 +157,7 @@ export const adminTournamentPoolService = {
       },
     );
     if (error) fail(error, "Impossible de charger le moteur de poules.");
-    return mapWorkspace(data);
+    return mapPoolWorkspace(data);
   },
 
   async save(

@@ -19,6 +19,7 @@ import { isAdminRouteEnabled } from "@/features/admin/config/clubModuleNavigatio
 import { ROUTES } from "@/shared/config";
 import { PlatformScopedDashboard } from "./PlatformScopedDashboard";
 import { AdminTournamentPoolsPage } from "@/features/admin/tournaments/pages/AdminTournamentPoolsPage";
+import { SuperAdminPlanningLabPage } from "@/features/admin/tournaments/pages/SuperAdminPlanningLabPage";
 import { AdminTournamentPlanningPage } from "@/features/admin/tournaments/pages/AdminTournamentPlanningPage";
 import { AdminPaymentSettingsPage } from "@/features/admin/pages/AdminPaymentSettingsPage";
 import { AdminTournamentAccountsPage } from "@/features/admin/tournaments/pages/AdminTournamentAccountsPage";
@@ -169,8 +170,14 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
       isProgressiveAdminLinkVisible(link.to, modules, hasTournament),
   );
   const path = location.pathname;
+  const labOpen =
+    new URLSearchParams(location.search).get("planningLab") === "1";
+  const canOpenLab = modules.tournaments && modules.tournamentPlanning;
+  const labPath = `${ROUTES.adminTournamentPlanning}?club=${encodeURIComponent(slug)}&planningLab=1`;
   const currentLabel =
-    links.find((link) => link.to === path)?.label ?? "Administration";
+    labOpen && canOpenLab && path === ROUTES.adminTournamentPlanning
+      ? "Laboratoire de planification"
+      : (links.find((link) => link.to === path)?.label ?? "Administration");
   return (
     <div className="admin-shell">
       <div className="admin-shell__mobile-bar">
@@ -221,6 +228,15 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
               {link.label}
             </NavLink>
           ))}
+          {canOpenLab && hasTournament && (
+            <NavLink
+              className="admin-shell__link"
+              to={labPath}
+              onClick={() => setMobileNavigationOpen(false)}
+            >
+              Laboratoire de planification
+            </NavLink>
+          )}
         </nav>
       </aside>
       <main className="admin-shell__content">
@@ -238,7 +254,11 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
             licencesEnabled={modules.licences}
           />
         ) : path === ROUTES.adminTournamentPlanning && modules.tournaments ? (
-          <AdminTournamentPlanningPage key={club.id} scopedClubId={club.id} />
+          labOpen && canOpenLab ? (
+            <SuperAdminPlanningLabPage key={club.id} clubId={club.id} />
+          ) : (
+            <AdminTournamentPlanningPage key={club.id} scopedClubId={club.id} />
+          )
         ) : path === ROUTES.adminTournamentPools && modules.tournaments ? (
           <AdminTournamentPoolsPage key={club.id} scopedClubId={club.id} />
         ) : path === ROUTES.adminTournamentAccounts && modules.tournaments ? (

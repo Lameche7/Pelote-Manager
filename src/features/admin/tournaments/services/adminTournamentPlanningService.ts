@@ -100,7 +100,9 @@ const playerLabel = (value: unknown) =>
     .filter(Boolean)
     .join(" / ");
 
-const mapWorkspace = (value: unknown): TournamentPlanningWorkspace => {
+export const mapPlanningWorkspace = (
+  value: unknown,
+): TournamentPlanningWorkspace => {
   const root = (value ?? {}) as Row;
   const tournament = (root.tournament ?? {}) as Row;
 
@@ -221,7 +223,7 @@ export const adminTournamentPlanningService = {
       },
     );
     if (error) fail(error, "Impossible de charger le planning du tournoi.");
-    return mapWorkspace(data);
+    return mapPlanningWorkspace(data);
   },
 
   async save(

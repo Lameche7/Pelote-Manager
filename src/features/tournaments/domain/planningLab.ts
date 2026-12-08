@@ -1,0 +1,147 @@
+import {
+  generateOptimizedPools,
+  type GeneratePoolOptions,
+  type PoolDraft,
+} from "./poolEngine.js";
+import {
+  buildRoundRobinMatches,
+  generatePlanningProposal,
+  validatePlanning,
+  type PlanningMatch,
+  type PlanningSlot,
+  type TeamPlanningAvailability,
+} from "./planningEngine.js";
+
+export type PlanningLabTournament = {
+  id: string;
+  pools: GeneratePoolOptions;
+  slots: PlanningSlot[];
+  availability: TeamPlanningAvailability[];
+  playerIdsByTeam: ReadonlyMap<string, readonly string[]>;
+  minimumRestMinutes?: number;
+};
+
+export function simulatePlanningLab(
+  tournaments: readonly PlanningLabTournament[],
+  options: { rounds?: number; iterations?: number; random?: () => number } = {},
+) {
+  if (
+    tournaments.length === 0 ||
+    new Set(tournaments.map((tournament) => tournament.id)).size !==
+      tournaments.length
+  ) {
+    throw new Error("Sélection de tournois invalide.");
+  }
+  const slots: PlanningSlot[] = [];
+  const availability: TeamPlanningAvailability[] = [];
+  const playerIdsByTeam = new Map<string, readonly string[]>();
+  const slotsByTournament = new Map<string, Set<string>>();
+  const teamIds = new Set<string>();
+  for (const tournament of tournaments) {
+    const allowed = new Set<string>();
+    for (const slot of tournament.slots) {
+      const id = JSON.stringify([tournament.id, slot.id]);
+      if (allowed.has(id)) throw new Error("Créneau dupliqué.");
+      allowed.add(id);
+      slots.push({ ...slot, id });
+    }
+    slotsByTournament.set(tournament.id, allowed);
+    const localTeams = tournament.pools.series.flatMap(
+      (series) => series.teams,
+    );
+    for (const team of localTeams) {
+      if (teamIds.has(team.id)) throw new Error("Équipe dupliquée.");
+      teamIds.add(team.id);
+      playerIdsByTeam.set(
+        team.id,
+        tournament.playerIdsByTeam.get(team.id) ?? [],
+      );
+      availability.push({
+        teamId: team.id,
+        slots: tournament.availability
+          .filter((entry) => entry.teamId === team.id)
+          .flatMap((entry) => entry.slots.map((slot) => ({ ...slot }))),
+      });
+    }
+  }
+  const minimumRestMinutes = Math.max(
+    0,
+    ...tournaments.map((tournament) => tournament.minimumRestMinutes ?? 0),
+  );
+  const attempt = () => {
+    const poolsByTournament = new Map<string, PoolDraft[]>();
+    const allowedSlotIdsByMatch = new Map<string, ReadonlySet<string>>();
+    const matches: PlanningMatch[] = [];
+    for (const tournament of tournaments) {
+      const pools = generateOptimizedPools({
+        ...tournament.pools,
+        ...(options.random ? { random: options.random } : {}),
+      });
+      const expected = tournament.pools.series.flatMap((series) =>
+        series.teams.map((team) => team.id),
+      );
+      const assigned = pools.flatMap((pool) =>
+        pool.teams.map((team) => team.teamId),
+      );
+      if (
+        assigned.length !== expected.length ||
+        new Set(assigned).size !== expected.length ||
+        expected.some((id) => !assigned.includes(id))
+      ) {
+        throw new Error(
+          "Les poules simulées ne couvrent pas toutes les équipes.",
+        );
+      }
+      poolsByTournament.set(tournament.id, pools);
+      const generated = buildRoundRobinMatches(
+        pools.map((pool) => ({
+          id: JSON.stringify([tournament.id, pool.key]),
+          seriesId: pool.seriesId,
+          displayOrder: pool.displayOrder,
+          teamIds: pool.teams.map((team) => team.teamId),
+        })),
+      );
+      for (const match of generated) {
+        allowedSlotIdsByMatch.set(
+          match.id,
+          slotsByTournament.get(tournament.id)!,
+        );
+        matches.push(match);
+      }
+    }
+    const constraints = {
+      matches,
+      slots,
+      availability,
+      minimumRestMinutes,
+      allowedSlotIdsByMatch,
+      playerIdsByTeam,
+    };
+    const proposal = generatePlanningProposal({
+      ...constraints,
+      iterations: options.iterations ?? 20,
+      random: options.random,
+    });
+    const validation = validatePlanning({
+      ...constraints,
+      assignments: proposal.assignments,
+    });
+    if (!validation.valid) throw new Error("Simulation incohérente.");
+    return { poolsByTournament, matches, slots, proposal, validation };
+  };
+  let best = attempt();
+  for (let round = 1; round < Math.max(1, options.rounds ?? 3); round += 1) {
+    if (best.proposal.unscheduledMatchIds.length === 0) break;
+    const candidate = attempt();
+    if (
+      candidate.proposal.unscheduledMatchIds.length <
+        best.proposal.unscheduledMatchIds.length ||
+      (candidate.proposal.unscheduledMatchIds.length ===
+        best.proposal.unscheduledMatchIds.length &&
+        candidate.proposal.quality.score > best.proposal.quality.score)
+    ) {
+      best = candidate;
+    }
+  }
+  return best;
+}
