@@ -127,6 +127,21 @@ revoke all on function pilotoki_payment_private.user_sandbox_ha_recovery(uuid,uu
 grant execute on function pilotoki_payment_private.user_sandbox_ha_recovery(uuid,uuid)
   to pilotoki_ha_sandbox_user;
 
+-- Recovery reads only the original sandbox attempt owned by the actor.
+-- Keep it separate from the owner that can read provider credentials.
+create role pilotoki_ha_user_recovery_owner nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+grant usage on schema pilotoki_payment_private,public to pilotoki_ha_user_recovery_owner;
+grant select(id,team_id,tournament_id,club_id,credential_ref,organization_slug,environment,checkout_intent_id,status,created_at)
+  on pilotoki_payment_private.helloasso_tournament_attempts to pilotoki_ha_user_recovery_owner;
+create policy ha_user_recovery_attempt_read on pilotoki_payment_private.helloasso_tournament_attempts
+  for select to pilotoki_ha_user_recovery_owner using (environment='sandbox');
+grant select(id,tournament_id,submitted_by) on public.tournament_teams to pilotoki_ha_user_recovery_owner;
+grant select(id,club_id) on public.tournaments to pilotoki_ha_user_recovery_owner;
+grant execute on function pilotoki_payment_private.load_helloasso_recovery_attempt(uuid,uuid,text)
+  to pilotoki_ha_user_recovery_owner;
+alter function pilotoki_payment_private.user_sandbox_ha_recovery(uuid,uuid)
+  owner to pilotoki_ha_user_recovery_owner;
+
 create function pilotoki_payment_private.user_sandbox_ha_inspection_key(uuid,uuid,text,uuid,bigint)
 returns jsonb language sql security definer set search_path=''
 as $$
