@@ -173,25 +173,25 @@ export function AdminTournamentRefundForm({
           </small>
           {Object.prototype.hasOwnProperty.call(labels, item.method) &&
             item.refundable_cents > 0 && (
-            <button
-              type="button"
-              disabled={busy || uncertain || disabled}
-              onClick={() => choose(item)}
-            >
-              Choisir ce règlement
-            </button>
-          )}
+              <button
+                type="button"
+                disabled={busy || uncertain || disabled}
+                onClick={() => choose(item)}
+              >
+                Choisir ce règlement
+              </button>
+            )}
           {Object.prototype.hasOwnProperty.call(labels, item.method) &&
             item.pending_requests.map((pending) => (
-            <button
-              key={pending.operation_id}
-              type="button"
-              disabled={busy || uncertain || disabled}
-              onClick={() => choose(item, pending)}
-            >
-              Vérifier / reprendre {euros(pending.amount_cents)}
-            </button>
-          ))}
+              <button
+                key={pending.operation_id}
+                type="button"
+                disabled={busy || uncertain || disabled}
+                onClick={() => choose(item, pending)}
+              >
+                Vérifier / reprendre {euros(pending.amount_cents)}
+              </button>
+            ))}
         </div>
       ))}
       {source && (
