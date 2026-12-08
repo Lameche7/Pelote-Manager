@@ -49,6 +49,7 @@
     "src/features/tournaments/domain/finalStageFullPlanningEngine.ts",
     "src/features/tournaments/domain/planningCalendar.ts",
     "src/features/tournaments/domain/planningEngine.ts",
+    "src/features/tournaments/domain/planningLab.ts",
     "src/features/tournaments/domain/poolEngine.ts",
     "supabase/functions/_shared/memberRegistrationCleanup.ts",
     "src/features/platform/budget/platformBudgetForecast.ts",
