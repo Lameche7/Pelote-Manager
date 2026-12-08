@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { helloassoActivityPreferencesService as service } from "@/features/admin/services/helloassoActivityPreferencesService";
 
 type Activity = "tournament" | "licence" | "reservation";
@@ -22,8 +22,17 @@ export function PaymentProviderPreview({
     ReturnType<typeof service.read>
   > | null>(null);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const scope = useRef<object | null>(null);
   useEffect(() => {
     let active = true;
+    const currentScope = {};
+    scope.current = currentScope;
+    busy.current = false;
+    setSaving(false);
+    setMessage("");
     setSnapshot(null);
     setError("");
     if (service.available) {
@@ -38,8 +47,55 @@ export function PaymentProviderPreview({
     }
     return () => {
       active = false;
+      if (scope.current === currentScope) scope.current = null;
     };
   }, [clubId]);
+  const canSave =
+    service.available &&
+    snapshot?.environment === "sandbox" &&
+    choices.tournament === "helloasso" &&
+    choices.licence === "" &&
+    choices.reservation === "" &&
+    !saving;
+
+  async function saveSandbox() {
+    if (!canSave || busy.current || !scope.current) return;
+    if (
+      !window.confirm(
+        "Enregistrer HelloAsso pour les tournois en environnement de test uniquement ?",
+      )
+    )
+      return;
+    const currentScope = scope.current;
+    busy.current = true;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await service.setSandboxTournamentHelloAsso(clubId);
+      const confirmed = await service.read(clubId);
+      if (scope.current !== currentScope) return;
+      if (
+        confirmed.environment !== "sandbox" ||
+        confirmed.preferences.tournament !== "helloasso"
+      ) {
+        throw new Error("Unconfirmed preference");
+      }
+      setSnapshot(confirmed);
+      setMessage("Préférence de test enregistrée et vérifiée.");
+    } catch {
+      if (scope.current === currentScope) {
+        setSnapshot(null);
+        setError("Enregistrement non confirmé. Actualisez les paramètres.");
+      }
+    } finally {
+      if (scope.current === currentScope) {
+        busy.current = false;
+        setSaving(false);
+      }
+    }
+  }
+
   const activities: { key: Activity; label: string }[] = [
     { key: "tournament", label: "Tournois" },
     ...(licencesEnabled
@@ -51,14 +107,15 @@ export function PaymentProviderPreview({
   ];
 
   return (
-    <fieldset className="admin-payments__stripe-settings">
+    <fieldset className="admin-payments__stripe-settings" disabled={saving}>
       <legend>Prestataire par activité — aperçu</legend>
       <p>
-        Simulation de configuration uniquement. Aucun choix n’est enregistré et
-        les paiements actuels ne sont pas modifiés. Le choix du prestataire sera
-        indépendant pour chaque activité.
+        Les choix simulés ne sont pas enregistrés automatiquement. Seule la
+        configuration HelloAsso des tournois en test pourra être enregistrée.
+        Les paiements réels restent inchangés.
       </p>
       {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
       {snapshot && (
         <div>
           <p>
@@ -99,10 +156,18 @@ export function PaymentProviderPreview({
         </label>
       ))}
       <p role="status">
-        Activation indisponible : les préférences affichées ne sont pas
-        enregistrées. Les réglages Stripe et HelloAsso existants restent
-        applicables.
+        {service.available && snapshot?.environment === "sandbox"
+          ? "Seul HelloAsso pour les tournois peut être enregistré en test."
+          : "Activation indisponible. Les réglages existants restent applicables."}
       </p>
+      <button
+        type="button"
+        className="button button--primary"
+        disabled={!canSave}
+        onClick={() => void saveSandbox()}
+      >
+        {saving ? "Enregistrement…" : "Enregistrer HelloAsso en test"}
+      </button>
       <button
         type="button"
         className="button button--secondary"
