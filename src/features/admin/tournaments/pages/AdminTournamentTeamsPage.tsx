@@ -24,6 +24,9 @@ import type {
 } from "@/features/tournaments/types";
 import "./AdminTournamentTeamsPage.css";
 
+// Do not enable until the combined RPC and payment guards are deployed together.
+const combinedPaymentOverviewAvailable: boolean = false;
+
 const teamStatusLabels: Record<TournamentTeamStatus, string> = {
   pending: "À valider",
   accepted: "Inscrite",
@@ -231,14 +234,34 @@ export function AdminTournamentTeamsPage({
     )
       return;
     void supabase
-      .rpc("admin_list_tournament_stripe_payments_for_club", {
-        target_club_id: financeClubId,
-        target_tournament_id: selectedId,
-      })
+      .rpc(
+        combinedPaymentOverviewAvailable
+          ? "admin_list_tournament_payments_for_club"
+          : "admin_list_tournament_stripe_payments_for_club",
+        {
+          target_club_id: financeClubId,
+          target_tournament_id: selectedId,
+        },
+      )
       .then(({ data, error }) => {
         if (!active) return;
         if (error || !Array.isArray(data)) {
           setPaymentError("Règlements indisponibles.");
+          return;
+        }
+        // Never fall back to Stripe-only totals after a combined RPC failure.
+        if (
+          combinedPaymentOverviewAvailable &&
+          data.some(
+            (payment: TeamPayment) =>
+              !Array.isArray(payment.sources) ||
+              !Object.prototype.hasOwnProperty.call(
+                payment,
+                "helloasso_status",
+              ),
+          )
+        ) {
+          setPaymentError("Règlements multi-prestataires indisponibles.");
           return;
         }
         setPayments(data as TeamPayment[]);
