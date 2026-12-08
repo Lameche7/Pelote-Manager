@@ -10,9 +10,58 @@ export type HelloAssoRefundScope = {
   attemptId: string;
 };
 
+export type HelloAssoRefundSource = {
+  attemptId: string;
+  amountCents: number;
+  environment: "sandbox";
+};
+
 // Preparation only. No provider submission endpoint is enabled.
 export const helloassoTournamentRefundService = {
   available,
+  async list(
+    scope: Omit<HelloAssoRefundScope, "attemptId">,
+  ): Promise<HelloAssoRefundSource[]> {
+    if (
+      !available ||
+      ![scope.clubId, scope.tournamentId, scope.teamId].every((id) =>
+        uuid.test(id),
+      )
+    ) {
+      throw new Error("Remboursement HelloAsso indisponible.");
+    }
+    const { data, error } = await supabase.functions.invoke(
+      "helloasso-tournament-refund-eligibility",
+      {
+        body: {
+          clubId: scope.clubId,
+          tournamentId: scope.tournamentId,
+          teamId: scope.teamId,
+        },
+      },
+    );
+    if (error || !Array.isArray(data?.sources) || data.sources.length > 1) {
+      throw new Error("Paiements remboursables indisponibles.");
+    }
+    return data.sources.map((row: HelloAssoRefundSource) => {
+      if (
+        !row ||
+        typeof row.attemptId !== "string" ||
+        !uuid.test(row.attemptId) ||
+        row.environment !== "sandbox" ||
+        !Number.isSafeInteger(row.amountCents) ||
+        row.amountCents <= 0 ||
+        row.amountCents > 2147483647
+      ) {
+        throw new Error("Paiement remboursable invalide.");
+      }
+      return {
+        attemptId: row.attemptId,
+        amountCents: row.amountCents,
+        environment: "sandbox",
+      };
+    });
+  },
   async prepare(
     scope: HelloAssoRefundScope,
   ): Promise<{ status: "prepared" | "reconcile"; refundId: string }> {
