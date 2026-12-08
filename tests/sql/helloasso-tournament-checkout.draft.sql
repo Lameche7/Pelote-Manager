@@ -25,6 +25,9 @@ begin
     or team_row.registration_price_cents<=0
     or not coalesce(public.tournament_registration_is_open(tournament_row.id),false)
   then raise exception 'Checkout unavailable' using errcode='22023'; end if;
+  if target_environment='sandbox' then
+    perform pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended('pilotoki:sandbox:tournament:'||tournament_row.club_id::text,0));
+  end if;
   -- Existing attempts must be reconciled, never blindly recreated.
   select * into attempt_row from pilotoki_payment_private.helloasso_tournament_attempts
     where team_id=target_team and environment=target_environment
