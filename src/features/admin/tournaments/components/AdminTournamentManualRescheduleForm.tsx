@@ -72,12 +72,17 @@ export function AdminTournamentManualRescheduleForm({
         if (!active) return;
         setTournaments(items);
         const requested = initialMatchId
-          ? items.find((item) => item.matches.some((match) => match.id === initialMatchId))
+          ? items.find((item) =>
+              item.matches.some((match) => match.id === initialMatchId),
+            )
           : undefined;
         setTournamentId(
-          requested?.id ?? items.find((item) => item.matches.length > 0)?.id ?? items[0]?.id ?? "",
+          requested?.id ??
+            items.find((item) => item.matches.length > 0)?.id ??
+            items[0]?.id ??
+            "",
         );
-        setMatchId(requested ? initialMatchId ?? "" : "");
+        setMatchId(requested ? (initialMatchId ?? "") : "");
         if (initialMatchId && !requested) {
           setError("Cette partie n’est plus disponible pour un report manuel.");
         }
@@ -112,7 +117,9 @@ export function AdminTournamentManualRescheduleForm({
   );
 
   useEffect(() => {
-    setMatchId((current) => tournament?.matches.some((item) => item.id === current) ? current : "");
+    setMatchId((current) =>
+      tournament?.matches.some((item) => item.id === current) ? current : "",
+    );
     setRequesterTeamId("");
     setSlots([]);
     setSelectedSlotKey("");
