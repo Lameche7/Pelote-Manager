@@ -1,7 +1,7 @@
 import { supabase } from "@/infrastructure/supabase/client";
 import { mapPlanningWorkspace } from "./adminTournamentPlanningService";
 import { mapPoolWorkspace } from "./adminTournamentPoolService";
-import type { PlanningLabTournament } from "@/features/tournaments/domain/planningLab";
+import type { LabFinalAvailability, PlanningLabTournament } from "@/features/tournaments/domain/planningLab";
 
 export async function loadPlanningLabTournament(
   clubId: string,
@@ -87,5 +87,47 @@ export async function loadPlanningLabTournament(
     planning,
     pools,
     unidentifiedTeamCount: unidentifiedTeams.size,
+  };
+}
+
+export async function loadPlanningLabFinals(
+  clubId: string,
+  snapshot: Awaited<ReturnType<typeof loadPlanningLabTournament>>,
+): Promise<LabFinalAvailability> {
+  const { data, error } = await supabase.rpc(
+    "super_admin_get_planning_lab_finals",
+    {
+      target_club_id: clubId,
+      target_tournament_id: snapshot.input.id,
+    },
+  );
+  if (error) throw new Error(error.message);
+  if (!data || typeof data !== "object") {
+    throw new Error("Disponibilités de phase finale indisponibles.");
+  }
+  const root = data as Record<string, unknown>;
+  if (
+    root.tournament_id !== snapshot.input.id ||
+    !Array.isArray(root.slots) ||
+    !Array.isArray(root.availability)
+  ) {
+    throw new Error("Instantané de phase finale incohérent.");
+  }
+  const planning = mapPlanningWorkspace(root);
+  const expected = new Set(snapshot.pools.teams.map((team) => team.id));
+  const actual = new Set(planning.availability.map((team) => team.teamId));
+  if (
+    actual.size !== planning.availability.length ||
+    actual.size !== expected.size ||
+    [...expected].some((id) => !actual.has(id))
+  ) {
+    throw new Error("Les inscriptions ont changé. Rechargez la simulation.");
+  }
+  return {
+    tournamentId: snapshot.input.id,
+    slots: planning.slots,
+    availability: planning.availability,
+    playerIdsByTeam: snapshot.input.playerIdsByTeam,
+    minimumRestMinutes: snapshot.input.minimumRestMinutes,
   };
 }
