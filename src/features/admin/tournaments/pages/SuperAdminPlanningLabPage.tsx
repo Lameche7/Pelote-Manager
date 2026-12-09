@@ -6,7 +6,8 @@ import {
 import { createPlanningLabPoolSource } from "../services/planningLabPoolSource";
 import "./SuperAdminPlanningLabPage.css";
 import { createPlatformTournamentAdminService } from "../services/tournamentAdminService";
-import type { TournamentSummary } from "../services/tournamentAdminService";
+import type { TournamentSummary, TournamentSportingRules } from "../services/tournamentAdminService";
+import { PlanningLabResults } from "../components/PlanningLabResults";
 import { loadPlanningLabTournament } from "../services/planningLabService";
 import {
   assertLabPublicationReady,
@@ -51,8 +52,9 @@ export function SuperAdminPlanningLabPage({
   const [publicationResource, setPublicationResource] = useState("");
   const published = result !== null && publishedResult === result;
   const [busy, setBusy] = useState(false);
+  const [sportingRules, setSportingRules] = useState<ReadonlyMap<string, TournamentSportingRules>>(new Map());
   const [view, setView] = useState<
-    "dashboard" | "teams" | "pools" | "planning" | "publication"
+    "dashboard" | "teams" | "pools" | "planning" | "publication" | "results"
   >("dashboard");
   const [poolSource, setPoolSource] = useState<PoolWorkspaceSource | null>(
     null,
@@ -135,6 +137,7 @@ export function SuperAdminPlanningLabPage({
 
   const reset = () => {
     setSnapshots([]);
+    setSportingRules(new Map());
     setResult(null);
     setPublishedResult(null);
     setPublicationDate("");
@@ -155,6 +158,11 @@ export function SuperAdminPlanningLabPage({
       const loaded = await Promise.all(
         selected.map((id) => loadPlanningLabTournament(clubId, id)),
       );
+      const readService = createPlatformTournamentAdminService(clubId);
+      const rulesEntries = await Promise.allSettled(
+        loaded.map(async (item) => [item.input.id, await readService.getSportingRules(item.input.id)] as const),
+      );
+      setSportingRules(new Map(rulesEntries.flatMap((entry) => entry.status === "fulfilled" ? [entry.value] : [])));
       let simulation: Simulation | null = null;
       if (calculate) {
         setStage("Calcul expérimental des poules et du planning…");
@@ -386,6 +394,7 @@ export function SuperAdminPlanningLabPage({
                 ["pools", "Poules"],
                 ["planning", "Programmation"],
                 ["publication", "Publication"],
+                ["results", "Résultats"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -544,6 +553,22 @@ export function SuperAdminPlanningLabPage({
                   </div>
                 </>
               )}
+            </div>
+          )}
+          {view === "results" && !published && (
+            <div className="admin-card">
+              <h2>Résultats simulés</h2>
+              <p>Publiez d’abord le planning dans le laboratoire pour saisir des scores fictifs.</p>
+            </div>
+          )}
+          {published && result && (
+            <div hidden={view !== "results"}>
+              <PlanningLabResults
+                result={result}
+                rulesByTournament={sportingRules}
+                tournamentNames={new Map(snapshots.map((snapshot) => [snapshot.input.id, snapshot.pools.tournament.name]))}
+                teamLabels={teamLabels}
+              />
             </div>
           )}
           {view === "planning" && (
