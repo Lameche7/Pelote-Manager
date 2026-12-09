@@ -30,6 +30,7 @@ import {
   applyLabMoveOption,
   changeLabAssignment,
   inspectLabPublication,
+  inspectLabHours,
   type LabPublicationWorkspace,
   selectLabTestPools,
   type simulatePlanningLab,
@@ -502,6 +503,10 @@ export function SuperAdminPlanningLabPage({
           [JSON.stringify([snapshot.input.id, pool.key]), snapshot] as const,
       ),
     ),
+  );
+  const lateHourStats = result ? inspectLabHours(result) : new Map();
+  const exclusivelyLateTeams = [...lateHourStats.entries()].filter(
+    ([, stats]) => stats.allLate,
   );
   const simulationRows: OverviewMatch[] = (result?.matches ?? [])
     .flatMap((match) => {
@@ -1101,6 +1106,40 @@ export function SuperAdminPlanningLabPage({
             {result.proposal.quality.totalMatches} parties placées ·{" "}
             {result.proposal.quality.completionRate} %
           </p>
+          <details className="planning-missing">
+            <summary>
+              Horaires tardifs (21 h et après) : {exclusivelyLateTeams.length}{" "}
+              équipe(s) jouant toutes leurs parties tard
+            </summary>
+            <p>
+              Seules les équipes ayant au moins deux parties et dont toutes les
+              rencontres sont placées sont comptées ici. Les disponibilités et
+              la réalisation du planning restent prioritaires.
+            </p>
+            {exclusivelyLateTeams.length > 0 ? (
+              <ul>
+                {exclusivelyLateTeams.map(([id, stats]) => {
+                  const match = result.matches.find(
+                    (item) => item.teamAId === id || item.teamBId === id,
+                  );
+                  const snapshot = match ? poolOwner.get(match.poolId) : null;
+                  const series = snapshot?.planning.series.find(
+                    (item) => item.id === match?.seriesId,
+                  );
+                  return (
+                    <li key={id}>
+                      {teamLabels.get(id) ?? "Équipe inconnue"} —{" "}
+                      {snapshot?.planning.tournament.name ?? "Tournoi"} —{" "}
+                      {series?.name ?? "Série"} : {stats.late}/{stats.total}{" "}
+                      parties tardives
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p>Aucune équipe entièrement programmée dans ce cas.</p>
+            )}
+          </details>
           {unidentified > 0 && (
             <p role="alert">
               {unidentified} équipe(s) avec des identités incomplètes :
