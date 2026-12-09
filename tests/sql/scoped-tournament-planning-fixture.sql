@@ -29,3 +29,13 @@ create table public.tournament_match_events (
   match_id uuid not null references public.tournament_matches(id),
   event_id uuid not null references public.events(id)
 );
+
+-- Minimal reservation projection used by the read-only finals laboratory.
+-- This fixture exists only in the ephemeral PostgreSQL CI database.
+create table public.reservations (
+  id uuid primary key default gen_random_uuid(),
+  resource_id uuid not null references public.reservable_resources(id),
+  status text not null,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null
+);
