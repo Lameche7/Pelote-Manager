@@ -228,10 +228,7 @@ export type LabScore = { sets: { teamA: number; teamB: number }[] };
 export function calculateLabScore(rules: LabScoreRules, score: LabScore) {
   const count = score.sets.length;
   const single = rules.matchFormat === "single_game";
-  if (
-    (single && count !== 1) ||
-    (!single && (count < 2 || count > 3))
-  ) {
+  if ((single && count !== 1) || (!single && (count < 2 || count > 3))) {
     throw new Error("Nombre de manches incompatible avec le règlement.");
   }
   let teamASets = 0;
@@ -239,35 +236,52 @@ export function calculateLabScore(rules: LabScoreRules, score: LabScore) {
   let teamAPoints = 0;
   let teamBPoints = 0;
   for (const [index, set] of score.sets.entries()) {
-    const target = single ? rules.singleGamePoints : index < 2 ? rules.mainSetPoints : rules.decidingSetPoints;
+    const target = single
+      ? rules.singleGamePoints
+      : index < 2
+        ? rules.mainSetPoints
+        : rules.decidingSetPoints;
     if (
-      !Number.isInteger(target) || target <= 0 ||
-      !Number.isInteger(set.teamA) || !Number.isInteger(set.teamB) ||
+      !Number.isInteger(target) ||
+      target <= 0 ||
+      !Number.isInteger(set.teamA) ||
+      !Number.isInteger(set.teamB) ||
       Math.min(set.teamA, set.teamB) < 0 ||
       Math.max(set.teamA, set.teamB) !== target ||
       set.teamA === set.teamB
     ) {
-      throw new Error("Le vainqueur de chaque manche doit atteindre exactement la cible.");
+      throw new Error(
+        "Le vainqueur de chaque manche doit atteindre exactement la cible.",
+      );
     }
     if (set.teamA > set.teamB) teamASets++;
     else teamBSets++;
     teamAPoints += set.teamA;
     teamBPoints += set.teamB;
   }
-  if (!single && (
-    Math.max(teamASets, teamBSets) !== 2 ||
-    (count === 3 && (score.sets[0].teamA > score.sets[0].teamB) === (score.sets[1].teamA > score.sets[1].teamB))
-  )) {
-    throw new Error("La troisième manche n’est autorisée qu’après une manche gagnée de chaque côté.");
+  if (
+    !single &&
+    (Math.max(teamASets, teamBSets) !== 2 ||
+      (count === 3 &&
+        score.sets[0].teamA > score.sets[0].teamB ===
+          score.sets[1].teamA > score.sets[1].teamB))
+  ) {
+    throw new Error(
+      "La troisième manche n’est autorisée qu’après une manche gagnée de chaque côté.",
+    );
   }
   const winner = teamASets > teamBSets ? "a" : "b";
   const margin = Math.abs(teamAPoints - teamBPoints);
-  const winPoints = rules.baseWinPoints + (
-    (single ? margin >= rules.offensiveBonusMargin : count === 2) ? rules.offensiveBonusPoints : 0
-  );
-  const lossPoints = rules.baseLossPoints + (
-    (single ? margin <= rules.defensiveBonusMargin : count === 3) ? rules.defensiveBonusPoints : 0
-  );
+  const winPoints =
+    rules.baseWinPoints +
+    ((single ? margin >= rules.offensiveBonusMargin : count === 2)
+      ? rules.offensiveBonusPoints
+      : 0);
+  const lossPoints =
+    rules.baseLossPoints +
+    ((single ? margin <= rules.defensiveBonusMargin : count === 3)
+      ? rules.defensiveBonusPoints
+      : 0);
   return {
     score: structuredClone(score),
     winner,
@@ -280,11 +294,20 @@ export function calculateLabScore(rules: LabScoreRules, score: LabScore) {
   };
 }
 
-export function generateLabScore(rules: LabScoreRules, random = Math.random): LabScore {
+export function generateLabScore(
+  rules: LabScoreRules,
+  random = Math.random,
+): LabScore {
   const setFor = (target: number, aWins: boolean) => {
-    if (!Number.isInteger(target) || target <= 0) throw new Error("Cible de points invalide.");
-    const losing = Math.min(target - 1, Math.max(0, Math.floor(random() * target)));
-    return aWins ? { teamA: target, teamB: losing } : { teamA: losing, teamB: target };
+    if (!Number.isInteger(target) || target <= 0)
+      throw new Error("Cible de points invalide.");
+    const losing = Math.min(
+      target - 1,
+      Math.max(0, Math.floor(random() * target)),
+    );
+    return aWins
+      ? { teamA: target, teamB: losing }
+      : { teamA: losing, teamB: target };
   };
   const aWins = random() < 0.5;
   if (rules.matchFormat === "single_game") {
@@ -292,11 +315,13 @@ export function generateLabScore(rules: LabScoreRules, random = Math.random): La
   }
   const first = random() < 0.5;
   const deciding = random() < 0.5;
-  return { sets: [
-    setFor(rules.mainSetPoints, first),
-    setFor(rules.mainSetPoints, deciding ? !first : first),
-    ...(deciding ? [setFor(rules.decidingSetPoints, aWins)] : []),
-  ] };
+  return {
+    sets: [
+      setFor(rules.mainSetPoints, first),
+      setFor(rules.mainSetPoints, deciding ? !first : first),
+      ...(deciding ? [setFor(rules.decidingSetPoints, aWins)] : []),
+    ],
+  };
 }
 
 type LabRankingRules = {
@@ -312,7 +337,7 @@ export function rankLabPools(
   labels: ReadonlyMap<string, string>,
   rules: LabRankingRules,
 ) {
-  const ratio = (value: number, count: number) => count ? value / count : 0;
+  const ratio = (value: number, count: number) => (count ? value / count : 0);
   const compare = (a: readonly number[], b: readonly number[]) => {
     for (let index = 0; index < a.length; index++) {
       if (a[index] !== b[index]) return b[index] - a[index];
@@ -324,77 +349,148 @@ export function rankLabPools(
     const poolMatches = matches.filter((match) => match.poolId === id);
     const played = poolMatches.filter((match) => scores[match.id]);
     const teams = pool.teams.map(({ teamId }, displayOrder) => {
-      let wins = 0, losses = 0, rankingPoints = 0, pointsFor = 0, pointsAgainst = 0;
+      let wins = 0,
+        losses = 0,
+        rankingPoints = 0,
+        pointsFor = 0,
+        pointsAgainst = 0;
       for (const match of played) {
         if (match.teamAId !== teamId && match.teamBId !== teamId) continue;
         const score = scores[match.id];
         const a = match.teamAId === teamId;
         if (score.winner === (a ? "a" : "b")) wins++;
         else losses++;
-        rankingPoints += a ? score.teamARankingPoints : score.teamBRankingPoints;
+        rankingPoints += a
+          ? score.teamARankingPoints
+          : score.teamBRankingPoints;
         pointsFor += a ? score.teamAPoints : score.teamBPoints;
         pointsAgainst += a ? score.teamBPoints : score.teamAPoints;
       }
       const matchesPlayed = wins + losses;
       return {
-        teamId, teamLabel: labels.get(teamId) ?? "Équipe",
-        displayOrder, matchesPlayed, wins, losses, rankingPoints,
-        pointsFor, pointsAgainst, pointDifference: pointsFor - pointsAgainst,
-        rankingValue: rankingPoints, goalAverageValue: pointsFor - pointsAgainst,
+        teamId,
+        teamLabel: labels.get(teamId) ?? "Équipe",
+        displayOrder,
+        matchesPlayed,
+        wins,
+        losses,
+        rankingPoints,
+        pointsFor,
+        pointsAgainst,
+        pointDifference: pointsFor - pointsAgainst,
+        rankingValue: rankingPoints,
+        goalAverageValue: pointsFor - pointsAgainst,
         headToHeadWins: 0,
         pointsForPerMatch: ratio(pointsFor, matchesPlayed),
         winPercentage: ratio(wins * 100, matchesPlayed),
-        position: 0, isTied: false,
-        totalMatches: poolMatches.filter((match) => match.teamAId === teamId || match.teamBId === teamId).length,
+        position: 0,
+        isTied: false,
+        totalMatches: poolMatches.filter(
+          (match) => match.teamAId === teamId || match.teamBId === teamId,
+        ).length,
         poolNumber: pool.displayOrder + 1,
       };
     });
     for (const team of teams) {
       team.headToHeadWins = played.filter((match) => {
-        if (match.teamAId !== team.teamId && match.teamBId !== team.teamId) return false;
+        if (match.teamAId !== team.teamId && match.teamBId !== team.teamId)
+          return false;
         const a = match.teamAId === team.teamId;
-        const opponent = teams.find((item) => item.teamId === (a ? match.teamBId : match.teamAId));
-        return opponent?.rankingPoints === team.rankingPoints &&
+        const opponent = teams.find(
+          (item) => item.teamId === (a ? match.teamBId : match.teamAId),
+        );
+        return (
+          opponent?.rankingPoints === team.rankingPoints &&
           opponent.pointDifference === team.pointDifference &&
-          scores[match.id].winner === (a ? "a" : "b");
+          scores[match.id].winner === (a ? "a" : "b")
+        );
       }).length;
     }
-    const criteria = (team: typeof teams[number]) => [
-      team.rankingPoints, team.pointDifference, team.headToHeadWins,
-      team.pointsForPerMatch, team.winPercentage,
+    const criteria = (team: (typeof teams)[number]) => [
+      team.rankingPoints,
+      team.pointDifference,
+      team.headToHeadWins,
+      team.pointsForPerMatch,
+      team.winPercentage,
     ];
-    teams.sort((a, b) => compare(criteria(a), criteria(b)) || a.displayOrder - b.displayOrder || a.teamId.localeCompare(b.teamId));
+    teams.sort(
+      (a, b) =>
+        compare(criteria(a), criteria(b)) ||
+        a.displayOrder - b.displayOrder ||
+        a.teamId.localeCompare(b.teamId),
+    );
     let position = 0;
     for (const [index, team] of teams.entries()) {
-      if (index === 0 || compare(criteria(teams[index - 1]), criteria(team)) !== 0) position++;
+      if (
+        index === 0 ||
+        compare(criteria(teams[index - 1]), criteria(team)) !== 0
+      )
+        position++;
       team.position = position;
-      team.isTied = teams.filter((other) => compare(criteria(team), criteria(other)) === 0).length > 1;
+      team.isTied =
+        teams.filter((other) => compare(criteria(team), criteria(other)) === 0)
+          .length > 1;
     }
-    return { id, seriesId: pool.seriesId, number: pool.displayOrder + 1, totalMatches: poolMatches.length, validatedMatches: played.length, teams };
+    return {
+      id,
+      seriesId: pool.seriesId,
+      number: pool.displayOrder + 1,
+      totalMatches: poolMatches.length,
+      validatedMatches: played.length,
+      teams,
+    };
   });
   const seriesIds = [...new Set(rankedPools.map((pool) => pool.seriesId))];
   const generalSeries = seriesIds.map((id) => {
     const seriesPools = rankedPools.filter((pool) => pool.seriesId === id);
-    const teams = seriesPools.flatMap((pool) => pool.teams.map((team) => ({
-      ...team,
-      poolRank: team.position,
-      rankingValue: rules.rankingMode === "points_per_match" ? ratio(team.rankingPoints, team.matchesPlayed) : team.rankingPoints,
-      goalAverageValue: rules.goalAverageMode === "point_difference_per_match" ? ratio(team.pointDifference, team.matchesPlayed) : team.pointDifference,
-      qualificationStatus: "not_configured" as const,
-    })));
-    const criteria = (team: typeof teams[number]) => [
-      -team.poolRank, team.rankingValue, team.goalAverageValue,
-      team.pointsForPerMatch, team.winPercentage,
+    const teams = seriesPools.flatMap((pool) =>
+      pool.teams.map((team) => ({
+        ...team,
+        poolRank: team.position,
+        rankingValue:
+          rules.rankingMode === "points_per_match"
+            ? ratio(team.rankingPoints, team.matchesPlayed)
+            : team.rankingPoints,
+        goalAverageValue:
+          rules.goalAverageMode === "point_difference_per_match"
+            ? ratio(team.pointDifference, team.matchesPlayed)
+            : team.pointDifference,
+        qualificationStatus: "not_configured" as const,
+      })),
+    );
+    const criteria = (team: (typeof teams)[number]) => [
+      -team.poolRank,
+      team.rankingValue,
+      team.goalAverageValue,
+      team.pointsForPerMatch,
+      team.winPercentage,
     ];
-    teams.sort((a,b) => compare(criteria(a),criteria(b)) || a.teamLabel.localeCompare(b.teamLabel, "fr") || a.teamId.localeCompare(b.teamId));
+    teams.sort(
+      (a, b) =>
+        compare(criteria(a), criteria(b)) ||
+        a.teamLabel.localeCompare(b.teamLabel, "fr") ||
+        a.teamId.localeCompare(b.teamId),
+    );
     for (const [index, team] of teams.entries()) {
       team.position = index + 1;
-      team.isTied = teams.filter((other) => compare(criteria(team), criteria(other)) === 0).length > 1;
+      team.isTied =
+        teams.filter((other) => compare(criteria(team), criteria(other)) === 0)
+          .length > 1;
     }
     return {
-      id, name: "", qualifierCount: 0, totalTeams: teams.length, cutoffTie: false,
-      totalMatches: seriesPools.reduce((sum, pool) => sum + pool.totalMatches, 0),
-      validatedMatches: seriesPools.reduce((sum, pool) => sum + pool.validatedMatches, 0),
+      id,
+      name: "",
+      qualifierCount: 0,
+      totalTeams: teams.length,
+      cutoffTie: false,
+      totalMatches: seriesPools.reduce(
+        (sum, pool) => sum + pool.totalMatches,
+        0,
+      ),
+      validatedMatches: seriesPools.reduce(
+        (sum, pool) => sum + pool.validatedMatches,
+        0,
+      ),
       teams,
     };
   });
