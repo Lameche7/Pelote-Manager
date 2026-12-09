@@ -44,7 +44,9 @@ export function PlanningLabResults({
   const [finalSessions, setFinalSessions] = useState<
     Record<string, LabFinalSession>
   >({});
-  const [finalSchedule, setFinalSchedule] = useState<ReturnType<typeof scheduleLabFinals> | null>(null);
+  const [finalSchedule, setFinalSchedule] = useState<ReturnType<
+    typeof scheduleLabFinals
+  > | null>(null);
   const [finalScheduleError, setFinalScheduleError] = useState("");
   const [editing, setEditing] = useState("");
   const [tournamentId, setTournamentId] = useState("");
@@ -97,7 +99,10 @@ export function PlanningLabResults({
   const programFinals = () => {
     setFinalScheduleError("");
     try {
-      if (finalAvailabilityError || finalAvailability.length !== result.poolsByTournament.size) {
+      if (
+        finalAvailabilityError ||
+        finalAvailability.length !== result.poolsByTournament.size
+      ) {
         throw new Error("Les disponibilités de phase finale sont incomplètes.");
       }
       const brackets = [...result.poolsByTournament].flatMap(([id, pools]) =>
@@ -106,9 +111,20 @@ export function PlanningLabResults({
           return session ? [{ tournamentId: id, seriesId, ...session }] : [];
         }),
       );
-      setFinalSchedule(scheduleLabFinals(finalAvailability, brackets, finalSchedule?.assignments ?? [], result));
+      setFinalSchedule(
+        scheduleLabFinals(
+          finalAvailability,
+          brackets,
+          finalSchedule?.assignments ?? [],
+          result,
+        ),
+      );
     } catch (reason) {
-      setFinalScheduleError(reason instanceof Error ? reason.message : "Programmation fictive impossible.");
+      setFinalScheduleError(
+        reason instanceof Error
+          ? reason.message
+          : "Programmation fictive impossible.",
+      );
     }
   };
 
@@ -129,10 +145,24 @@ export function PlanningLabResults({
         </p>
         {finalAvailabilityError && <p role="alert">{finalAvailabilityError}</p>}
         {finalScheduleError && <p role="alert">{finalScheduleError}</p>}
-        <button type="button" disabled={Boolean(finalAvailabilityError) || !Object.keys(finalSessions).length} onClick={programFinals}>
+        <button
+          type="button"
+          disabled={
+            Boolean(finalAvailabilityError) ||
+            !Object.keys(finalSessions).length
+          }
+          onClick={programFinals}
+        >
           Programmer les parties de phase finale connues
         </button>
-        {finalSchedule && <p role="status">{finalSchedule.assignments.length} parties placées lors du dernier calcul · {finalSchedule.unscheduledMatchIds.length} non placées. Relancez le calcul lorsque les adversaires du tour suivant sont connus.</p>}
+        {finalSchedule && (
+          <p role="status">
+            {finalSchedule.assignments.length} parties placées lors du dernier
+            calcul · {finalSchedule.unscheduledMatchIds.length} non placées.
+            Relancez le calcul lorsque les adversaires du tour suivant sont
+            connus.
+          </p>
+        )}
         {[...result.poolsByTournament].map(([id, pools]) => {
           const rules = rulesByTournament.get(id);
           if (!rules)
@@ -316,8 +346,8 @@ export function PlanningLabResults({
               return;
             setScores({});
             setFinalSessions({});
-      setFinalSchedule(null);
-      setFinalScheduleError("");
+            setFinalSchedule(null);
+            setFinalScheduleError("");
             setEditing("");
             setRemainingOnly(true);
           }}
@@ -360,8 +390,8 @@ export function PlanningLabResults({
                   onSubmit={(value) => {
                     const calculated = calculateLabScore(rules, value);
                     setFinalSessions({});
-      setFinalSchedule(null);
-      setFinalScheduleError("");
+                    setFinalSchedule(null);
+                    setFinalScheduleError("");
                     setScores((current) => ({
                       ...current,
                       [match.id]: calculated,
