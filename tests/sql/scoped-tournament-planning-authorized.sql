@@ -26,6 +26,8 @@ declare
   first_team uuid;
   event_id_value uuid;
   series_id_value uuid;
+  reserved_slot jsonb;
+  reservation_id_value uuid;
 begin
   if pilotoki_private.planning_registration_player_key(c,'Jean','Dupont','06 12 34 56 78')
     is distinct from pilotoki_private.planning_registration_player_key(c,' JEAN ','DUPONT','+33 6 12 34 56 78')
@@ -88,6 +90,17 @@ begin
       perform public.super_admin_get_planning_lab_finals('00000000-0000-0000-0000-000000000001',t);
       raise exception 'Foreign club finals laboratory read' using errcode='XX000';
     exception when insufficient_privilege then null; end;
+    reserved_slot:=w->'slots'->0;
+    insert into public.reservations(resource_id,status,starts_at,ends_at)
+      values((reserved_slot->>'resource_id')::uuid,'confirmed',
+        timezone((select timezone from public.tournaments where id=t),(reserved_slot->>'date')::date + (reserved_slot->>'starts_at')::time),
+        timezone((select timezone from public.tournaments where id=t),(reserved_slot->>'date')::date + (reserved_slot->>'ends_at')::time))
+      returning id into reservation_id_value;
+    w:=public.super_admin_get_planning_lab_finals(c,t);
+    if exists(select 1 from jsonb_array_elements(w->'slots') slot
+      where slot->>'id'=reserved_slot->>'id')
+    then raise exception 'Reserved finals slot leaked into laboratory'; end if;
+    delete from public.reservations where id=reservation_id_value;
     if (select status from public.tournaments where id=t) is distinct from 'registrations_open'
       or exists(select 1 from public.tournament_pools where tournament_id=t)
       or exists(select 1 from public.tournament_matches where tournament_id=t)
