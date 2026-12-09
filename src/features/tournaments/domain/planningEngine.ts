@@ -1099,9 +1099,12 @@ export const generatePlanningProposal = ({
           continue;
         const candidates = (compatibleSlots.get(match.id) ?? [])
           .filter(
-            (slot) => planningWeekKey(slot.date) !== planningWeekKey(current.date),
+            (slot) =>
+              planningWeekKey(slot.date) !== planningWeekKey(current.date),
           )
-          .sort((a, b) => Number(occupied.has(a.id)) - Number(occupied.has(b.id)));
+          .sort(
+            (a, b) => Number(occupied.has(a.id)) - Number(occupied.has(b.id)),
+          );
         for (const slot of candidates) {
           if (--equityBudget < 0) break search;
           const other = occupied.get(slot.id);
