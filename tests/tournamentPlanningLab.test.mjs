@@ -532,7 +532,10 @@ test("la programmation finale simulée respecte les dépendances et les terrains
   const slots = [
     slot("1", "court", "17:00", "18:00"),
     slot("2", "court", "18:00", "19:00"),
-    slot("3", "court", "19:00", "20:00"),
+    {
+      ...slot("3", "court", "19:00", "20:00"),
+      date: "2027-01-06",
+    },
   ];
   const source = {
     tournamentId: "t",
@@ -560,6 +563,23 @@ test("la programmation finale simulée respecte les dépendances et les terrains
     ).startsAt,
     "19:00",
   );
+  const sameDaySlots = slots.map((entry) => ({
+    ...entry,
+    date: "2027-01-05",
+  }));
+  const sameDay = scheduleLabFinals(
+    [{
+      ...source,
+      slots: sameDaySlots,
+      availability: seeds.map((seed) => ({
+        teamId: seed.teamId,
+        slots: sameDaySlots,
+      })),
+    }],
+    [bracket],
+  );
+  assert.equal(sameDay.assignments.length, 2);
+  assert.equal(sameDay.unscheduledMatchIds.length, 1);
   assert.deepEqual(
     scheduleLabFinals([source], [bracket], planning.assignments).assignments,
     planning.assignments,
