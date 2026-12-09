@@ -191,14 +191,16 @@ export function PlanningLabFinals({
               </strong>
             </p>
           )}
-          <div className="planning-lab__published-matches">
-            {projection.matches.map((match) => {
+          <div className="lab-finals-bracket" aria-label="Tableau des phases finales fictives">
+            {[...new Set(projection.matches.map((match) => match.round))].map((round) => (
+              <section key={round} className="lab-finals-round">
+                <h3>{round}</h3>
+                {projection.matches.filter((match) => match.round === round).map((match) => {
               const slot = scheduledSlots.get(
                 JSON.stringify([seriesId, match.id]),
               );
               return (
-                <article key={match.id}>
-                  <small>{match.round}</small>
+                <article key={match.id} className="lab-final-match" data-status={match.score ? "played" : slot ? "planned" : match.teamA && match.teamB ? "ready" : "waiting"}>
                   <small>
                     {slot
                       ? `${slot.date} · ${slot.startsAt.slice(0, 5)} · ${slot.resourceName}`
@@ -206,10 +208,10 @@ export function PlanningLabFinals({
                         ? "À programmer"
                         : "Adversaires à déterminer"}
                   </small>
-                  <strong>
-                    {match.teamA?.teamLabel ?? "Vainqueur à déterminer"} /{" "}
-                    {match.teamB?.teamLabel ?? "Vainqueur à déterminer"}
-                  </strong>
+                  <div className="lab-final-match__teams">
+                    <strong data-winner={match.score?.calculated.winner === "a"}>{match.teamA?.teamLabel ?? "Vainqueur à déterminer"}</strong>
+                    <strong data-winner={match.score?.calculated.winner === "b"}>{match.teamB?.teamLabel ?? "Vainqueur à déterminer"}</strong>
+                  </div>
                   {match.score && (
                     <span>
                       {match.score.calculated.score.sets
@@ -253,7 +255,9 @@ export function PlanningLabFinals({
                     ))}
                 </article>
               );
-            })}
+                })}
+              </section>
+            ))}
           </div>
           <p>
             Pour corriger un résultat déjà validé, réinitialisez le tableau. La
