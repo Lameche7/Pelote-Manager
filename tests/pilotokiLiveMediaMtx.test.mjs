@@ -36,7 +36,10 @@ test("MediaMTX returns only the reserved camera grant and sanitized state", asyn
     async (url, options) => {
       assert.equal(url, "https://media.pelotemanager.fr/control");
       assert.equal(options.redirect, "error");
-      assert.equal(options.headers.authorization, "Bearer " + env.PILOTOKI_MEDIA_CONTROL_TOKEN);
+      assert.equal(
+        options.headers.authorization,
+        "Bearer " + env.PILOTOKI_MEDIA_CONTROL_TOKEN,
+      );
       assert.deepEqual(JSON.parse(options.body), {
         action: "reserve",
         clubId,
