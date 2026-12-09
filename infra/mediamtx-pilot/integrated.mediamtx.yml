@@ -23,6 +23,6 @@ webrtcIPsFromInterfaces: false
 webrtcAdditionalHosts: [57.130.54.29]
 webrtcAllowOrigins: ["https://app.pelotemanager.fr", "https://media.pelotemanager.fr"]
 paths:
-  "~^pilotoki-[0-9a-f-]{36}$":
+  "~^pilotoki-[0-9a-f-]{36}-[a-f0-9]{16}$":
     source: publisher
     overridePublisher: false
