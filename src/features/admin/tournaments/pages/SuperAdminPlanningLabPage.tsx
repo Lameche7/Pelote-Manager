@@ -1134,14 +1134,15 @@ export function SuperAdminPlanningLabPage({
                     leurs créneaux communs actuels :{" "}
                     {result.proposal.weeklySearch.unavoidableTeamIds
                       .map((id) => teamLabels.get(id) ?? "Équipe inconnue")
-                      .join(" ; ")}.
+                      .join(" ; ")}
+                    .
                   </p>
                 )}
                 {result.proposal.weeklySearch.strictScheduled <
                   result.proposal.weeklySearch.totalMatches && (
                   <p>
-                    La recherche est limitée : les autres exceptions ne
-                    prouvent pas que le planning strict est impossible.
+                    La recherche est limitée : les autres exceptions ne prouvent
+                    pas que le planning strict est impossible.
                   </p>
                 )}
               </>
