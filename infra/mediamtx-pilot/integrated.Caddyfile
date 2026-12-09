@@ -1,0 +1,14 @@
+media.pelotemanager.fr {
+    header Referrer-Policy no-referrer
+    @control path /control
+    handle @control {
+        reverse_proxy mediamtx:8765
+    }
+    @camera path_regexp camera ^/pilotoki-[0-9a-f-]{36}/whip(/.*)?$
+    handle @camera {
+        reverse_proxy mediamtx:8889
+    }
+    handle {
+        respond "Pilotoki Media" 200
+    }
+}
