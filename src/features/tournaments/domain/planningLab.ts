@@ -10,6 +10,7 @@ import {
 import {
   buildRoundRobinMatches,
   generatePlanningProposal,
+  evaluatePlanningAssignments,
   validatePlanning,
   type PlanningAssignment,
   type PlanningMatch,
@@ -183,7 +184,7 @@ export function simulatePlanningLab(
       assignments: proposal.assignments,
     });
     if (!validation.valid) throw new Error("Simulation incohérente.");
-    return { poolsByTournament, matches, slots, proposal, validation };
+    return { poolsByTournament, matches, slots, proposal, validation, constraints };
   };
   let best = attempt();
   for (let round = 1; round < Math.max(1, options.rounds ?? 3); round += 1) {
@@ -200,6 +201,38 @@ export function simulatePlanningLab(
     }
   }
   return best;
+}
+
+export function labCommonSlots(
+  result: ReturnType<typeof simulatePlanningLab>,
+  matchId: string,
+) {
+  const match = result.matches.find((item) => item.id === matchId);
+  if (!match) return [];
+  const allowed = result.constraints.allowedSlotIdsByMatch.get(match.id);
+  const key = (slot: { date: string; startsAt: string; endsAt: string }) =>
+    JSON.stringify([slot.date, slot.startsAt, slot.endsAt]);
+  const availability = (teamId: string) => new Set(result.constraints.availability.find((team) => team.teamId === teamId)?.slots.map(key) ?? []);
+  const a = availability(match.teamAId);
+  const b = availability(match.teamBId);
+  return result.slots.filter((slot) => allowed?.has(slot.id) && a.has(key(slot)) && b.has(key(slot))).sort((a,b) => a.date.localeCompare(b.date) || a.startsAt.localeCompare(b.startsAt) || a.resourceName.localeCompare(b.resourceName));
+}
+
+export function changeLabAssignment(
+  result: ReturnType<typeof simulatePlanningLab>,
+  matchId: string,
+  slotId: string | null,
+) {
+  if (!result.matches.some((match) => match.id === matchId)) throw new Error("Rencontre simulée inconnue.");
+  if (slotId !== null && !labCommonSlots(result, matchId).some((slot) => slot.id === slotId)) throw new Error("Créneau hors tournoi ou hors disponibilités communes.");
+  const assignments = [
+    ...result.proposal.assignments.filter((entry) => entry.matchId !== matchId),
+    ...(slotId === null ? [] : [{ matchId, slotId }]),
+  ];
+  return {
+    ...result,
+    ...evaluatePlanningAssignments({ ...result.constraints, assignments }),
+  };
 }
 
 export type LabPublicationWorkspace = {
