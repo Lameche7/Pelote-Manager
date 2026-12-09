@@ -11,6 +11,7 @@ import {
   buildRoundRobinMatches,
   generatePlanningProposal,
   validatePlanning,
+  type PlanningAssignment,
   type PlanningMatch,
   type PlanningSlot,
   type TeamPlanningAvailability,
@@ -601,6 +602,7 @@ export function projectLabFinals(
   type Match = {
     id: string;
     round: string;
+    dependencies: string[];
     teamA: LabFinalSeed | null;
     teamB: LabFinalSeed | null;
     score: LabFinalScore | null;
@@ -616,6 +618,7 @@ export function projectLabFinals(
     round: string,
     teamA: LabFinalSeed | null,
     teamB: LabFinalSeed | null,
+    dependencies: string[] = [],
   ) => {
     const saved = scores[id];
     const score =
@@ -630,7 +633,7 @@ export function projectLabFinals(
         ? teamA
         : teamB
       : null;
-    matches.push({ id, round, teamA, teamB, score, winner });
+    matches.push({ id, round, dependencies, teamA, teamB, score, winner });
     return id;
   };
   for (const match of plan.preliminaryMatches) {
@@ -659,6 +662,7 @@ export function projectLabFinals(
       title(plan.mainBracketSize),
       resolve(match.sideA),
       resolve(match.sideB),
+      [match.sideA, match.sideB].flatMap((side) => side.kind === "preliminary_winner" ? ["0:" + side.preliminaryMatchIndex] : []),
     ),
   );
   let size = plan.mainBracketSize / 2;
@@ -672,6 +676,7 @@ export function projectLabFinals(
           title(size),
           winnerOf(previous[index]),
           winnerOf(previous[index + 1]),
+          [previous[index], previous[index + 1]],
         ),
       );
     }
@@ -680,4 +685,105 @@ export function projectLabFinals(
     round++;
   }
   return { matches, champion: winnerOf(previous[0]) };
+}
+
+export type LabFinalAvailability = {
+  tournamentId: string;
+  slots: PlanningSlot[];
+  availability: TeamPlanningAvailability[];
+  playerIdsByTeam: ReadonlyMap<string, readonly string[]>;
+  minimumRestMinutes?: number;
+};
+
+export type LabFinalBracket = {
+  tournamentId: string;
+  seriesId: string;
+  seeds: readonly LabFinalSeed[];
+  crossPools: boolean;
+  scores: Readonly<Record<string, LabFinalScore>>;
+};
+
+export function scheduleLabFinals(
+  sources: readonly LabFinalAvailability[],
+  brackets: readonly LabFinalBracket[],
+  existing: readonly PlanningAssignment[] = [],
+) {
+  const matchKey = (seriesId: string, matchId: string) => JSON.stringify([seriesId, matchId]);
+  const slots = sources.flatMap((source) => source.slots.map((slot) => ({
+    ...slot, id: JSON.stringify([source.tournamentId, slot.id]),
+  })));
+  const slotById = new Map(slots.map((slot) => [slot.id, slot]));
+  const availability = sources.flatMap((source) => source.availability);
+  const playerIdsByTeam = new Map(sources.flatMap((source) => [...source.playerIdsByTeam]));
+  const minimumRestMinutes = Math.max(0, ...sources.map((source) => source.minimumRestMinutes ?? 0));
+  const allowedSlotIdsByMatch = new Map<string, ReadonlySet<string>>();
+  const dependencies = new Map<string, string[]>();
+  const matches: PlanningMatch[] = [];
+  for (const bracket of brackets) {
+    const source = sources.find((item) => item.tournamentId === bracket.tournamentId);
+    if (!source) throw new Error("Disponibilités de phase finale indisponibles.");
+    const allowed = new Set(source.slots.map((slot) => JSON.stringify([source.tournamentId, slot.id])));
+    for (const match of projectLabFinals(bracket.seeds, bracket.crossPools, bracket.scores).matches) {
+      if (!match.teamA || !match.teamB) continue;
+      const id = matchKey(bracket.seriesId, match.id);
+      matches.push({
+        id, seriesId: bracket.seriesId, poolId: bracket.seriesId,
+        teamAId: match.teamA.teamId, teamBId: match.teamB.teamId,
+        displayOrder: Number(match.id.split(":")[0]),
+      });
+      allowedSlotIdsByMatch.set(id, allowed);
+      dependencies.set(id, match.dependencies.map((dependency) => matchKey(bracket.seriesId, dependency)));
+    }
+  }
+  if (new Set(matches.map((match) => match.id)).size !== matches.length) throw new Error("Tableaux simulés dupliqués.");
+  const constraints = { matches, slots, availability, playerIdsByTeam, minimumRestMinutes, allowedSlotIdsByMatch };
+  const time = (date: string, clock: string) => Date.parse(date + "T" + clock.slice(0, 5) + ":00Z") / 60000;
+  const start = (slot: PlanningSlot) => time(slot.date, slot.startsAt);
+  const end = (slot: PlanningSlot) => time(slot.date, slot.endsAt);
+  const assignments = existing.map((entry) => ({ ...entry }));
+  if (!validatePlanning({ ...constraints, assignments }).valid) throw new Error("Créneaux existants devenus incohérents.");
+  const assignmentByMatch = new Map(assignments.map((entry) => [entry.matchId, entry]));
+  const afterDependencies = (matchId: string, slot: PlanningSlot) => (dependencies.get(matchId) ?? []).every((dependency) => {
+    const prior = slotById.get(assignmentByMatch.get(dependency)?.slotId ?? "");
+    return prior && start(slot) >= end(prior) + minimumRestMinutes;
+  });
+  for (const entry of assignments) {
+    if (!afterDependencies(entry.matchId, slotById.get(entry.slotId)!)) throw new Error("Ordre des tours existants incohérent.");
+  }
+  const availableByTeam = new Map(availability.map((team) => [
+    team.teamId, new Set(team.slots.map((slot) => JSON.stringify([slot.date, slot.startsAt, slot.endsAt]))),
+  ]));
+  const candidates = new Map(matches.map((match) => [match.id, slots.filter((slot) => {
+    const key = JSON.stringify([slot.date, slot.startsAt, slot.endsAt]);
+    return allowedSlotIdsByMatch.get(match.id)?.has(slot.id) &&
+      availableByTeam.get(match.teamAId)?.has(key) && availableByTeam.get(match.teamBId)?.has(key);
+  }).sort((a,b) => start(a)-start(b))]));
+  const ordered = [...matches].sort((a,b) => a.displayOrder - b.displayOrder || (candidates.get(a.id)?.length ?? 0) - (candidates.get(b.id)?.length ?? 0));
+  const matchById = new Map(matches.map((match) => [match.id, match]));
+  const pairIsValid = (match: PlanningMatch, slot: PlanningSlot, other: PlanningAssignment) => {
+    const otherMatch = matchById.get(other.matchId)!;
+    const otherSlot = slotById.get(other.slotId)!;
+    const left = [match.teamAId, match.teamBId];
+    const right = [otherMatch.teamAId, otherMatch.teamBId];
+    const rightPlayers = new Set(right.flatMap((team) => [...(playerIdsByTeam.get(team) ?? [])]));
+    const shared = left.some((team) => right.includes(team) || (playerIdsByTeam.get(team) ?? []).some((player) => rightPlayers.has(player)));
+    const gap = Math.max(start(slot)-end(otherSlot), start(otherSlot)-end(slot));
+    return !(slot.resourceId === otherSlot.resourceId && gap < 0) && !(shared && gap < minimumRestMinutes);
+  };
+  for (const match of ordered) {
+    if (assignmentByMatch.has(match.id)) continue;
+    const slot = candidates.get(match.id)?.find((candidate) =>
+      afterDependencies(match.id, candidate) && assignments.every((other) => pairIsValid(match, candidate, other)),
+    );
+    if (!slot) continue;
+    const entry = { matchId: match.id, slotId: slot.id };
+    assignments.push(entry);
+    assignmentByMatch.set(match.id, entry);
+  }
+  if (!validatePlanning({ ...constraints, assignments }).valid) throw new Error("La programmation des phases finales simulées est incohérente.");
+  return {
+    assignments,
+    slots,
+    unscheduledMatchIds: matches.filter((match) => !assignmentByMatch.has(match.id)).map((match) => match.id),
+  };
 }
