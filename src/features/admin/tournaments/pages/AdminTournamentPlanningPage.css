@@ -729,3 +729,233 @@
     bottom: 0.35rem;
   }
 }
+
+/* Planning workspace: visible workflow, clickable metrics and readable cards. */
+.admin-tournament-planning {
+  gap: 0.85rem;
+}
+
+.admin-tournament-planning__toolbar-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+}
+
+.admin-tournament-planning__toolbar-actions svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.admin-tournament-planning__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.planning-metric {
+  display: grid;
+  gap: 0.5rem;
+  text-align: left;
+  background: #fff;
+  color: #17283b;
+  min-width: 0;
+  border: 1px solid var(--admin-border, #dce3eb);
+}
+
+.planning-metric span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  color: #526371;
+  opacity: 1;
+  text-transform: none;
+}
+
+.planning-metric svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.planning-metric strong {
+  font-size: 1.65rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.planning-metric[data-attention="true"] {
+  border-color: #e3b2b2;
+  background: #fff1f1;
+  color: #8b1f1f;
+}
+
+.planning-metric:hover,
+.planning-metric:focus-visible {
+  outline: 2px solid var(--club-accent, #275e9b);
+  outline-offset: 2px;
+}
+
+.planning-workflow-status {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.planning-workflow-status span {
+  color: #526371;
+  font-size: 0.8rem;
+}
+
+.planning-workspace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  background: #fff;
+  padding: 0.4rem;
+  border: 1px solid var(--admin-border, #dce3eb);
+  border-radius: 0.75rem;
+}
+
+.planning-workspace-tabs button {
+  flex: 1 1 8rem;
+  border: 0;
+  border-radius: 0.5rem;
+  padding: 0.65rem;
+  color: inherit;
+  background: transparent;
+  font-weight: 750;
+}
+
+.planning-workspace-tabs button[aria-pressed="true"] {
+  background: var(--club-primary, #0f3d2e);
+  color: #fff;
+}
+
+.planning-event {
+  border: 1px solid color-mix(in srgb, var(--planning-event-color) 45%, white);
+  border-left: 4px solid var(--planning-event-color);
+  background: color-mix(in srgb, var(--planning-event-color) 14%, white);
+  color: #17283b;
+  gap: 0.2rem;
+  padding: 0.45rem;
+}
+
+.planning-event__series,
+.planning-event small {
+  color: #35485c;
+  opacity: 1;
+}
+
+.planning-event strong {
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.planning-event--compact small {
+  display: block;
+}
+
+.planning-missing,
+.planning-day-view {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.planning-missing h2,
+.planning-missing p {
+  margin: 0;
+}
+
+.planning-missing__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.7rem;
+}
+
+.planning-missing__filters label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+}
+
+.planning-missing__filters label:last-child {
+  display: flex;
+  align-items: center;
+  padding-bottom: 0.5rem;
+}
+
+.planning-missing__filters input:not([type="checkbox"]) {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem;
+  border: 1px solid #d5dfe9;
+  border-radius: 0.5rem;
+}
+
+.planning-missing__match {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  text-align: left;
+  color: #17283b;
+  border-radius: 0.6rem;
+  border: 1px solid #d5dfe9;
+  background: #eef3f8;
+}
+
+.planning-missing__match > span:first-child {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.planning-missing__match[data-risk="warning"] {
+  background: #fff4dc;
+  border-color: #d9aa50;
+}
+
+.planning-missing__match[data-risk="danger"] {
+  background: #ffeded;
+  border-color: #d78a8a;
+}
+
+.planning-day-view {
+  padding: 0 0.75rem 0.75rem;
+}
+
+.planning-day-slot {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.5fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem;
+  border: 1px solid #dce3eb;
+  border-radius: 0.6rem;
+}
+
+.planning-day-slot > span,
+.planning-day-slot > small {
+  font-size: 0.78rem;
+}
+
+.planning-editor-error {
+  color: #8b1f1f;
+  font-weight: 700;
+}
+
+.admin-tournament-planning__diagnostics {
+  max-height: none;
+}
+
+@media (max-width: 760px) {
+  .admin-tournament-planning__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .planning-day-slot {
+    grid-template-columns: 1fr;
+  }
+}
