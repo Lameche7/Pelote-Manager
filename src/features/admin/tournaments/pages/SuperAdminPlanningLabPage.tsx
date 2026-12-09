@@ -14,11 +14,12 @@ import { PlanningLabResults } from "../components/PlanningLabResults";
 import type { LabFinalConfig } from "../components/PlanningLabFinals";
 import { tournamentQualificationAdminService } from "../services/tournamentQualificationAdminService";
 import { tournamentFinalStageAdminService } from "../services/tournamentFinalStageAdminService";
-import { loadPlanningLabTournament } from "../services/planningLabService";
+import { loadPlanningLabTournament, loadPlanningLabFinals } from "../services/planningLabService";
 import {
   assertLabPublicationReady,
   type simulatePlanningLab,
   type PlanningLabTournament,
+  type LabFinalAvailability,
 } from "@/features/tournaments/domain/planningLab";
 import type { PoolDraft } from "@/features/tournaments/domain/poolEngine";
 import {
@@ -61,6 +62,8 @@ export function SuperAdminPlanningLabPage({
   const [sportingRules, setSportingRules] = useState<
     ReadonlyMap<string, TournamentSportingRules>
   >(new Map());
+  const [finalAvailability, setFinalAvailability] = useState<LabFinalAvailability[]>([]);
+  const [finalAvailabilityError, setFinalAvailabilityError] = useState("");
   const [finalConfigs, setFinalConfigs] = useState<
     ReadonlyMap<string, LabFinalConfig>
   >(new Map());
@@ -157,6 +160,8 @@ export function SuperAdminPlanningLabPage({
     setSnapshots([]);
     setSportingRules(new Map());
     setFinalConfigs(new Map());
+    setFinalAvailability([]);
+    setFinalAvailabilityError("");
     setResult(null);
     setPublishedResult(null);
     setPublicationDate("");
@@ -222,6 +227,14 @@ export function SuperAdminPlanningLabPage({
         }),
       );
       setFinalConfigs(new Map(configs.flat()));
+      setStage("Chargement des disponibilités de phase finale…");
+      const finalsEntries = await Promise.allSettled(
+        loaded.map((item) => loadPlanningLabFinals(clubId, item)),
+      );
+      setFinalAvailability(finalsEntries.flatMap((entry) => entry.status === "fulfilled" ? [entry.value] : []));
+      if (finalsEntries.some((entry) => entry.status === "rejected")) {
+        setFinalAvailabilityError("Les disponibilités de phase finale ne sont pas toutes accessibles. Le calcul des créneaux est désactivé pour cette session.");
+      }
       let simulation: Simulation | null = null;
       if (calculate) {
         setStage("Calcul expérimental des poules et du planning…");
@@ -642,6 +655,8 @@ export function SuperAdminPlanningLabPage({
                       : "results"
                 }
                 finalConfigs={finalConfigs}
+                finalAvailability={finalAvailability}
+                finalAvailabilityError={finalAvailabilityError}
                 seriesNames={
                   new Map(
                     snapshots.flatMap((snapshot) =>
