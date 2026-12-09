@@ -597,6 +597,7 @@ test("le test utilise le brouillon échangé sans modifier les compositions enre
     clubNames: [],
   }));
   series.teams.push(...extra);
+  first.pools.poolSizesBySeries = { [series.id]: [3, 3] };
   first.availability.push(
     ...extra.map((team) => ({ teamId: team.id, slots })),
   );
@@ -629,7 +630,11 @@ test("le test utilise le brouillon échangé sans modifier les compositions enre
   assert.deepEqual(saved, original);
   assert.notEqual(selected.get("a"), draft);
   assert.deepEqual(
-    selectLabTestPools(saved, { tournamentId: "a", pools: draft, dirty: false }).get("a"),
+    selectLabTestPools(saved, {
+      tournamentId: "a",
+      pools: draft,
+      dirty: false,
+    }).get("a"),
     saved[0].pools,
   );
   assert.throws(
