@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   TournamentPoolsWorkspace,
   type PoolWorkspaceSource,
+  type LabPoolDraft,
 } from "./AdminTournamentPoolsPage";
 import { createPlanningLabPoolSource } from "../services/planningLabPoolSource";
 import "./SuperAdminPlanningLabPage.css";
@@ -89,6 +90,21 @@ export function SuperAdminPlanningLabPage({
   const [calculating, setCalculating] = useState(false);
   const cancelCalculation = useRef<(() => void) | null>(null);
   const [error, setError] = useState("");
+  const [planningError, setPlanningError] = useState("");
+  const [activeDraft, setActiveDraft] = useState<LabPoolDraft | null>(null);
+  const draftRef = useRef<LabPoolDraft | null>(null);
+  const onDraftChange = useCallback((draft: LabPoolDraft | null) => {
+    const previous = draftRef.current;
+    draftRef.current = draft;
+    setActiveDraft(draft);
+    if ((draft?.dirty || previous?.dirty) &&
+      (draft?.tournamentId !== previous?.tournamentId ||
+        JSON.stringify(draft?.pools) !== JSON.stringify(previous?.pools))) {
+      setResult(null);
+      setPublishedResult(null);
+      setPlanningError("");
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -172,6 +188,9 @@ export function SuperAdminPlanningLabPage({
     setPublicationDate("");
     setPublicationResource("");
     setPoolSource(null);
+    draftRef.current = null;
+    setActiveDraft(null);
+    setPlanningError("");
     setView("dashboard");
     setError("");
   };
@@ -276,31 +295,35 @@ export function SuperAdminPlanningLabPage({
 
   const runSavedPools = async () => {
     if (!poolSource || busy || snapshots.length === 0) return;
+    if (draftRef.current?.pending) {
+      setPlanningError("Terminez le chargement ou l’enregistrement des poules avant le calcul.");
+      return;
+    }
+    const draft = draftRef.current;
+    setView("planning");
     setBusy(true);
+    setPlanningError("");
     setError("");
     setResult(null);
     setPublishedResult(null);
     try {
-      setStage("Vérification des poules simulées enregistrées…");
+      setStage("Vérification des compositions simulées…");
       const workspaces = await Promise.all(
         snapshots.map((snapshot) => poolSource.get(snapshot.input.id)),
       );
-      if (
-        workspaces.some(
-          (workspace) => workspace.tournament.status !== "pools_validated",
-        )
-      ) {
-        throw new Error(
-          "Validez les poules simulées de chaque tournoi avant de programmer.",
-        );
-      }
       const fixedPools = new Map(
         workspaces.map((workspace) => [
           workspace.tournament.id,
-          workspace.pools,
+          draft?.dirty && draft.tournamentId === workspace.tournament.id
+            ? draft.pools
+            : workspace.pools,
         ]),
       );
-      setStage("Programmation des poules validées, sans les régénérer…");
+      const missing = workspaces.filter((workspace) => !fixedPools.get(workspace.tournament.id)?.length);
+      if (missing.length) {
+        throw new Error("Générez d’abord les poules de : " + missing.map((workspace) => workspace.tournament.name).join(", ") + ".");
+      }
+      setStage("Calcul du planning global sans modifier les compositions…");
       const simulation = await calculateInWorker(
         snapshots.map((snapshot) => snapshot.input),
         fixedPools,
@@ -309,9 +332,7 @@ export function SuperAdminPlanningLabPage({
       setPublicationDate("");
       setPublicationResource("");
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Simulation impossible.",
-      );
+      setPlanningError(reason instanceof Error ? reason.message : "Simulation impossible.");
     } finally {
       setBusy(false);
       setStage("");
@@ -320,6 +341,10 @@ export function SuperAdminPlanningLabPage({
 
   const publishSimulation = async () => {
     if (!result || !poolSource || busy || published) return;
+    if (draftRef.current?.dirty) {
+      setError("Enregistrez puis validez les modifications de poules avant publication fictive.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -541,7 +566,7 @@ export function SuperAdminPlanningLabPage({
             </div>
           )}
           <div hidden={view !== "pools"}>
-            <TournamentPoolsWorkspace source={poolSource} simulation />
+            <TournamentPoolsWorkspace source={poolSource} simulation onDraftChange={onDraftChange} onTestPlanning={() => void runSavedPools()} />
           </div>
           {view === "publication" && (
             <div className="admin-card planning-lab__publication">
@@ -694,17 +719,19 @@ export function SuperAdminPlanningLabPage({
             <div className="admin-card">
               <h2>Programmation expérimentale</h2>
               <p>
-                Le calcul utilise les compositions enregistrées et validées dans
-                le laboratoire, sans les régénérer. Les modifications non
-                enregistrées ne sont pas prises en compte.
+                Le calcul conserve les compositions actuelles, y compris les échanges non enregistrés du tournoi ouvert dans l’onglet Poules. Les autres tournois utilisent leur composition enregistrée. La validation des poules n’est nécessaire que pour publier fictivement.
               </p>
+              {activeDraft?.dirty && <p role="status">Les modifications non enregistrées de ce tournoi sont incluses dans le test.</p>}
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || activeDraft?.pending}
                 onClick={() => void runSavedPools()}
               >
-                Programmer les poules simulées validées
+                {busy ? "Calcul en cours…" : "Tester la faisabilité du planning"}
               </button>
+              {busy && <p role="status">{stage}</p>}
+              {calculating && <button type="button" onClick={() => cancelCalculation.current?.()}>Annuler le calcul</button>}
+              {planningError && <p role="alert" style={{ color: "var(--admin-ink, #b91c1c)", fontWeight: 600 }}>⚠ {planningError}</p>}
               {!result && !busy && (
                 <p>Aucun planning calculé pour la composition actuelle.</p>
               )}
