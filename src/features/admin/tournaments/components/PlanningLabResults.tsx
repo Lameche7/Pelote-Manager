@@ -47,7 +47,9 @@ export function PlanningLabResults({
       (!tournamentId || match.tournamentId === tournamentId) &&
       (!remainingOnly || !scores[match.id] || editing === match.id),
   );
-  const missingRules = matches.some((match) => !rulesByTournament.has(match.tournamentId));
+  const missingRules = matches.some(
+    (match) => !rulesByTournament.has(match.tournamentId),
+  );
 
   const fillMissing = () => {
     setError("");
@@ -63,7 +65,11 @@ export function PlanningLabResults({
       setEditing("");
       setRemainingOnly(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Scores fictifs impossibles.");
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Scores fictifs impossibles.",
+      );
     }
   };
 
@@ -71,13 +77,35 @@ export function PlanningLabResults({
     return (
       <section className="admin-card planning-lab__publication">
         <h2>Classements fictifs</h2>
-        <p>Les scores saisis dans le laboratoire sont considérés comme validés uniquement pour ce calcul. Les qualifications officielles ne sont pas modifiées.</p>
-        <p>{Object.keys(scores).length} / {matches.length} scores fictifs enregistrés. Les classements restent provisoires tant que des scores manquent.</p>
+        <p>
+          Les scores saisis dans le laboratoire sont considérés comme validés
+          uniquement pour ce calcul. Les qualifications officielles ne sont pas
+          modifiées.
+        </p>
+        <p>
+          {Object.keys(scores).length} / {matches.length} scores fictifs
+          enregistrés. Les classements restent provisoires tant que des scores
+          manquent.
+        </p>
         {[...result.poolsByTournament].map(([id, pools]) => {
           const rules = rulesByTournament.get(id);
-          if (!rules) return <p key={id}>Règlement indisponible : {tournamentNames.get(id)}</p>;
-          const { rankedPools, generalSeries } = rankLabPools(pools, result.matches, scores, id, teamLabels, rules);
-          const base = { tournamentId: id, tournamentName: tournamentNames.get(id) ?? id, status: "simulation" };
+          if (!rules)
+            return (
+              <p key={id}>Règlement indisponible : {tournamentNames.get(id)}</p>
+            );
+          const { rankedPools, generalSeries } = rankLabPools(
+            pools,
+            result.matches,
+            scores,
+            id,
+            teamLabels,
+            rules,
+          );
+          const base = {
+            tournamentId: id,
+            tournamentName: tournamentNames.get(id) ?? id,
+            status: "simulation",
+          };
           return (
             <section key={id}>
               <h3>{base.tournamentName}</h3>
@@ -89,7 +117,9 @@ export function PlanningLabResults({
                   series: generalSeries.map((series) => ({
                     id: series.id,
                     name: seriesNames.get(series.id) ?? "Série",
-                    pools: rankedPools.filter((pool) => pool.seriesId === series.id),
+                    pools: rankedPools.filter(
+                      (pool) => pool.seriesId === series.id,
+                    ),
                   })),
                 }}
                 generalRankings={{
@@ -112,36 +142,73 @@ export function PlanningLabResults({
   return (
     <section className="admin-card planning-lab__publication">
       <h2>Résultats simulés</h2>
-      <p>Les scores sont fictifs, même lorsque les noms des équipes sont réels. Ils ne sont jamais transmis aux joueurs.</p>
-      <p role="status">{Object.keys(scores).length} / {matches.length} scores enregistrés dans la simulation.</p>
-      {missingRules && <p role="alert">Règlement indisponible pour au moins un tournoi. Les scores concernés sont désactivés. Rechargez la session pour réessayer.</p>}
+      <p>
+        Les scores sont fictifs, même lorsque les noms des équipes sont réels.
+        Ils ne sont jamais transmis aux joueurs.
+      </p>
+      <p role="status">
+        {Object.keys(scores).length} / {matches.length} scores enregistrés dans
+        la simulation.
+      </p>
+      {missingRules && (
+        <p role="alert">
+          Règlement indisponible pour au moins un tournoi. Les scores concernés
+          sont désactivés. Rechargez la session pour réessayer.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="planning-lab__publication-filters">
         <label>
           Tournoi
-          <select value={tournamentId} onChange={(event) => {
-            setTournamentId(event.target.value);
-            setEditing("");
-          }}>
+          <select
+            value={tournamentId}
+            onChange={(event) => {
+              setTournamentId(event.target.value);
+              setEditing("");
+            }}
+          >
             <option value="">Tous les tournois</option>
-            {[...tournamentNames].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            {[...tournamentNames].map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
           </select>
         </label>
         <label>
-          <input type="checkbox" checked={remainingOnly} onChange={(event) => setRemainingOnly(event.target.checked)} />
+          <input
+            type="checkbox"
+            checked={remainingOnly}
+            onChange={(event) => setRemainingOnly(event.target.checked)}
+          />
           Parties sans score uniquement
         </label>
       </div>
       <div>
-        <button type="button" disabled={missingRules || Object.keys(scores).length === matches.length} onClick={fillMissing}>
+        <button
+          type="button"
+          disabled={
+            missingRules || Object.keys(scores).length === matches.length
+          }
+          onClick={fillMissing}
+        >
           Générer tous les scores manquants (fictifs)
         </button>{" "}
-        <button type="button" disabled={Object.keys(scores).length === 0} onClick={() => {
-          if (!window.confirm("Effacer tous les scores fictifs de cette simulation ?")) return;
-          setScores({});
-          setEditing("");
-          setRemainingOnly(true);
-        }}>
+        <button
+          type="button"
+          disabled={Object.keys(scores).length === 0}
+          onClick={() => {
+            if (
+              !window.confirm(
+                "Effacer tous les scores fictifs de cette simulation ?",
+              )
+            )
+              return;
+            setScores({});
+            setEditing("");
+            setRemainingOnly(true);
+          }}
+        >
           Effacer les scores fictifs
         </button>
       </div>
@@ -152,9 +219,23 @@ export function PlanningLabResults({
           return (
             <article key={match.id}>
               <small>{tournamentNames.get(match.tournamentId)}</small>
-              <strong>{teamLabels.get(match.teamAId)} / {teamLabels.get(match.teamBId)}</strong>
-              <span>{score ? score.score.sets.map((set) => `${set.teamA}–${set.teamB}`).join(" · ") : "À saisir"}</span>
-              {score && <small>Points de classement : {score.teamARankingPoints} / {score.teamBRankingPoints}</small>}
+              <strong>
+                {teamLabels.get(match.teamAId)} /{" "}
+                {teamLabels.get(match.teamBId)}
+              </strong>
+              <span>
+                {score
+                  ? score.score.sets
+                      .map((set) => `${set.teamA}–${set.teamB}`)
+                      .join(" · ")
+                  : "À saisir"}
+              </span>
+              {score && (
+                <small>
+                  Points de classement : {score.teamARankingPoints} /{" "}
+                  {score.teamBRankingPoints}
+                </small>
+              )}
               {editing === match.id && rules ? (
                 <TournamentScoreEditor
                   rules={rules}
@@ -165,13 +246,22 @@ export function PlanningLabResults({
                   onCancel={() => setEditing("")}
                   onSubmit={(value) => {
                     const calculated = calculateLabScore(rules, value);
-                    setScores((current) => ({ ...current, [match.id]: calculated }));
+                    setScores((current) => ({
+                      ...current,
+                      [match.id]: calculated,
+                    }));
                     setEditing("");
                   }}
                 />
               ) : (
-                <button type="button" disabled={!rules} onClick={() => setEditing(match.id)}>
-                  {score ? "Modifier le score fictif" : "Saisir un score fictif"}
+                <button
+                  type="button"
+                  disabled={!rules}
+                  onClick={() => setEditing(match.id)}
+                >
+                  {score
+                    ? "Modifier le score fictif"
+                    : "Saisir un score fictif"}
                 </button>
               )}
             </article>
