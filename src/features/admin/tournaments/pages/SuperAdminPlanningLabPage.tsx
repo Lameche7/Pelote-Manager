@@ -1109,12 +1109,16 @@ export function SuperAdminPlanningLabPage({
           <details className="planning-missing">
             <summary>
               Rythme hebdomadaire :{" "}
-              {[...lateHourStats.values()].filter((stats) => stats.weeklyExcess > 0).length}{" "}
+              {
+                [...lateHourStats.values()].filter(
+                  (stats) => stats.weeklyExcess > 0,
+                ).length
+              }{" "}
               équipe(s) avec plusieurs parties dans une semaine
             </summary>
             <p>
-              Objectif : une partie par semaine (du lundi au dimanche).
-              Deux parties le même jour sont interdites.
+              Objectif : une partie par semaine (du lundi au dimanche). Deux
+              parties le même jour sont interdites.
             </p>
             <ul>
               {[...lateHourStats.entries()]
@@ -1135,9 +1139,10 @@ export function SuperAdminPlanningLabPage({
             {result.proposal.lateHourComparison && (
               <p>
                 Avant optimisation : {result.proposal.lateHourComparison.before}{" "}
-                · Après optimisation : {result.proposal.lateHourComparison.after}{" "}
-                équipe(s). Comparaison sur la même composition de poules, sans
-                modifier le nombre de rencontres placées.
+                · Après optimisation :{" "}
+                {result.proposal.lateHourComparison.after} équipe(s).
+                Comparaison sur la même composition de poules, sans modifier le
+                nombre de rencontres placées.
               </p>
             )}
             <p>
