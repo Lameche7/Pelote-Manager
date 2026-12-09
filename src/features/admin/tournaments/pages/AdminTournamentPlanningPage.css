@@ -959,3 +959,137 @@
     grid-template-columns: 1fr;
   }
 }
+
+.planning-week__available,
+.planning-week__occupied {
+  display: block;
+  padding: 0.25rem 0.3rem;
+  font-size: 0.65rem;
+  text-align: center;
+  font-weight: 650;
+  color: #466052;
+  background: #eaf3ed;
+  border-radius: 0.4rem;
+  opacity: 1;
+}
+
+.planning-week__occupied {
+  color: #526371;
+  background: #e8edf0;
+}
+
+.planning-scope,
+.planning-global,
+.planning-global__day {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.planning-shortcuts,
+.planning-global__controls,
+.planning-global__navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.planning-shortcuts a,
+.planning-global__match a,
+.planning-global button:not(.planning-workspace-tabs button) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #d5dfe9;
+  border-radius: 0.55rem;
+  text-decoration: none;
+  background: #eef3f8;
+  color: #294762;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.planning-global h2,
+.planning-global h3,
+.planning-global p {
+  margin: 0;
+}
+
+.planning-global header p {
+  margin-top: 0.3rem;
+  color: #526371;
+  font-size: 0.83rem;
+}
+
+.planning-global__controls label,
+.planning-global__navigation label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.planning-global__controls label {
+  flex: 1 1 10rem;
+}
+
+.planning-global__controls label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  flex: 1 1 100%;
+}
+
+.planning-global__navigation input {
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid #d5dfe9;
+}
+
+.planning-global__day h3 {
+  text-transform: capitalize;
+  padding: 0.5rem 0.7rem;
+  background: #edf2f7;
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.planning-global__match {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.6fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  border: 1px solid #d5dfe9;
+  border-left: 4px solid #537da9;
+  border-radius: 0.65rem;
+  padding: 0.75rem;
+  background: #eef3f8;
+  color: #17283b;
+}
+
+.planning-global__match[data-state="published"] {
+  border-left-color: #287451;
+  background: #edf6f0;
+}
+
+.planning-global__match > div {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.planning-global__match small {
+  color: #46576a;
+}
+
+@media (max-width: 760px) {
+  .planning-global__match {
+    grid-template-columns: 1fr;
+  }
+
+  .planning-global__match a,
+  .planning-global__match button {
+    justify-self: start;
+  }
+}
