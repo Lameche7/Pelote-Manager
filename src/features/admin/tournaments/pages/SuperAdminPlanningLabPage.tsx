@@ -54,7 +54,7 @@ export function SuperAdminPlanningLabPage({
   const [busy, setBusy] = useState(false);
   const [sportingRules, setSportingRules] = useState<ReadonlyMap<string, TournamentSportingRules>>(new Map());
   const [view, setView] = useState<
-    "dashboard" | "teams" | "pools" | "planning" | "publication" | "results"
+    "dashboard" | "teams" | "pools" | "planning" | "publication" | "results" | "rankings"
   >("dashboard");
   const [poolSource, setPoolSource] = useState<PoolWorkspaceSource | null>(
     null,
@@ -395,6 +395,7 @@ export function SuperAdminPlanningLabPage({
                 ["planning", "Programmation"],
                 ["publication", "Publication"],
                 ["results", "Résultats"],
+                ["rankings", "Classements"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -555,16 +556,18 @@ export function SuperAdminPlanningLabPage({
               )}
             </div>
           )}
-          {view === "results" && !published && (
+          {(view === "results" || view === "rankings") && !published && (
             <div className="admin-card">
               <h2>Résultats simulés</h2>
               <p>Publiez d’abord le planning dans le laboratoire pour saisir des scores fictifs.</p>
             </div>
           )}
           {published && result && (
-            <div hidden={view !== "results"}>
+            <div hidden={view !== "results" && view !== "rankings"}>
               <PlanningLabResults
                 result={result}
+                view={view === "rankings" ? "rankings" : "results"}
+                seriesNames={new Map(snapshots.flatMap((snapshot) => snapshot.pools.series.map((series) => [series.id, series.name] as const)))}
                 rulesByTournament={sportingRules}
                 tournamentNames={new Map(snapshots.map((snapshot) => [snapshot.input.id, snapshot.pools.tournament.name]))}
                 teamLabels={teamLabels}
