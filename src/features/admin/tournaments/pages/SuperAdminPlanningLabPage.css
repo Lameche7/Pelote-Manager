@@ -56,3 +56,30 @@
 .planning-lab > div[hidden] {
   display: none;
 }
+
+.planning-lab__publication,
+.planning-lab__publication-filters,
+.planning-lab__published-matches {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.planning-lab__publication-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.planning-lab__publication-filters label,
+.planning-lab__published-matches article {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.planning-lab__published-matches article {
+  padding: 0.8rem;
+  border: 1px solid var(--admin-border, #e0e6eb);
+  border-radius: 0.65rem;
+}
+
+.planning-lab__published-matches article small {
+  color: #526371;
+}
