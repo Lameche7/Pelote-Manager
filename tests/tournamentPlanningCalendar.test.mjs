@@ -136,8 +136,12 @@ test("le centre de programmation sépare les parties à placer et les propositio
   );
   assert.match(
     lab,
-    /<PlanningOverviewCalendar\s+rows=\{simulationRows\}\s+simulation\s*\/>/,
+    /<PlanningOverviewCalendar\s+rows=\{simulationRows\}\s+simulation\b/,
   );
+  assert.match(lab, /changeLabAssignment\(result/);
+  assert.match(calendar, /onSelectMatch\(row\)/);
+  assert.match(calendar, /planning-global__tournament/);
+  assert.match(calendar, /planning-global__series/);
   assert.match(global, /resultsPath\(row\.id\)/);
   assert.match(global, /reportsPath\(row\.id\)/);
 });
