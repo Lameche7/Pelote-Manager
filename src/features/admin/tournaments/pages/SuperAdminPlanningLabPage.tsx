@@ -6,6 +6,11 @@ import {
 } from "./AdminTournamentPoolsPage";
 import { createPlanningLabPoolSource } from "../services/planningLabPoolSource";
 import "./SuperAdminPlanningLabPage.css";
+import "./AdminTournamentPlanningPage.css";
+import {
+  PlanningOverviewCalendar,
+  type OverviewMatch,
+} from "../components/PlanningOverviewCalendar";
 import { createPlatformTournamentAdminService } from "../services/tournamentAdminService";
 import type {
   TournamentSummary,
@@ -94,6 +99,9 @@ export function SuperAdminPlanningLabPage({
   const cancelCalculation = useRef<(() => void) | null>(null);
   const [error, setError] = useState("");
   const [planningError, setPlanningError] = useState("");
+  const [planningPanel, setPlanningPanel] = useState<
+    "calendar" | "missing" | "diagnostics" | "pools"
+  >("calendar");
   const [publicationError, setPublicationError] = useState("");
   const [publicationWorkspaces, setPublicationWorkspaces] = useState<
     LabPublicationWorkspace[]
@@ -201,6 +209,7 @@ export function SuperAdminPlanningLabPage({
     draftRef.current = null;
     setActiveDraft(null);
     setPlanningError("");
+    setPlanningPanel("calendar");
     setPublicationError("");
     setPublicationWorkspaces([]);
     setView("dashboard");
@@ -473,6 +482,48 @@ export function SuperAdminPlanningLabPage({
   const publicationResources = [
     ...new Set(chronological.map(({ slot }) => slot.resourceName)),
   ];
+  const poolOwner = new Map(
+    snapshots.flatMap((snapshot) =>
+      (result?.poolsByTournament.get(snapshot.input.id) ?? []).map(
+        (pool) =>
+          [JSON.stringify([snapshot.input.id, pool.key]), snapshot] as const,
+      ),
+    ),
+  );
+  const simulationRows: OverviewMatch[] = (result?.matches ?? [])
+    .flatMap((match) => {
+      const snapshot = poolOwner.get(match.poolId);
+      const slot = slotById.get(assignmentByMatch.get(match.id) ?? "");
+      if (!snapshot || !slot) return [];
+      const series = snapshot.planning.series.find(
+        (item) => item.id === match.seriesId,
+      );
+      return [
+        {
+          id: match.id,
+          tournamentId: snapshot.input.id,
+          tournamentName: snapshot.planning.tournament.name,
+          date: slot.date,
+          startsAt: slot.startsAt.slice(0, 5),
+          endsAt: slot.endsAt.slice(0, 5),
+          installation: slot.resourceName,
+          series: series?.name ?? "Série",
+          color: series?.color,
+          teamA: teamLabels.get(match.teamAId) ?? "Équipe A",
+          teamB: teamLabels.get(match.teamBId) ?? "Équipe B",
+          state: published ? ("published" as const) : ("provisional" as const),
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.startsAt.localeCompare(b.startsAt) ||
+        a.installation.localeCompare(b.installation),
+    );
+  const missingSimulationMatches = (result?.matches ?? []).filter(
+    (match) => !assignmentByMatch.has(match.id),
+  );
   const unidentified = snapshots.reduce(
     (sum, item) => sum + item.unidentifiedTeamCount,
     0,
@@ -957,7 +1008,7 @@ export function SuperAdminPlanningLabPage({
         </>
       )}
       {view === "planning" && result && (
-        <div className="admin-card">
+        <div className="admin-card admin-tournament-planning">
           <h2>Résultat expérimental</h2>
           <p>
             {result.proposal.quality.scheduledMatches} /{" "}
@@ -975,77 +1026,200 @@ export function SuperAdminPlanningLabPage({
               {pending} équipe(s) en attente exclues de la simulation.
             </p>
           )}
-          {snapshots.map((snapshot) => (
-            <section key={snapshot.input.id}>
-              <h3>{snapshot.planning.tournament.name}</h3>
-              {(result.poolsByTournament.get(snapshot.input.id) ?? []).map(
-                (pool) => (
-                  <div key={pool.key}>
-                    <h4>
-                      {
-                        snapshot.pools.series.find(
-                          (series) => series.id === pool.seriesId,
-                        )?.name
-                      }{" "}
-                      — Poule {pool.displayOrder + 1}
-                    </h4>
-                    <p>
-                      {
-                        getPoolClubMetric(pool, affiliations)
-                          .representedClubCount
-                      }{" "}
-                      club(s) représenté(s) ·{" "}
-                      {getPoolClubMetric(pool, affiliations).duplicatePairCount}{" "}
-                      paire(s) d’équipes partageant un club (cumul par club)
-                    </p>
-                    <ul>
-                      {pool.teams.map((team) => (
-                        <li key={team.teamId}>
-                          {poolTeamById
-                            .get(team.teamId)
-                            ?.players.map((player, index) => (
-                              <span key={index}>
-                                {index > 0 ? " / " : ""}
-                                {player.firstName} {player.lastName} (
-                                {displayPoolClubName(player.clubName) ||
-                                  "Sans club renseigné"}
-                                )
-                              </span>
-                            )) ?? teamLabels.get(team.teamId)}
-                        </li>
-                      ))}
-                    </ul>
-                    <ul>
-                      {result.matches
-                        .filter(
-                          (match) =>
-                            match.poolId ===
-                            JSON.stringify([snapshot.input.id, pool.key]),
-                        )
-                        .map((match) => {
-                          const slot = slotById.get(
-                            assignmentByMatch.get(match.id) ?? "",
-                          );
-                          return (
-                            <li key={match.id}>
-                              {teamLabels.get(match.teamAId)} /{" "}
-                              {teamLabels.get(match.teamBId)} —{" "}
-                              {slot
-                                ? [
-                                    slot.date,
-                                    slot.startsAt.slice(0, 5),
-                                    slot.resourceName,
-                                  ].join(" · ")
-                                : "À programmer"}
-                            </li>
-                          );
-                        })}
-                    </ul>
-                  </div>
-                ),
-              )}
+          <div className="admin-tournament-planning__metrics">
+            {(
+              [
+                ["Rencontres", result.matches.length, "calendar"],
+                ["Planifiées", simulationRows.length, "calendar"],
+                ["À placer", missingSimulationMatches.length, "missing"],
+                [
+                  "Réalisation",
+                  result.proposal.quality.completionRate + " %",
+                  "diagnostics",
+                ],
+              ] as const
+            ).map(([label, value, target]) => (
+              <button
+                key={label}
+                type="button"
+                className="admin-card planning-metric"
+                data-attention={
+                  target === "missing" && missingSimulationMatches.length > 0
+                }
+                onClick={() => setPlanningPanel(target)}
+              >
+                <span>{label}</span>
+                <strong>{value}</strong>
+              </button>
+            ))}
+          </div>
+          <div className="planning-shortcuts">
+            <button type="button" onClick={() => setView("pools")}>
+              Poules simulées
+            </button>
+            <button type="button" onClick={() => setView("publication")}>
+              Publication fictive
+            </button>
+          </div>
+          <nav
+            className="planning-workspace-tabs"
+            aria-label="Programmation simulée"
+          >
+            {(
+              [
+                ["calendar", "Calendrier"],
+                ["missing", `À placer (${missingSimulationMatches.length})`],
+                ["diagnostics", "Diagnostics"],
+                ["pools", "Détail des poules"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={planningPanel === id}
+                onClick={() => setPlanningPanel(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          {planningPanel === "calendar" && (
+            <section className="planning-global">
+              <p>
+                Consultation du planning fictif des tournois sélectionnés. Les
+                créneaux libres ne sont pas déduits des rencontres affichées.
+              </p>
+              <PlanningOverviewCalendar rows={simulationRows} simulation />
             </section>
-          ))}
+          )}
+          {planningPanel === "missing" && (
+            <section className="planning-missing">
+              <h3>Rencontres restant à placer</h3>
+              {missingSimulationMatches.length === 0 && (
+                <p>Toutes les rencontres sont placées.</p>
+              )}
+              {missingSimulationMatches.map((match) => (
+                <div
+                  key={match.id}
+                  className="planning-missing__match"
+                  data-risk="warning"
+                >
+                  <span>
+                    <small>
+                      {poolOwner.get(match.poolId)?.planning.tournament.name} ·{" "}
+                      {
+                        poolOwner
+                          .get(match.poolId)
+                          ?.planning.series.find(
+                            (item) => item.id === match.seriesId,
+                          )?.name
+                      }
+                    </small>
+                    <strong>
+                      {teamLabels.get(match.teamAId)} —{" "}
+                      {teamLabels.get(match.teamBId)}
+                    </strong>
+                  </span>
+                  <span>Non programmée</span>
+                </div>
+              ))}
+            </section>
+          )}
+          {planningPanel === "diagnostics" && (
+            <section className="planning-missing">
+              <h3>Contrôles du moteur</h3>
+              <p>
+                {result.validation.valid
+                  ? "Aucun conflit détecté par le contrôle du moteur."
+                  : "Le contrôle du moteur a détecté des incohérences."}
+              </p>
+              <p>
+                Qualité : {result.proposal.quality.score}/100 ·{" "}
+                {missingSimulationMatches.length} rencontre(s) non placée(s).
+              </p>
+              {[
+                ...result.proposal.diagnostics,
+                ...result.validation.diagnostics,
+              ].map((diagnostic, index) => (
+                <p key={index}>{diagnostic.message}</p>
+              ))}
+            </section>
+          )}
+          {planningPanel === "pools" &&
+            snapshots.map((snapshot) => (
+              <section key={snapshot.input.id}>
+                <h3>{snapshot.planning.tournament.name}</h3>
+                {(result.poolsByTournament.get(snapshot.input.id) ?? []).map(
+                  (pool) => (
+                    <div key={pool.key}>
+                      <h4>
+                        {
+                          snapshot.pools.series.find(
+                            (series) => series.id === pool.seriesId,
+                          )?.name
+                        }{" "}
+                        — Poule {pool.displayOrder + 1}
+                      </h4>
+                      <p>
+                        {
+                          getPoolClubMetric(pool, affiliations)
+                            .representedClubCount
+                        }{" "}
+                        club(s) représenté(s) ·{" "}
+                        {
+                          getPoolClubMetric(pool, affiliations)
+                            .duplicatePairCount
+                        }{" "}
+                        paire(s) d’équipes partageant un club (cumul par club)
+                      </p>
+                      <ul>
+                        {pool.teams.map((team) => (
+                          <li key={team.teamId}>
+                            {poolTeamById
+                              .get(team.teamId)
+                              ?.players.map((player, index) => (
+                                <span key={index}>
+                                  {index > 0 ? " / " : ""}
+                                  {player.firstName} {player.lastName} (
+                                  {displayPoolClubName(player.clubName) ||
+                                    "Sans club renseigné"}
+                                  )
+                                </span>
+                              )) ?? teamLabels.get(team.teamId)}
+                          </li>
+                        ))}
+                      </ul>
+                      <ul>
+                        {result.matches
+                          .filter(
+                            (match) =>
+                              match.poolId ===
+                              JSON.stringify([snapshot.input.id, pool.key]),
+                          )
+                          .map((match) => {
+                            const slot = slotById.get(
+                              assignmentByMatch.get(match.id) ?? "",
+                            );
+                            return (
+                              <li key={match.id}>
+                                {teamLabels.get(match.teamAId)} /{" "}
+                                {teamLabels.get(match.teamBId)} —{" "}
+                                {slot
+                                  ? [
+                                      slot.date,
+                                      slot.startsAt.slice(0, 5),
+                                      slot.resourceName,
+                                    ].join(" · ")
+                                  : "À programmer"}
+                              </li>
+                            );
+                          })}
+                      </ul>
+                    </div>
+                  ),
+                )}
+              </section>
+            ))}
         </div>
       )}
     </section>

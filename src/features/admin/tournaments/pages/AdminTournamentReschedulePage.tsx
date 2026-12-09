@@ -81,6 +81,7 @@ export function AdminTournamentReschedulePage({
   scopedMatchId?: string;
 } = {}) {
   const [params] = useSearchParams();
+  const initialMatchId = scopedMatchId ?? params.get("match") ?? undefined;
   const clubId =
     scopedClubId ?? (params.get("adminClubId")?.trim() || undefined);
   const [requests, setRequests] = useState<AdminTournamentRescheduleRequest[]>(
@@ -269,7 +270,8 @@ export function AdminTournamentReschedulePage({
         {...(scopedMatchId ? { scopedMatchId } : {})}
       />
       <AdminTournamentManualRescheduleForm
-        key={clubId ?? "legacy"}
+        key={(clubId ?? "legacy") + ":" + (initialMatchId ?? "")}
+        initialMatchId={initialMatchId}
         onCreated={load}
         clubId={clubId}
       />

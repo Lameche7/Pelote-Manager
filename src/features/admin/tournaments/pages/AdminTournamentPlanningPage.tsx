@@ -1,5 +1,22 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Printer } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from "react";
+import { Link, useLocation } from "react-router-dom";
+import { ROUTES } from "@/shared/config/routes";
+import { PlanningGlobalOverview } from "../components/PlanningGlobalOverview";
+import {
+  Printer,
+  CalendarDays,
+  AlertTriangle,
+  CheckCircle2,
+  ListChecks,
+  WandSparkles,
+  Save,
+} from "lucide-react";
 import {
   adminTournamentPlanningService,
   type TournamentPlanningSeries,
@@ -46,7 +63,8 @@ const editablePlanningStatuses = new Set([
   "planning_generated",
 ]);
 
-type CalendarView = "week" | "month" | "tournament";
+type CalendarView = "day" | "week" | "month" | "tournament";
+type PlanningPanel = "calendar" | "missing" | "diagnostics" | "colors";
 
 type ScheduledCalendarRow = {
   assignment: PlanningAssignment;
@@ -90,26 +108,34 @@ const signature = (assignments: PlanningAssignment[]) =>
       .map((assignment) => [assignment.matchId, assignment.slotId]),
   );
 
-const contrastText = (hexColor: string) => {
-  const value = hexColor.replace("#", "");
-  if (!/^[0-9A-Fa-f]{6}$/.test(value)) return "#ffffff";
-  const red = Number.parseInt(value.slice(0, 2), 16);
-  const green = Number.parseInt(value.slice(2, 4), 16);
-  const blue = Number.parseInt(value.slice(4, 6), 16);
-  const luminance = (red * 299 + green * 587 + blue * 114) / 1000;
-  return luminance > 155 ? "#111827" : "#ffffff";
-};
-
-const eventStyle = (color: string): CSSProperties => ({
-  backgroundColor: color,
-  color: contrastText(color),
-});
+const eventStyle = (color: string): CSSProperties =>
+  ({
+    "--planning-event-color": /^#[0-9a-f]{6}$/i.test(color) ? color : "#2563EB",
+  }) as CSSProperties;
 
 export function AdminTournamentPlanningPage({
   scopedClubId,
 }: {
   scopedClubId?: string;
 } = {}) {
+  const location = useLocation();
+  const [globalView, setGlobalView] = useState(false);
+  const confirmNavigation = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      (dirty || colorsDirty) &&
+      !window.confirm(
+        "Les modifications ne sont pas enregistrées. Quitter cet écran ?",
+      )
+    )
+      event.preventDefault();
+  };
+  const routeWithClub = (path: string, matchId?: string) => {
+    const query = new URLSearchParams();
+    const club = new URLSearchParams(location.search).get("club");
+    if (club) query.set("club", club);
+    if (matchId) query.set("match", matchId);
+    return path + (query.size ? "?" + query.toString() : "");
+  };
   const tournamentService = useMemo(
     () =>
       scopedClubId
@@ -132,7 +158,15 @@ export function AdminTournamentPlanningPage({
   const [distributionRate, setDistributionRate] = useState<number | null>(null);
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const [manualEdit, setManualEdit] = useState(false);
-  const [calendarView, setCalendarView] = useState<CalendarView>("week");
+  const [calendarView, setCalendarView] = useState<CalendarView>(() =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(max-width: 760px)").matches
+      ? "day"
+      : "week",
+  );
+  const [panel, setPanel] = useState<PlanningPanel>("calendar");
+  const [matchSearch, setMatchSearch] = useState("");
+  const [onlyImpossible, setOnlyImpossible] = useState(false);
   const [anchorDate, setAnchorDate] = useState("");
   const [seriesFilter, setSeriesFilter] = useState("all");
   const [resourceFilter, setResourceFilter] = useState("all");
@@ -154,6 +188,9 @@ export function AdminTournamentPlanningPage({
     setDiagnostics([]);
     setManualEdit(false);
     setSelectedMatchId(null);
+    setPanel("calendar");
+    setMatchSearch("");
+    setOnlyImpossible(false);
     setAnchorDate(loaded.tournament.poolStartsOn || loaded.tournament.startsOn);
     setSeriesColors(
       Object.fromEntries(
@@ -357,12 +394,18 @@ export function AdminTournamentPlanningPage({
     ].sort();
   }, [weekDays, workspace]);
 
-  const availableWeekCells = useMemo(() => {
-    if (!workspace) return new Set<string>();
-    return new Set(
-      workspace.slots.map((slot) => `${slot.date}|${slot.startsAt}`),
-    );
-  }, [workspace]);
+  const weekCellSlots = useMemo(() => {
+    const cells = new Map<string, PlanningSlot[]>();
+    for (const slot of workspace?.slots ?? []) {
+      if (resourceFilter !== "all" && slot.resourceId !== resourceFilter)
+        continue;
+      const key = `${slot.date}|${slot.startsAt}`;
+      const items = cells.get(key) ?? [];
+      items.push(slot);
+      cells.set(key, items);
+    }
+    return cells;
+  }, [workspace, resourceFilter]);
 
   const selectedMatch = selectedMatchId
     ? (matchById.get(selectedMatchId) ?? null)
@@ -380,6 +423,20 @@ export function AdminTournamentPlanningPage({
 
   const chooseTournament = async (id: string) => {
     if (!id) return;
+    if (id === selectedId) {
+      setGlobalView(false);
+      setPanel("calendar");
+      return;
+    }
+    if (
+      (dirty || colorsDirty) &&
+      !window.confirm(
+        "Les modifications non enregistrées de ce tournoi seront perdues. Continuer ?",
+      )
+    )
+      return;
+    setGlobalView(false);
+    setPanel("calendar");
     setSelectedId(id);
     setWorkspace(null);
     setAssignments([]);
@@ -668,6 +725,7 @@ export function AdminTournamentPlanningPage({
     setQualityScore(proposal.quality.score);
     setDistributionRate(proposal.quality.distributionRate);
     setDiagnostics(proposal.diagnostics.map((item) => item.message));
+    setPanel(proposal.unscheduledMatchIds.length ? "missing" : "calendar");
     setManualEdit(false);
     setSelectedMatchId(null);
     if (proposal.unscheduledMatchIds.length === 0) {
@@ -803,6 +861,10 @@ export function AdminTournamentPlanningPage({
 
   const movePeriod = (direction: -1 | 1) => {
     if (!anchorDate) return;
+    if (calendarView === "day") {
+      setAnchorDate(addDaysIso(anchorDate, direction));
+      return;
+    }
     if (calendarView === "week") {
       setAnchorDate(addDaysIso(anchorDate, direction * 7));
       return;
@@ -814,6 +876,7 @@ export function AdminTournamentPlanningPage({
 
   const periodLabel = (() => {
     if (!workspace || !anchorDate) return "";
+    if (calendarView === "day") return formatDateLong(anchorDate);
     if (calendarView === "week" && weekDays.length === 7) {
       return `${formatDate(weekDays[0])} → ${formatDate(weekDays[6])}`;
     }
@@ -821,6 +884,36 @@ export function AdminTournamentPlanningPage({
     return `${formatDate(workspace.tournament.startsOn)} → ${formatDate(workspace.tournament.endsOn)}`;
   })();
 
+  const assignedMatchIds = new Set(scheduledRows.map((row) => row.match.id));
+  const missingMatches = (workspace?.matches ?? []).filter(
+    (match) => !assignedMatchIds.has(match.id),
+  );
+  const totalMatches = workspace?.matches.length ?? 0;
+  const completionRate = totalMatches
+    ? Math.round((1000 * scheduledRows.length) / totalMatches) / 10
+    : 0;
+  const normalizeSearch = (value: string) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("fr");
+  const missingRows =
+    panel === "missing"
+      ? missingMatches
+          .map((match) => ({
+            match,
+            candidates: compatibleSlots(match).length,
+          }))
+          .filter(
+            ({ match, candidates }) =>
+              (seriesFilter === "all" || seriesFilter === match.seriesId) &&
+              (!onlyImpossible || candidates === 0) &&
+              normalizeSearch(
+                `${teamName(match.teamAId)} ${teamName(match.teamBId)} ${seriesById.get(match.seriesId)?.name ?? ""}`,
+              ).includes(normalizeSearch(matchSearch)),
+          )
+          .sort((a, b) => a.candidates - b.candidates)
+      : [];
   const rowsForDay = (date: string) =>
     visibleRows.filter((row) => row.slot.date === date);
 
@@ -850,7 +943,7 @@ export function AdminTournamentPlanningPage({
       <header className="admin-page__header">
         <div>
           <p className="admin-page__eyebrow">Tournois</p>
-          <h1>Planning</h1>
+          <h1>Programmation</h1>
           <p className="admin-page__lead">
             Générez le planning puis travaillez-le comme un vrai calendrier.
             Cliquez sur un match pour le déplacer ; les conflits et les
@@ -860,11 +953,18 @@ export function AdminTournamentPlanningPage({
       </header>
 
       {error && (
-        <p className="admin-tournament-planning__alert admin-tournament-planning__alert--error">
+        <p
+          className="admin-tournament-planning__alert admin-tournament-planning__alert--error"
+          role="alert"
+        >
           {error}
         </p>
       )}
-      {message && <p className="admin-tournament-planning__alert">{message}</p>}
+      {message && (
+        <p className="admin-tournament-planning__alert" role="status">
+          {message}
+        </p>
+      )}
 
       <div className="admin-card admin-tournament-planning__toolbar">
         <label className="admin-tournament-planning__tournament-select">
@@ -887,6 +987,7 @@ export function AdminTournamentPlanningPage({
           <button
             type="button"
             disabled={
+              globalView ||
               !selectedPrintWorkspace ||
               printing ||
               selectedPrintWorkspace.matches.length === 0
@@ -898,17 +999,19 @@ export function AdminTournamentPlanningPage({
           </button>
           <button
             type="button"
-            disabled={!workspace || saving}
+            disabled={globalView || !workspace || saving}
             onClick={generate}
           >
+            <WandSparkles aria-hidden="true" />
             {assignments.length > 0
-              ? "Rechercher une meilleure proposition"
+              ? "Optimiser le planning"
               : "Générer le planning"}
           </button>
           <button
             className="admin-tournament-planning__primary"
             type="button"
             disabled={
+              globalView ||
               !workspace ||
               saving ||
               !complete ||
@@ -916,153 +1019,205 @@ export function AdminTournamentPlanningPage({
             }
             onClick={() => void save()}
           >
+            <Save aria-hidden="true" />
             {saving ? "Enregistrement…" : "Enregistrer le planning"}
           </button>
         </div>
       </div>
 
+      <div className="admin-card planning-scope">
+        <div
+          className="planning-workspace-tabs"
+          aria-label="Périmètre du planning"
+        >
+          <button
+            type="button"
+            aria-pressed={!globalView}
+            disabled={loading || saving}
+            onClick={() => setGlobalView(false)}
+          >
+            Tournoi sélectionné
+          </button>
+          <button
+            type="button"
+            aria-pressed={globalView}
+            disabled={loading || saving}
+            onClick={() => {
+              setSelectedMatchId(null);
+              setGlobalView(true);
+            }}
+          >
+            Tous les tournois
+          </button>
+        </div>
+        <div className="planning-shortcuts">
+          <Link
+            to={routeWithClub(ROUTES.adminTournamentPools)}
+            onClick={confirmNavigation}
+          >
+            Poules
+          </Link>
+          <Link
+            to={routeWithClub(ROUTES.adminTournamentReschedules)}
+            onClick={confirmNavigation}
+          >
+            Reports
+          </Link>
+          <Link
+            to={routeWithClub(ROUTES.adminTournamentResults)}
+            onClick={confirmNavigation}
+          >
+            Résultats
+          </Link>
+          {!scopedClubId && (
+            <Link
+              to={routeWithClub(ROUTES.adminTournamentPublication)}
+              onClick={confirmNavigation}
+            >
+              Publication
+            </Link>
+          )}
+        </div>
+      </div>
       {loading && (
         <div className="admin-card">Chargement du Planning Engine…</div>
       )}
+      {!loading && (globalView || (!workspace && selectedPrintWorkspace)) && (
+        <PlanningGlobalOverview
+          key={globalView ? "all" : selectedId}
+          tournaments={tournaments}
+          publishedWorkspaces={printWorkspaces}
+          currentWorkspace={workspace}
+          currentAssignments={assignments}
+          currentDirty={dirty || colorsDirty}
+          scopedClubId={scopedClubId}
+          selectedOnly={!globalView}
+          selectedId={selectedId}
+          resultsPath={(matchId) =>
+            routeWithClub(ROUTES.adminTournamentResults, matchId)
+          }
+          reportsPath={(matchId) =>
+            routeWithClub(ROUTES.adminTournamentReschedules, matchId)
+          }
+          onOpenTournament={(id) => void chooseTournament(id)}
+        />
+      )}
 
-      {workspace && !loading && (
+      {workspace && !loading && !globalView && (
         <>
           <div className="admin-tournament-planning__metrics">
-            <article className="admin-card">
-              <span>Rencontres</span>
-              <strong>{workspace.matches.length}</strong>
-            </article>
-            <article className="admin-card">
-              <span>Planifiées</span>
-              <strong>
-                {assignments.length}/{workspace.matches.length}
-              </strong>
-            </article>
-            <article className="admin-card">
-              <span>Qualité moteur</span>
-              <strong>
-                {qualityScore === null ? "—" : `${qualityScore}/100`}
-              </strong>
-            </article>
-            <article className="admin-card">
-              <span>Répartition</span>
-              <strong>
-                {distributionRate === null ? "—" : `${distributionRate}%`}
-              </strong>
-            </article>
-          </div>
-
-          <section className="admin-card planning-series-colors">
-            <header>
-              <div>
-                <h2>Couleurs des séries</h2>
-                <p>
-                  Elles sont enregistrées sur les séries du tournoi et serviront
-                  de code couleur commun au planning et aux futurs écrans.
-                </p>
-              </div>
+            {[
+              {
+                label: "Rencontres",
+                value: totalMatches,
+                target: "calendar",
+                icon: CalendarDays,
+              },
+              {
+                label: "Planifiées",
+                value: scheduledRows.length,
+                target: "calendar",
+                icon: CheckCircle2,
+              },
+              {
+                label: "À placer",
+                value: missingMatches.length,
+                target: "missing",
+                icon: AlertTriangle,
+              },
+              {
+                label: "Réalisation",
+                value: `${completionRate.toLocaleString("fr-FR")} %`,
+                target: "diagnostics",
+                icon: ListChecks,
+              },
+            ].map(({ label, value, target, icon: Icon }) => (
               <button
+                key={label}
                 type="button"
-                disabled={!colorsDirty || savingColors}
-                onClick={() => void saveColors()}
+                className="admin-card planning-metric"
+                data-attention={
+                  target === "missing" && missingMatches.length > 0
+                }
+                onClick={() => {
+                  setPanel(target as PlanningPanel);
+                  setSelectedMatchId(null);
+                  setSeriesFilter("all");
+                  setMatchSearch("");
+                  setOnlyImpossible(false);
+                }}
               >
-                {savingColors ? "Enregistrement…" : "Enregistrer les couleurs"}
+                <span>
+                  <Icon aria-hidden="true" /> {label}
+                </span>
+                <strong>{value}</strong>
               </button>
-            </header>
-            <div className="planning-series-colors__list">
-              {workspace.series.map((series) => (
-                <label key={series.id}>
-                  <input
-                    type="color"
-                    value={seriesColor(series.id)}
-                    onChange={(event) =>
-                      setSeriesColors((current) => ({
-                        ...current,
-                        [series.id]: event.target.value.toUpperCase(),
-                      }))
-                    }
-                  />
-                  <span
-                    className="planning-series-colors__swatch"
-                    style={{ backgroundColor: seriesColor(series.id) }}
-                  />
-                  <strong>{series.name}</strong>
-                </label>
-              ))}
-            </div>
-          </section>
-
-          {diagnostics.length > 0 && (
-            <div className="admin-card admin-tournament-planning__diagnostics">
-              <h2>Diagnostics</h2>
-              <ul>
-                {diagnostics.map((diagnostic, index) => (
-                  <li key={`${diagnostic}-${index}`}>{diagnostic}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <section className="admin-card planning-calendar-shell">
-            <header className="planning-calendar-shell__header">
-              <div>
-                <h2>Calendrier du tournoi</h2>
-                <p>{periodLabel}</p>
-              </div>
-              <div
-                className="planning-calendar-shell__views"
-                role="group"
-                aria-label="Vue du planning"
+            ))}
+          </div>
+          <div className="admin-card planning-workflow-status" role="status">
+            <strong>
+              {dirty
+                ? "Modifications non enregistrées"
+                : workspace.tournament.status === "planning_generated"
+                  ? "Planning enregistré · non publié"
+                  : "Planning provisoire · non publié"}
+            </strong>
+            <span>
+              {missingMatches.length
+                ? `${missingMatches.length} rencontre(s) à placer`
+                : complete
+                  ? "Toutes les rencontres sont placées"
+                  : "Aucune rencontre à programmer"}{" "}
+              · Qualité{" "}
+              {qualityScore === null ? "non calculée" : qualityScore + "/100"} ·
+              Répartition{" "}
+              {distributionRate === null
+                ? "non calculée"
+                : distributionRate + "%"}
+            </span>
+          </div>
+          <nav
+            className="planning-workspace-tabs"
+            aria-label="Espace de programmation"
+          >
+            {(
+              [
+                ["calendar", "Calendrier"],
+                ["missing", `À placer (${missingMatches.length})`],
+                ["diagnostics", "Diagnostics"],
+                ["colors", "Couleurs des séries"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={panel === id}
+                onClick={() => {
+                  setPanel(id);
+                  setSelectedMatchId(null);
+                }}
               >
-                <button
-                  className={calendarView === "week" ? "is-active" : ""}
-                  type="button"
-                  onClick={() => setCalendarView("week")}
-                >
-                  Semaine
-                </button>
-                <button
-                  className={calendarView === "month" ? "is-active" : ""}
-                  type="button"
-                  onClick={() => {
-                    setCalendarView("month");
-                    setAnchorDate(firstDayOfMonthIso(anchorDate));
-                  }}
-                >
-                  Mois
-                </button>
-                <button
-                  className={calendarView === "tournament" ? "is-active" : ""}
-                  type="button"
-                  onClick={() => setCalendarView("tournament")}
-                >
-                  Tournoi complet
-                </button>
-              </div>
-            </header>
-
-            <div className="planning-calendar-shell__controls">
-              <div className="planning-calendar-shell__navigation">
-                {calendarView !== "tournament" && (
-                  <>
-                    <button type="button" onClick={() => movePeriod(-1)}>
-                      ←
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAnchorDate(workspace.tournament.poolStartsOn)
-                      }
-                    >
-                      Début du tournoi
-                    </button>
-                    <button type="button" onClick={() => movePeriod(1)}>
-                      →
-                    </button>
-                  </>
-                )}
-              </div>
-              <div className="planning-calendar-shell__filters">
+                {label}
+              </button>
+            ))}
+          </nav>
+          {panel === "missing" && (
+            <section className="admin-card planning-missing">
+              <h2>Rencontres à programmer</h2>
+              <p>
+                Les rencontres sont triées par nombre de créneaux communs
+                déclarés. Un créneau commun ne garantit pas l’absence de conflit
+                avec le reste du planning.
+              </p>
+              <div className="planning-missing__filters">
+                <label>
+                  Rechercher une équipe ou série
+                  <input
+                    value={matchSearch}
+                    onChange={(event) => setMatchSearch(event.target.value)}
+                    placeholder="Nom d’un joueur, série…"
+                  />
+                </label>
                 <label>
                   Série
                   <select
@@ -1078,169 +1233,456 @@ export function AdminTournamentPlanningPage({
                   </select>
                 </label>
                 <label>
-                  Terrain
-                  <select
-                    value={resourceFilter}
-                    onChange={(event) => setResourceFilter(event.target.value)}
-                  >
-                    <option value="all">Tous</option>
-                    {workspace.resources.map((resource) => (
-                      <option key={resource.id} value={resource.id}>
-                        {resource.name}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    type="checkbox"
+                    checked={onlyImpossible}
+                    onChange={(event) =>
+                      setOnlyImpossible(event.target.checked)
+                    }
+                  />{" "}
+                  Sans créneau commun
                 </label>
               </div>
-            </div>
-
-            <div className="planning-calendar-legend">
-              {workspace.series.map((series) => (
-                <span key={series.id}>
-                  <i style={{ backgroundColor: seriesColor(series.id) }} />
-                  {series.name}
-                </span>
+              {missingRows.length === 0 && (
+                <p role="status">
+                  {missingMatches.length
+                    ? "Aucune rencontre ne correspond aux filtres."
+                    : "Toutes les rencontres sont programmées."}
+                </p>
+              )}
+              {missingRows.map(({ match, candidates }) => (
+                <button
+                  key={match.id}
+                  type="button"
+                  className="planning-missing__match"
+                  data-risk={
+                    candidates === 0
+                      ? "danger"
+                      : candidates <= 2
+                        ? "warning"
+                        : "normal"
+                  }
+                  onClick={() => setSelectedMatchId(match.id)}
+                >
+                  <span>
+                    <small>
+                      {seriesById.get(match.seriesId)?.name ?? "Série"}
+                    </small>
+                    <strong>
+                      {teamName(match.teamAId)} — {teamName(match.teamBId)}
+                    </strong>
+                  </span>
+                  <span>{candidates} créneau(x) commun(s) · Ouvrir</span>
+                </button>
               ))}
-            </div>
-
-            {calendarView === "week" && (
-              <div className="planning-week-scroll">
-                <div className="planning-week">
-                  <div className="planning-week__header planning-week__time-heading">
-                    Heure
-                  </div>
-                  {weekDays.map((date) => (
-                    <div className="planning-week__header" key={date}>
-                      <strong>{formatDateLong(date)}</strong>
-                    </div>
-                  ))}
-                  {weekTimes.length === 0 && (
-                    <div className="planning-week__empty">
-                      Aucun créneau configuré sur cette semaine.
-                    </div>
-                  )}
-                  {weekTimes.map((time) => (
-                    <div className="planning-week__row" key={time}>
-                      <div className="planning-week__time">
-                        {formatTime(time)}
-                      </div>
-                      {weekDays.map((date) => {
-                        const events = visibleRows.filter(
-                          (row) =>
-                            row.slot.date === date &&
-                            row.slot.startsAt === time,
-                        );
-                        const available = availableWeekCells.has(
-                          `${date}|${time}`,
-                        );
-                        return (
-                          <div
-                            className={`planning-week__cell${available ? " is-open" : " is-closed"}`}
-                            key={`${date}-${time}`}
-                          >
-                            {events.map((row) => renderEvent(row))}
-                            {events.length === 0 && available && (
-                              <span className="planning-week__available">
-                                Créneau libre
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ))}
+            </section>
+          )}
+          {panel === "colors" && (
+            <section className="admin-card planning-series-colors">
+              <header>
+                <div>
+                  <h2>Couleurs des séries</h2>
+                  <p>
+                    Elles sont enregistrées sur les séries du tournoi et
+                    serviront de code couleur commun au planning et aux futurs
+                    écrans.
+                  </p>
                 </div>
-              </div>
-            )}
-
-            {calendarView === "month" && (
-              <div className="planning-month-scroll">
-                <div className="planning-month">
-                  {["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"].map(
-                    (day) => (
-                      <div className="planning-month__weekday" key={day}>
-                        {day}
-                      </div>
-                    ),
-                  )}
-                  {monthDays.map((date) => {
-                    const dayRows = rowsForDay(date);
-                    const currentMonth =
-                      date.slice(0, 7) === anchorDate.slice(0, 7);
-                    return (
-                      <div
-                        className={`planning-month__day${currentMonth ? "" : " is-outside"}`}
-                        key={date}
-                      >
-                        <header>
-                          <strong>{Number(date.slice(-2))}</strong>
-                          {dayRows.length > 0 && (
-                            <span>
-                              {dayRows.length} match
-                              {dayRows.length > 1 ? "s" : ""}
-                            </span>
-                          )}
-                        </header>
-                        <div className="planning-month__events">
-                          {dayRows
-                            .slice(0, 5)
-                            .map((row) => renderEvent(row, true))}
-                          {dayRows.length > 5 && (
-                            <span className="planning-calendar__more">
-                              + {dayRows.length - 5} autre
-                              {dayRows.length - 5 > 1 ? "s" : ""}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {calendarView === "tournament" && (
-              <div className="planning-tournament-view">
-                {tournamentWeeks.map((week, weekIndex) => (
-                  <section
-                    className="planning-tournament-week"
-                    key={week.start}
-                  >
-                    <header>
-                      <strong>Semaine {weekIndex + 1}</strong>
-                      <span>
-                        {formatDate(week.start)} → {formatDate(week.end)}
-                      </span>
-                    </header>
-                    <div className="planning-tournament-week__days">
-                      {week.days.map((date) => {
-                        const dayRows = rowsForDay(date);
-                        const inTournament = isIsoDateBetween(
-                          date,
-                          workspace.tournament.startsOn,
-                          workspace.tournament.endsOn,
-                        );
-                        return (
-                          <div
-                            className={`planning-tournament-day${inTournament ? "" : " is-outside"}`}
-                            key={date}
-                          >
-                            <header>
-                              <strong>{formatDate(date)}</strong>
-                              <span>{dayRows.length}</span>
-                            </header>
-                            <div>
-                              {dayRows.map((row) => renderEvent(row, true))}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
+                <button
+                  type="button"
+                  disabled={!colorsDirty || savingColors}
+                  onClick={() => void saveColors()}
+                >
+                  {savingColors
+                    ? "Enregistrement…"
+                    : "Enregistrer les couleurs"}
+                </button>
+              </header>
+              <div className="planning-series-colors__list">
+                {workspace.series.map((series) => (
+                  <label key={series.id}>
+                    <input
+                      type="color"
+                      value={seriesColor(series.id)}
+                      onChange={(event) =>
+                        setSeriesColors((current) => ({
+                          ...current,
+                          [series.id]: event.target.value.toUpperCase(),
+                        }))
+                      }
+                    />
+                    <span
+                      className="planning-series-colors__swatch"
+                      style={{ backgroundColor: seriesColor(series.id) }}
+                    />
+                    <strong>{series.name}</strong>
+                  </label>
                 ))}
               </div>
-            )}
-          </section>
+            </section>
+          )}
+
+          {panel === "diagnostics" && (
+            <div className="admin-card admin-tournament-planning__diagnostics">
+              <h2>Diagnostics</h2>
+              <p>
+                {missingMatches.length} rencontre(s) non placée(s).{" "}
+                {qualityScore === null
+                  ? "Lancez une génération pour obtenir les diagnostics du moteur."
+                  : diagnostics.length === 0
+                    ? "Aucun diagnostic supplémentaire."
+                    : ""}
+              </p>
+              <ul>
+                {diagnostics.map((diagnostic, index) => (
+                  <li key={`${diagnostic}-${index}`}>{diagnostic}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {panel === "calendar" && (
+            <section className="admin-card planning-calendar-shell">
+              <header className="planning-calendar-shell__header">
+                <div>
+                  <h2>Calendrier du tournoi</h2>
+                  <p>{periodLabel}</p>
+                </div>
+                <div
+                  className="planning-calendar-shell__views"
+                  role="group"
+                  aria-label="Vue du planning"
+                >
+                  <button
+                    type="button"
+                    className={calendarView === "day" ? "is-active" : ""}
+                    onClick={() => setCalendarView("day")}
+                  >
+                    Jour
+                  </button>
+                  <button
+                    className={calendarView === "week" ? "is-active" : ""}
+                    type="button"
+                    onClick={() => setCalendarView("week")}
+                  >
+                    Semaine
+                  </button>
+                  <button
+                    className={calendarView === "month" ? "is-active" : ""}
+                    type="button"
+                    onClick={() => {
+                      setCalendarView("month");
+                      setAnchorDate(firstDayOfMonthIso(anchorDate));
+                    }}
+                  >
+                    Mois
+                  </button>
+                  <button
+                    className={calendarView === "tournament" ? "is-active" : ""}
+                    type="button"
+                    onClick={() => setCalendarView("tournament")}
+                  >
+                    Tournoi complet
+                  </button>
+                </div>
+              </header>
+
+              <div className="planning-calendar-shell__controls">
+                <div className="planning-calendar-shell__navigation">
+                  {calendarView !== "tournament" && (
+                    <>
+                      <button type="button" onClick={() => movePeriod(-1)}>
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAnchorDate(
+                            workspace.tournament.poolStartsOn ||
+                              workspace.tournament.startsOn,
+                          )
+                        }
+                      >
+                        Début du tournoi
+                      </button>
+                      <button type="button" onClick={() => movePeriod(1)}>
+                        →
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div className="planning-calendar-shell__filters">
+                  <label>
+                    Série
+                    <select
+                      value={seriesFilter}
+                      onChange={(event) => setSeriesFilter(event.target.value)}
+                    >
+                      <option value="all">Toutes</option>
+                      {workspace.series.map((series) => (
+                        <option key={series.id} value={series.id}>
+                          {series.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Terrain
+                    <select
+                      value={resourceFilter}
+                      onChange={(event) =>
+                        setResourceFilter(event.target.value)
+                      }
+                    >
+                      <option value="all">Tous</option>
+                      {workspace.resources.map((resource) => (
+                        <option key={resource.id} value={resource.id}>
+                          {resource.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div className="planning-calendar-legend">
+                {workspace.series.map((series) => (
+                  <span key={series.id}>
+                    <i style={{ backgroundColor: seriesColor(series.id) }} />
+                    {series.name}
+                  </span>
+                ))}
+              </div>
+
+              {calendarView === "day" && (
+                <div className="planning-day-view">
+                  {workspace.slots
+                    .filter(
+                      (slot) =>
+                        slot.date === anchorDate &&
+                        (resourceFilter === "all" ||
+                          slot.resourceId === resourceFilter),
+                    )
+                    .sort(
+                      (a, b) =>
+                        a.startsAt.localeCompare(b.startsAt) ||
+                        a.resourceName.localeCompare(b.resourceName),
+                    )
+                    .map((slot) => {
+                      const rows = scheduledRows.filter(
+                        (row) =>
+                          row.slot.resourceId === slot.resourceId &&
+                          row.slot.date === slot.date &&
+                          row.slot.startsAt < slot.endsAt &&
+                          row.slot.endsAt > slot.startsAt,
+                      );
+                      const matching = rows.filter(
+                        (row) =>
+                          seriesFilter === "all" ||
+                          row.match.seriesId === seriesFilter,
+                      );
+                      return (
+                        <div key={slot.id} className="planning-day-slot">
+                          <span>
+                            {formatTime(slot.startsAt)} · {slot.resourceName}
+                          </span>
+                          {matching.length ? (
+                            matching.map((row) => renderEvent(row))
+                          ) : (
+                            <small>
+                              {rows.length
+                                ? "Occupé · autre série"
+                                : "Créneau libre dans cette proposition"}
+                            </small>
+                          )}
+                        </div>
+                      );
+                    })}
+                  {!workspace.slots.some(
+                    (slot) =>
+                      slot.date === anchorDate &&
+                      (resourceFilter === "all" ||
+                        slot.resourceId === resourceFilter),
+                  ) && <p>Aucun créneau configuré pour cette journée.</p>}
+                </div>
+              )}
+              {calendarView === "week" && (
+                <div className="planning-week-scroll">
+                  <div className="planning-week">
+                    <div className="planning-week__header planning-week__time-heading">
+                      Heure
+                    </div>
+                    {weekDays.map((date) => (
+                      <div className="planning-week__header" key={date}>
+                        <strong>{formatDateLong(date)}</strong>
+                      </div>
+                    ))}
+                    {weekTimes.length === 0 && (
+                      <div className="planning-week__empty">
+                        Aucun créneau configuré sur cette semaine.
+                      </div>
+                    )}
+                    {weekTimes.map((time) => (
+                      <div className="planning-week__row" key={time}>
+                        <div className="planning-week__time">
+                          {formatTime(time)}
+                        </div>
+                        {weekDays.map((date) => {
+                          const events = visibleRows.filter(
+                            (row) =>
+                              row.slot.date === date &&
+                              row.slot.startsAt === time,
+                          );
+                          const slots =
+                            weekCellSlots.get(`${date}|${time}`) ?? [];
+                          const available = slots.length > 0;
+                          const freeSlots = slots.filter(
+                            (slot) =>
+                              !scheduledRows.some(
+                                (row) =>
+                                  row.slot.resourceId === slot.resourceId &&
+                                  row.slot.date === slot.date &&
+                                  row.slot.startsAt < slot.endsAt &&
+                                  row.slot.endsAt > slot.startsAt,
+                              ),
+                          );
+                          const hiddenOccupied = slots.some((slot) =>
+                            scheduledRows.some(
+                              (row) =>
+                                row.slot.resourceId === slot.resourceId &&
+                                row.slot.date === slot.date &&
+                                row.slot.startsAt < slot.endsAt &&
+                                row.slot.endsAt > slot.startsAt &&
+                                !events.some(
+                                  (event) => event.match.id === row.match.id,
+                                ),
+                            ),
+                          );
+                          return (
+                            <div
+                              className={`planning-week__cell${available ? " is-open" : " is-closed"}`}
+                              key={`${date}-${time}`}
+                            >
+                              {events.map((row) => renderEvent(row))}
+                              {freeSlots.map((slot) => (
+                                <span
+                                  key={slot.id}
+                                  className="planning-week__available"
+                                >
+                                  Libre dans la proposition ·{" "}
+                                  {slot.resourceName}
+                                </span>
+                              ))}
+                              {hiddenOccupied && (
+                                <span className="planning-week__occupied">
+                                  Occupé · autre série ou horaire
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {calendarView === "month" && (
+                <div className="planning-month-scroll">
+                  <div className="planning-month">
+                    {["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"].map(
+                      (day) => (
+                        <div className="planning-month__weekday" key={day}>
+                          {day}
+                        </div>
+                      ),
+                    )}
+                    {monthDays.map((date) => {
+                      const dayRows = rowsForDay(date);
+                      const currentMonth =
+                        date.slice(0, 7) === anchorDate.slice(0, 7);
+                      return (
+                        <div
+                          className={`planning-month__day${currentMonth ? "" : " is-outside"}`}
+                          key={date}
+                        >
+                          <header>
+                            <strong>{Number(date.slice(-2))}</strong>
+                            {dayRows.length > 0 && (
+                              <span>
+                                {dayRows.length} match
+                                {dayRows.length > 1 ? "s" : ""}
+                              </span>
+                            )}
+                          </header>
+                          <div className="planning-month__events">
+                            {dayRows
+                              .slice(0, 5)
+                              .map((row) => renderEvent(row, true))}
+                            {dayRows.length > 5 && (
+                              <button
+                                type="button"
+                                className="planning-calendar__more"
+                                onClick={() => {
+                                  setAnchorDate(date);
+                                  setCalendarView("day");
+                                }}
+                              >
+                                + {dayRows.length - 5} autre(s) · Voir la
+                                journée
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {calendarView === "tournament" && (
+                <div className="planning-tournament-view">
+                  {tournamentWeeks.map((week, weekIndex) => (
+                    <section
+                      className="planning-tournament-week"
+                      key={week.start}
+                    >
+                      <header>
+                        <strong>Semaine {weekIndex + 1}</strong>
+                        <span>
+                          {formatDate(week.start)} → {formatDate(week.end)}
+                        </span>
+                      </header>
+                      <div className="planning-tournament-week__days">
+                        {week.days.map((date) => {
+                          const dayRows = rowsForDay(date);
+                          const inTournament = isIsoDateBetween(
+                            date,
+                            workspace.tournament.startsOn,
+                            workspace.tournament.endsOn,
+                          );
+                          return (
+                            <div
+                              className={`planning-tournament-day${inTournament ? "" : " is-outside"}`}
+                              key={date}
+                            >
+                              <header>
+                                <strong>{formatDate(date)}</strong>
+                                <span>{dayRows.length}</span>
+                              </header>
+                              <div>
+                                {dayRows.map((row) => renderEvent(row, true))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
           {selectedMatch && (
             <aside className="admin-card planning-match-editor">
@@ -1268,7 +1710,8 @@ export function AdminTournamentPlanningPage({
                 </button>
               </header>
               <label>
-                Déplacer vers un créneau compatible
+                Déplacer vers un créneau commun (
+                {compatibleSlots(selectedMatch).length})
                 <select
                   disabled={saving}
                   value={selectedAssignment?.slotId ?? ""}
@@ -1285,6 +1728,11 @@ export function AdminTournamentPlanningPage({
                   ))}
                 </select>
               </label>
+              {error && (
+                <p role="alert" className="planning-editor-error">
+                  {error}
+                </p>
+              )}
               <p>
                 Un déplacement impossible est refusé immédiatement : terrain
                 occupé, équipe déjà en match ou disponibilité non respectée.
