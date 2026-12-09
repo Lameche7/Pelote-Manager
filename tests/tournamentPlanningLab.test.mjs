@@ -774,7 +774,9 @@ test("les échanges proposés sont atomiques et préservent toutes les autres re
     slot("5", "court", "21:00", "22:00"),
     slot("6", "court", "22:00", "23:00"),
   ];
-  const result = simulatePlanningLab([tournament("a", "trinquet", slots)], { iterations: 3 });
+  const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
+    iterations: 3,
+  });
   assert.equal(result.proposal.assignments.length, 3);
   const current = result.proposal.assignments[0];
   const choices = listLabMoveOptions(result, current.matchId);
@@ -788,8 +790,15 @@ test("les échanges proposés sont atomiques et préservent toutes les autres re
     assert.equal(next.proposal.assignments.length, 3);
     assert.deepEqual(next.poolsByTournament, result.poolsByTournament);
     const changed = new Set([current.matchId, option.swapMatchId]);
-    for (const assignment of result.proposal.assignments.filter((entry) => !changed.has(entry.matchId))) {
-      assert.deepEqual(next.proposal.assignments.find((entry) => entry.matchId === assignment.matchId), assignment);
+    for (const assignment of result.proposal.assignments.filter(
+      (entry) => !changed.has(entry.matchId),
+    )) {
+      assert.deepEqual(
+        next.proposal.assignments.find(
+          (entry) => entry.matchId === assignment.matchId,
+        ),
+        assignment,
+      );
     }
     const before = inspectLabHours(result);
     for (const [id, after] of inspectLabHours(next)) {
@@ -798,9 +807,19 @@ test("les échanges proposés sont atomiques et préservent toutes les autres re
       assert.ok(!after.allLate || before.get(id).allLate);
     }
   }
-  assert.throws(() => applyLabMoveOption(result, current.matchId, {...swap, returnSlotId: "unknown"}), /compatible/);
+  assert.throws(
+    () =>
+      applyLabMoveOption(result, current.matchId, {
+        ...swap,
+        returnSlotId: "unknown",
+      }),
+    /compatible/,
+  );
   const swapped = applyLabMoveOption(result, current.matchId, swap);
-  assert.throws(() => applyLabMoveOption(swapped, current.matchId, swap), /compatible/);
+  assert.throws(
+    () => applyLabMoveOption(swapped, current.matchId, swap),
+    /compatible/,
+  );
 });
 
 test("une proposition écarte les horaires qui feraient jouer toutes les parties d'une équipe tard", () => {
@@ -811,12 +830,18 @@ test("une proposition écarte les horaires qui feraient jouer toutes les parties
     slot("4", "court", "21:00", "22:00"),
     slot("5", "court", "22:00", "23:00"),
   ];
-  const result = simulatePlanningLab([tournament("a", "trinquet", slots)], { iterations: 3 });
+  const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
+    iterations: 3,
+  });
   const first = result.proposal.assignments[0];
   const late = result.slots.find((item) => item.startsAt === "21:00");
   const baseline = changeLabAssignment(result, first.matchId, late.id);
   const firstMatch = result.matches.find((item) => item.id === first.matchId);
-  const second = baseline.matches.find((item) => item.id !== first.matchId && [item.teamAId, item.teamBId].includes(firstMatch.teamAId));
+  const second = baseline.matches.find(
+    (item) =>
+      item.id !== first.matchId &&
+      [item.teamAId, item.teamBId].includes(firstMatch.teamAId),
+  );
   const options = listLabMoveOptions(baseline, second.id);
   const last = baseline.slots.find((item) => item.startsAt === "22:00");
   assert.ok(options.fairnessCount > 0);
