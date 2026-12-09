@@ -14,6 +14,9 @@ class ControllerTests(unittest.TestCase):
         self.ready = patch.object(controller, "camera_ready", return_value=True)
         self.ready.start()
         self.addCleanup(self.ready.stop)
+        self.disconnect = patch.object(controller, "disconnect_camera")
+        self.disconnect_mock = self.disconnect.start()
+        self.addCleanup(self.disconnect.stop)
 
     def call(self, action, video=VIDEO, **extra):
         return controller.control({"action": action, "clubId": CLUB, "videoId": video, **extra})
@@ -52,6 +55,7 @@ class ControllerTests(unittest.TestCase):
             self.assertEqual(self.call("release", OTHER)[0], 409)
             self.assertEqual(self.call("release")[0], 200)
             proc.terminate.assert_called_once()
+            self.disconnect_mock.assert_called_once()
 
 
 if __name__ == "__main__":
