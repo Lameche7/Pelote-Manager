@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   TournamentPoolsWorkspace,
   type PoolWorkspaceSource,
@@ -8,7 +8,8 @@ import "./SuperAdminPlanningLabPage.css";
 import { createPlatformTournamentAdminService } from "../services/tournamentAdminService";
 import type { TournamentSummary } from "../services/tournamentAdminService";
 import { loadPlanningLabTournament } from "../services/planningLabService";
-import { simulatePlanningLab } from "@/features/tournaments/domain/planningLab";
+import type { simulatePlanningLab, PlanningLabTournament } from "@/features/tournaments/domain/planningLab";
+import type { PoolDraft } from "@/features/tournaments/domain/poolEngine";
 import {
   buildClubAffiliationMap,
   displayPoolClubName,
@@ -47,6 +48,8 @@ export function SuperAdminPlanningLabPage({
     null,
   );
   const [stage, setStage] = useState("");
+  const [calculating, setCalculating] = useState(false);
+  const cancelCalculation = useRef<(() => void) | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -74,6 +77,46 @@ export function SuperAdminPlanningLabPage({
     };
   }, [clubId, leaseRevision]);
 
+  useEffect(() => () => cancelCalculation.current?.(), []);
+
+  const calculateInWorker = (
+    inputs: PlanningLabTournament[],
+    fixedPoolsByTournament?: Map<string, PoolDraft[]>,
+  ) => new Promise<Simulation>((resolve, reject) => {
+    const worker = new Worker(new URL("../services/planningLab.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    const finish = () => {
+      worker.terminate();
+      cancelCalculation.current = null;
+      setCalculating(false);
+    };
+    cancelCalculation.current = () => {
+      finish();
+      reject(new Error("Simulation annulée."));
+    };
+    setCalculating(true);
+    worker.onmessage = (event: MessageEvent<{result?: Simulation; error?: string}>) => {
+      finish();
+      if (event.data.result) resolve(event.data.result);
+      else reject(new Error(event.data.error || "Calcul impossible."));
+    };
+    worker.onerror = () => {
+      finish();
+      reject(new Error("Le moteur de simulation a rencontré une erreur."));
+    };
+    worker.onmessageerror = () => {
+      finish();
+      reject(new Error("Résultat de simulation illisible."));
+    };
+    try {
+      worker.postMessage({ tournaments: inputs, fixedPoolsByTournament });
+    } catch (reason) {
+      finish();
+      reject(reason);
+    }
+  });
+
   const reset = () => {
     setSnapshots([]);
     setResult(null);
@@ -96,8 +139,7 @@ export function SuperAdminPlanningLabPage({
       let simulation: Simulation | null = null;
       if (calculate) {
         setStage("Calcul expérimental des poules et du planning…");
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 50));
-        simulation = simulatePlanningLab(loaded.map((item) => item.input));
+        simulation = await calculateInWorker(loaded.map((item) => item.input));
       }
       const simulatedWorkspaces = loaded.map((item) => ({
         ...item.pools,
@@ -115,6 +157,37 @@ export function SuperAdminPlanningLabPage({
       setError(
         reason instanceof Error ? reason.message : "Simulation impossible.",
       );
+    } finally {
+      setBusy(false);
+      setStage("");
+    }
+  };
+
+  const runSavedPools = async () => {
+    if (!poolSource || busy || snapshots.length === 0) return;
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      setStage("Vérification des poules simulées enregistrées…");
+      const workspaces = await Promise.all(
+        snapshots.map((snapshot) => poolSource.get(snapshot.input.id)),
+      );
+      if (workspaces.some((workspace) => workspace.tournament.status !== "pools_validated")) {
+        throw new Error("Validez les poules simulées de chaque tournoi avant de programmer.");
+      }
+      const fixedPools = new Map(workspaces.map((workspace) => [
+        workspace.tournament.id,
+        workspace.pools,
+      ]));
+      setStage("Programmation des poules validées, sans les régénérer…");
+      const simulation = await calculateInWorker(
+        snapshots.map((snapshot) => snapshot.input),
+        fixedPools,
+      );
+      setResult(simulation);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Simulation impossible.");
     } finally {
       setBusy(false);
       setStage("");
@@ -204,6 +277,7 @@ export function SuperAdminPlanningLabPage({
         </button>
       </div>
       {busy && <p role="status">{stage}</p>}
+      {calculating && <button type="button" onClick={() => cancelCalculation.current?.()}>Annuler le calcul</button>}
       {poolSource && (
         <>
           <nav
@@ -222,6 +296,7 @@ export function SuperAdminPlanningLabPage({
                 key={id}
                 type="button"
                 aria-pressed={view === id}
+                disabled={busy}
                 onClick={() => setView(id)}
               >
                 {label}
@@ -278,14 +353,14 @@ export function SuperAdminPlanningLabPage({
           <div hidden={view !== "pools"}>
             <TournamentPoolsWorkspace source={poolSource} simulation />
           </div>
-          {view === "planning" && !result && (
+          {view === "planning" && (
             <div className="admin-card">
               <h2>Programmation expérimentale</h2>
-              <p>
-                Aucun résultat automatique disponible pour cette composition. La
-                programmation à partir des poules modifiées sera intégrée à la
-                prochaine étape.
-              </p>
+              <p>Le calcul utilise les compositions enregistrées et validées dans le laboratoire, sans les régénérer. Les modifications non enregistrées ne sont pas prises en compte.</p>
+              <button type="button" disabled={busy} onClick={() => void runSavedPools()}>
+                Programmer les poules simulées validées
+              </button>
+              {!result && !busy && <p>Aucun planning calculé pour la composition actuelle.</p>}
             </div>
           )}
         </>
