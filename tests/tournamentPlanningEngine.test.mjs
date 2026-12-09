@@ -233,3 +233,93 @@ test("le rattrapage deplace une rencontre sans perdre les placements acquis", ()
     "s3",
   );
 });
+
+test("les horaires tardifs sont redistribués par échange sans perdre de parties", () => {
+  const matches = [
+    { id: "ab", teamAId: "a", teamBId: "b" },
+    { id: "de", teamAId: "d", teamBId: "e" },
+    { id: "ac", teamAId: "a", teamBId: "c" },
+  ].map((match, displayOrder) => ({
+    ...match,
+    displayOrder,
+    poolId: "p",
+    seriesId: "s",
+  }));
+  const slots = [
+    makeSlot("late1", "2026-09-01", "21:00:00", "22:00:00"),
+    makeSlot("early", "2026-09-02", "20:00:00", "21:00:00"),
+    makeSlot("late2", "2026-09-02", "21:30:00", "22:30:00"),
+  ];
+  const options = {
+    matches,
+    slots,
+    availability: [
+      ...availabilityFor(["a"], slots),
+      ...availabilityFor(["b"], [slots[0]]),
+      ...availabilityFor(["c", "d", "e"], slots.slice(1)),
+    ],
+    iterations: 1,
+    random: () => 0.5,
+  };
+  const proposal = generatePlanningProposal(options);
+  assert.equal(proposal.assignments.length, 3);
+  assert.equal(proposal.unscheduledMatchIds.length, 0);
+  assert.equal(
+    proposal.assignments.find((entry) => entry.matchId === "ac")?.slotId,
+    "early",
+  );
+  assert.equal(
+    proposal.assignments.find((entry) => entry.matchId === "de")?.slotId,
+    "late2",
+  );
+  assert.equal(
+    validatePlanning({ ...options, assignments: proposal.assignments }).valid,
+    true,
+  );
+
+  // The exchange must not violate installation restrictions.
+  const restricted = {
+    ...options,
+    allowedSlotIdsByMatch: new Map([
+      ["ab", new Set(["late1"])],
+      ["de", new Set(["early"])],
+      ["ac", new Set(["early", "late2"])],
+    ]),
+  };
+  const fallback = generatePlanningProposal(restricted);
+  assert.equal(fallback.assignments.length, 3);
+  assert.equal(
+    fallback.assignments.find((entry) => entry.matchId === "ac")?.slotId,
+    "late2",
+  );
+  assert.equal(
+    validatePlanning({ ...restricted, assignments: fallback.assignments })
+      .valid,
+    true,
+  );
+});
+
+test("des horaires tardifs imposés ne rendent pas un planning incomplet", () => {
+  const matches = buildRoundRobinMatches([
+    { ...pool, teamIds: ["a", "b", "c"] },
+  ]);
+  const slots = [
+    makeSlot("s1", "2026-09-01", "21:00:00", "22:00:00"),
+    makeSlot("s2", "2026-09-02", "21:30:00", "22:30:00"),
+    makeSlot("s3", "2026-09-03", "22:00:00", "23:00:00"),
+  ];
+  const options = {
+    matches,
+    slots,
+    availability: availabilityFor(["a", "b", "c"], slots),
+    iterations: 1,
+    random: () => 0.5,
+  };
+  const proposal = generatePlanningProposal(options);
+  assert.equal(proposal.assignments.length, 3);
+  assert.equal(proposal.unscheduledMatchIds.length, 0);
+  assert.equal(
+    validatePlanning({ ...options, assignments: proposal.assignments }).valid,
+    true,
+  );
+});
