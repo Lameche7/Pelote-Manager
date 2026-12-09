@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   TournamentScoreEditor,
   type TournamentScorePayload,
@@ -37,8 +37,9 @@ const roundLabels: Record<string, string> = {
   final: "Finale",
 };
 
-type ResultsView = "todo" | "remaining" | "today" | "pending" | "all";
+type ResultsView = "todo" | "remaining" | "today" | "pending" | "validated" | "all";
 type ResultsTab = "scores" | "rankings";
+const resultPalette = ["#2563eb", "#a16207", "#16834e", "#8b5cc7", "#d34f76", "#00839b", "#bb5c24", "#475569"];
 
 const matchStageLabel = (match: AdminTournamentResultMatch) =>
   match.phase === "finals"
@@ -154,6 +155,8 @@ export function AdminTournamentResultsPage({
   const [seriesFilter, setSeriesFilter] = useState("");
   const [poolFilter, setPoolFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
+  const [resourceFilter, setResourceFilter] = useState("");
+  const [phaseFilter, setPhaseFilter] = useState("");
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   const [editingUnprogrammedId, setEditingUnprogrammedId] = useState<
     string | null
@@ -270,6 +273,9 @@ export function AdminTournamentResultsPage({
     [selected, unprogrammed],
   );
 
+  const resources = [...new Set(selected?.matches.map((match) => match.resourceName) ?? [])].sort();
+  const seriesColor = (name: string) => resultPalette[seriesOptions.indexOf(name) % resultPalette.length] ?? resultPalette[0];
+
   const poolOptions = useMemo(
     () =>
       Array.from(
@@ -302,6 +308,9 @@ export function AdminTournamentResultsPage({
         }
 
         if (view === "remaining" && match.result) return false;
+        if (view === "validated" && match.result?.status !== "validated") return false;
+        if (resourceFilter && match.resourceName !== resourceFilter) return false;
+        if (phaseFilter && match.phase !== phaseFilter) return false;
 
         if (view === "today" && match.playDate !== referenceToday) {
           return false;
@@ -335,7 +344,7 @@ export function AdminTournamentResultsPage({
       view,
       referenceNow,
     );
-  }, [dateFilter, poolFilter, search, selected, seriesFilter, view]);
+  }, [dateFilter, poolFilter, search, selected, seriesFilter, view, resourceFilter, phaseFilter]);
 
   const editingUnprogrammed =
     unprogrammedForTournament.find(
@@ -353,6 +362,8 @@ export function AdminTournamentResultsPage({
     setSeriesFilter("");
     setPoolFilter("");
     setDateFilter("");
+    setResourceFilter("");
+    setPhaseFilter("");
   };
 
   const validate = async (matchId: string) => {
@@ -448,6 +459,7 @@ export function AdminTournamentResultsPage({
                 onChange={(event) => {
                   setSelectedId(event.target.value);
                   setEditingMatchId(null);
+                  setEditingUnprogrammedId(null);
                   resetFilters();
                   setView("todo");
                 }}
@@ -459,22 +471,16 @@ export function AdminTournamentResultsPage({
                 ))}
               </select>
             </label>
-            <div>
-              <strong>{todoCount}</strong>
-              <span>à traiter</span>
-            </div>
-            <div>
-              <strong>{pendingCount}</strong>
-              <span>à valider</span>
-            </div>
-            <div>
-              <strong>{validatedCount}</strong>
-              <span>validés</span>
+            <div className="results-toolbar-shortcuts">
+              <button type="button" onClick={() => {setTab("scores");setView("todo");resetFilters();}}>{todoCount} à traiter</button>
+              <button type="button" onClick={() => {setTab("scores");setView("pending");resetFilters();}}>{pendingCount} à valider</button>
+              <button type="button" onClick={() => {setTab("scores");setView("validated");resetFilters();}}>{validatedCount} validés</button>
+              <button type="button" onClick={() => {setTab("rankings");setEditingMatchId(null);setEditingUnprogrammedId(null);}}>Classements</button>
             </div>
           </div>
 
-          <section className="admin-card" aria-label="Pilotage du tournoi">
-            <h2>Suivi du tournoi</h2>
+          <details className="admin-card results-progress-panel" aria-label="Pilotage du tournoi">
+            <summary><strong>Suivi du tournoi · {completedPercent} % validé</strong> <span>{validatedCount}/{totalCount} résultats</span></summary>
             <p>
               Avancement basé sur les résultats validés. Les parties sans
               créneau sont incluses dans les parties restantes.
@@ -572,7 +578,7 @@ export function AdminTournamentResultsPage({
                 </Link>
               )}
             </p>
-          </section>
+          </details>
 
           <section
             className="admin-card tournament-results-unprogrammed"
@@ -713,13 +719,17 @@ export function AdminTournamentResultsPage({
                   <strong>{pendingCount}</strong>
                   <span>À valider</span>
                 </button>
+                <button type="button" className={view === "validated" ? "is-active" : ""} onClick={() => setView("validated")}>
+                  <strong>{selected?.matches.filter((match) => match.result?.status === "validated").length ?? 0}</strong>
+                  <span>Scores validés</span>
+                </button>
                 <button
                   type="button"
                   className={view === "all" ? "is-active" : ""}
                   onClick={() => setView("all")}
                 >
                   <strong>{selected?.matches.length ?? 0}</strong>
-                  <span>Tous les parties</span>
+                  <span>Toutes les parties</span>
                 </button>
               </div>
 
@@ -773,12 +783,14 @@ export function AdminTournamentResultsPage({
                   />
                 </label>
 
+                <label><span>Installation</span><select value={resourceFilter} onChange={(event) => setResourceFilter(event.target.value)}><option value="">Toutes</option>{resources.map((name) => <option key={name}>{name}</option>)}</select></label>
+                <label><span>Étape</span><select value={phaseFilter} onChange={(event) => {setPhaseFilter(event.target.value);setPoolFilter("");}}><option value="">Toutes</option><option value="pools">Poules</option><option value="finals">Phases finales</option></select></label>
                 <button
                   type="button"
                   className="tournament-results-reset"
                   onClick={resetFilters}
                   disabled={
-                    !search && !seriesFilter && !poolFilter && !dateFilter
+                    !search && !seriesFilter && !poolFilter && !dateFilter && !resourceFilter && !phaseFilter
                   }
                 >
                   Effacer les filtres
@@ -799,7 +811,9 @@ export function AdminTournamentResultsPage({
                         ? "Parties du jour"
                         : view === "pending"
                           ? "Scores transmis à valider"
-                          : "Tous les parties"}
+                          : view === "validated"
+                            ? "Résultats validés"
+                            : "Toutes les parties"}
                 </span>
               </div>
 
@@ -835,6 +849,8 @@ export function AdminTournamentResultsPage({
                     return (
                       <article
                         className="admin-card tournament-result-card"
+                        data-result-status={status}
+                        style={{"--result-series": seriesColor(match.seriesName)} as CSSProperties}
                         key={match.id}
                       >
                         <div className="tournament-result-card__time">
