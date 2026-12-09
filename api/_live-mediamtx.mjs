@@ -65,7 +65,74 @@ export async function mediaControl(env, action, clubId, videoId, extra = {}, fet
     relayFailed: data.relayFailed,
   };
   if (action === "reserve") {
-    if (data.path !== `pilotoki-${videoId}` ||
+    if (!new RegExp(`^pilotoki-${videoId}-[a-f0-9]{16}// Server-only bridge to the isolated, explicitly enabled OVH media relay.
+import { LiveAuthError, required } from "./_live-google-shared.mjs";
+import { getClubVideo } from "./_live-youtube-ingest.mjs";
+import {
+  googleAccessToken,
+  synchronizeClubVideos,
+  verifiedLiveClubAdmin,
+} from "./_live-youtube-broadcast.mjs";
+import {
+  decryptYoutubeIngest,
+  loadYoutubeIngest,
+} from "./_live-upstream-destination.mjs";
+import {
+  completeVerifiedYoutubeLive,
+  publishVerifiedYoutubeLive,
+} from "./_live-youtube-publish.mjs";
+
+const ORIGIN = "https://media.pelotemanager.fr";
+export const mediaActions = [
+  "mediamtx_reserve",
+  "mediamtx_status",
+  "mediamtx_start",
+  "mediamtx_publish",
+  "mediamtx_finish",
+  "mediamtx_abort",
+];
+
+export async function mediaControl(env, action, clubId, videoId, extra = {}, fetchImpl = fetch) {
+  const token = required(env, "PILOTOKI_MEDIA_CONTROL_TOKEN");
+  if (env.PILOTOKI_MEDIA_ENABLED !== "true" || token.length < 48)
+    throw new LiveAuthError(503, "Passerelle MediaMTX non activée.");
+  let response;
+  try {
+    response = await fetchImpl(ORIGIN + "/control", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ action, clubId, videoId, ...extra }),
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    });
+  } catch {
+    throw new LiveAuthError(503, "Passerelle vidéo indisponible : vérifiez son état.");
+  }
+  if (!response.ok)
+    throw new LiveAuthError(
+      response.status === 409 ? 409 : 503,
+      response.status === 409
+        ? "Passerelle occupée, caméra non prête ou régie à vérifier."
+        : "La passerelle vidéo a refusé la commande.",
+    );
+  const data = await response.json();
+  if (typeof data?.reserved !== "boolean" ||
+      typeof data.cameraReady !== "boolean" ||
+      typeof data.relayRunning !== "boolean" ||
+      typeof data.relayFailed !== "boolean")
+    throw new LiveAuthError(503, "Réponse de la passerelle invalide.");
+  const result = {
+    reserved: data.reserved,
+    cameraReady: data.cameraReady,
+    relayRunning: data.relayRunning,
+    relayFailed: data.relayFailed,
+  };
+  if (action === "reserve") {
+    if ().test(data.path ?? "") ||
         !/^[A-Za-z0-9_-]{43}$/.test(data.cameraToken ?? ""))
       throw new LiveAuthError(503, "Autorisation caméra invalide.");
     return { ...result, cameraToken: data.cameraToken, whipUrl: ORIGIN + "/" + data.path + "/whip" };
