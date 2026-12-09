@@ -1,0 +1,58 @@
+.planning-lab {
+  display: grid;
+  gap: 1rem;
+}
+
+.planning-lab__banner {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid #e8c799;
+  border-radius: 0.75rem;
+  background: #fff3dc;
+  color: #805100;
+}
+
+.planning-lab__banner span {
+  font-size: 0.82rem;
+}
+
+.planning-lab__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.4rem;
+  border: 1px solid var(--admin-border, #e0e6eb);
+  border-radius: 0.8rem;
+  background: #fff;
+}
+
+.planning-lab__tabs button {
+  flex: 1 1 8rem;
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: 0.55rem;
+  padding: 0.55rem;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.planning-lab__tabs button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--club-primary, #0f3d2e);
+}
+
+.planning-lab__tabs button:focus-visible {
+  outline: 2px solid var(--club-accent, #1e5aa8);
+  outline-offset: 2px;
+}
+
+.planning-lab > div[hidden] {
+  display: none;
+}
