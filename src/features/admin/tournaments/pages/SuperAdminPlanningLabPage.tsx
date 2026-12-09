@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { TournamentPoolsWorkspace, type PoolWorkspaceSource } from "./AdminTournamentPoolsPage";
+import {
+  TournamentPoolsWorkspace,
+  type PoolWorkspaceSource,
+} from "./AdminTournamentPoolsPage";
 import { createPlanningLabPoolSource } from "../services/planningLabPoolSource";
 import "./SuperAdminPlanningLabPage.css";
 import { createPlatformTournamentAdminService } from "../services/tournamentAdminService";
@@ -37,8 +40,12 @@ export function SuperAdminPlanningLabPage({
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [result, setResult] = useState<Simulation | null>(null);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<"dashboard" | "teams" | "pools" | "planning">("dashboard");
-  const [poolSource, setPoolSource] = useState<PoolWorkspaceSource | null>(null);
+  const [view, setView] = useState<
+    "dashboard" | "teams" | "pools" | "planning"
+  >("dashboard");
+  const [poolSource, setPoolSource] = useState<PoolWorkspaceSource | null>(
+    null,
+  );
   const [stage, setStage] = useState("");
   const [error, setError] = useState("");
 
@@ -96,11 +103,11 @@ export function SuperAdminPlanningLabPage({
         ...item.pools,
         pools: simulation?.poolsByTournament.get(item.input.id) ?? [],
       }));
-      setPoolSource(createPlanningLabPoolSource(
-        tournaments,
-        simulatedWorkspaces,
-        () => setResult(null),
-      ));
+      setPoolSource(
+        createPlanningLabPoolSource(tournaments, simulatedWorkspaces, () =>
+          setResult(null),
+        ),
+      );
       setSnapshots(loaded);
       setResult(simulation);
       setView(calculate ? "planning" : "pools");
@@ -149,7 +156,10 @@ export function SuperAdminPlanningLabPage({
       </header>
       <div className="planning-lab__banner" role="status">
         <strong>MODE SIMULATION — Super Admin</strong>
-        <span>Les modifications restent dans cette page. Aucun enregistrement officiel, aucun paiement ni notification.</span>
+        <span>
+          Les modifications restent dans cette page. Aucun enregistrement
+          officiel, aucun paiement ni notification.
+        </span>
       </div>
       {error && <p role="alert">{error}</p>}
       <div className="admin-card">
@@ -182,7 +192,11 @@ export function SuperAdminPlanningLabPage({
         >
           {busy ? "Traitement en cours…" : "Lancer la simulation automatique"}
         </button>{" "}
-        <button type="button" disabled={busy || selected.length === 0} onClick={() => void run(false)}>
+        <button
+          type="button"
+          disabled={busy || selected.length === 0}
+          onClick={() => void run(false)}
+        >
           Préparer l’espace de test (sans calcul)
         </button>{" "}
         <button type="button" disabled={busy} onClick={reset}>
@@ -192,14 +206,24 @@ export function SuperAdminPlanningLabPage({
       {busy && <p role="status">{stage}</p>}
       {poolSource && (
         <>
-          <nav className="planning-lab__tabs" aria-label="Onglets de simulation">
-            {([
-              ["dashboard", "Tableau de bord"],
-              ["teams", "Équipes"],
-              ["pools", "Poules"],
-              ["planning", "Programmation"],
-            ] as const).map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+          <nav
+            className="planning-lab__tabs"
+            aria-label="Onglets de simulation"
+          >
+            {(
+              [
+                ["dashboard", "Tableau de bord"],
+                ["teams", "Équipes"],
+                ["pools", "Poules"],
+                ["planning", "Programmation"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                onClick={() => setView(id)}
+              >
                 {label}
               </button>
             ))}
@@ -207,9 +231,17 @@ export function SuperAdminPlanningLabPage({
           {view === "dashboard" && (
             <div className="admin-card">
               <h2>Session de test</h2>
-              <p>{snapshots.length} tournoi(s) · {poolTeams.length} équipes acceptées</p>
-              <p>{pending} équipe(s) en attente exclues de la copie de travail.</p>
-              <p>Les inscriptions sont considérées fermées uniquement dans cette simulation.</p>
+              <p>
+                {snapshots.length} tournoi(s) · {poolTeams.length} équipes
+                acceptées
+              </p>
+              <p>
+                {pending} équipe(s) en attente exclues de la copie de travail.
+              </p>
+              <p>
+                Les inscriptions sont considérées fermées uniquement dans cette
+                simulation.
+              </p>
             </div>
           )}
           {view === "teams" && (
@@ -220,11 +252,22 @@ export function SuperAdminPlanningLabPage({
                   <h3>{snapshot.pools.tournament.name}</h3>
                   {snapshot.pools.series.map((series) => (
                     <details key={series.id}>
-                      <summary>{series.name} · {series.acceptedCount} équipes</summary>
+                      <summary>
+                        {series.name} · {series.acceptedCount} équipes
+                      </summary>
                       <ul>
-                        {snapshot.pools.teams.filter((team) => team.seriesId === series.id).map((team) => (
-                          <li key={team.id}>{team.players.map((player) => `${player.firstName} ${player.lastName} (${displayPoolClubName(player.clubName) || "Club non renseigné"})`).join(" / ")}</li>
-                        ))}
+                        {snapshot.pools.teams
+                          .filter((team) => team.seriesId === series.id)
+                          .map((team) => (
+                            <li key={team.id}>
+                              {team.players
+                                .map(
+                                  (player) =>
+                                    `${player.firstName} ${player.lastName} (${displayPoolClubName(player.clubName) || "Club non renseigné"})`,
+                                )
+                                .join(" / ")}
+                            </li>
+                          ))}
                       </ul>
                     </details>
                   ))}
@@ -238,7 +281,11 @@ export function SuperAdminPlanningLabPage({
           {view === "planning" && !result && (
             <div className="admin-card">
               <h2>Programmation expérimentale</h2>
-              <p>Aucun résultat automatique disponible pour cette composition. La programmation à partir des poules modifiées sera intégrée à la prochaine étape.</p>
+              <p>
+                Aucun résultat automatique disponible pour cette composition. La
+                programmation à partir des poules modifiées sera intégrée à la
+                prochaine étape.
+              </p>
             </div>
           )}
         </>
