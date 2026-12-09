@@ -65,6 +65,12 @@ export type PlanningProposal = {
   diagnostics: PlanningDiagnostic[];
   quality: PlanningQuality;
   lateHourComparison?: { before: number; after: number };
+  weeklySearch?: {
+    strictScheduled: number;
+    totalMatches: number;
+    unavoidableTeamIds: string[];
+    strictAttempts: number;
+  };
 };
 
 export type GeneratePlanningOptions = {
@@ -76,6 +82,7 @@ export type GeneratePlanningOptions = {
   playerIdsByTeam?: ReadonlyMap<string, readonly string[]>;
   repairUnscheduled?: boolean;
   optimizeLateHours?: boolean;
+  optimizeWeeklyRhythm?: boolean;
   iterations?: number;
   random?: () => number;
 };
@@ -727,6 +734,7 @@ export const generatePlanningProposal = ({
   playerIdsByTeam,
   repairUnscheduled = false,
   optimizeLateHours = true,
+  optimizeWeeklyRhythm = true,
   iterations = 250,
   random = Math.random,
 }: GeneratePlanningOptions): PlanningProposal => {
@@ -750,19 +758,88 @@ export const generatePlanningProposal = ({
     ]),
   );
 
-  const attempt = (): PlanningProposal => {
+  // A local bipartite matching proves impossibility only when a team
+  // cannot allocate its fixtures to distinct compatible weeks, ignoring
+  // other teams' competition for slots. Passing this check is not a proof
+  // of global feasibility.
+  const weeksByMatch = new Map(
+    [...compatibleSlots].map(([id, candidates]) => [
+      id,
+      [...new Set(candidates.map((slot) => planningWeekKey(slot.date)))],
+    ]),
+  );
+  const matchesByTeam = new Map<string, string[]>();
+  for (const match of matches) {
+    for (const team of matchTeams(match)) {
+      const entries = matchesByTeam.get(team) ?? [];
+      entries.push(match.id);
+      matchesByTeam.set(team, entries);
+    }
+  }
+  const unavoidableTeamIds = [...matchesByTeam]
+    .filter(([, ids]) => {
+      const occupied = new Map<number, string>();
+      const place = (id: string, seen: Set<number>): boolean => {
+        for (const week of weeksByMatch.get(id) ?? []) {
+          if (seen.has(week)) continue;
+          seen.add(week);
+          const prior = occupied.get(week);
+          if (!prior || place(prior, seen)) {
+            occupied.set(week, id);
+            return true;
+          }
+        }
+        return false;
+      };
+      return ids.some((id) => !place(id, new Set()));
+    })
+    .map(([id]) => id);
+
+  const weeklyAllowed = (
+    match: PlanningMatch,
+    slot: PlanningSlot,
+    assignments: PlanningAssignment[],
+    limit: number,
+  ) => {
+    if (!Number.isFinite(limit)) return true;
+    const week = planningWeekKey(slot.date);
+    const teams = matchTeams(match);
+    const counts = [0, 0];
+    for (const entry of assignments) {
+      const priorSlot = slotById.get(entry.slotId)!;
+      if (planningWeekKey(priorSlot.date) !== week) continue;
+      const priorTeams = matchTeams(matchById.get(entry.matchId)!);
+      for (let i = 0; i < teams.length; i++) {
+        if (priorTeams.includes(teams[i]) && ++counts[i] >= limit)
+          return false;
+      }
+    }
+    return true;
+  };
+
+  const attempt = (
+    weeklyLimit = Infinity,
+    diversify = false,
+  ): PlanningProposal => {
     const assignments: PlanningAssignment[] = [];
     const usedSlots = new Set<string>();
     const order = [...matches].sort((left, right) => {
       const difference =
         (compatibleSlotCount.get(left.id) ?? 0) -
         (compatibleSlotCount.get(right.id) ?? 0);
+      if (Number.isFinite(weeklyLimit)) {
+        const weekDifference =
+          (weeksByMatch.get(left.id)?.length ?? 0) -
+          (weeksByMatch.get(right.id)?.length ?? 0);
+        if (weekDifference !== 0) return weekDifference;
+      }
       return difference !== 0 ? difference : random() - 0.5;
     });
 
     for (const match of order) {
       const candidates = (compatibleSlots.get(match.id) ?? [])
         .filter((slot) => !usedSlots.has(slot.id))
+        .filter((slot) => weeklyAllowed(match, slot, assignments, weeklyLimit))
         .filter((slot) =>
           hasSufficientRest(
             match,
@@ -778,7 +855,7 @@ export const generatePlanningProposal = ({
           slot,
           score:
             candidateLoadScore(match, slot, assignments, matchById, slotById) +
-            random(),
+            random() * (diversify ? 800 : 1),
         }))
         .sort((left, right) => left.score - right.score);
 
@@ -807,6 +884,8 @@ export const generatePlanningProposal = ({
     };
   };
 
+  // Keep the existing capacity-first pass as a safety net. Strict search
+  // runs only when that pass could not already satisfy the weekly target.
   let best = attempt();
   for (let index = 1; index < Math.max(1, iterations); index += 1) {
     const candidate = attempt();
@@ -875,6 +954,97 @@ export const generatePlanningProposal = ({
         compatibleSlotCount,
       ),
       quality: qualityFor(matches, assignments, matchById, slotById),
+    };
+  }
+  if (optimizeWeeklyRhythm && (best.quality.weeklyExcess !== 0 || best.unscheduledMatchIds.length > 0)) {
+    const proposalFrom = (assignments: PlanningAssignment[]): PlanningProposal => {
+      const scheduled = new Set(assignments.map((entry) => entry.matchId));
+      const unscheduledMatchIds = matches
+        .filter((match) => !scheduled.has(match.id))
+        .map((match) => match.id);
+      return {
+        assignments,
+        unscheduledMatchIds,
+        diagnostics: buildDiagnostics(matches, unscheduledMatchIds, compatibleSlotCount),
+        quality: qualityFor(matches, assignments, matchById, slotById),
+      };
+    };
+    // Depth-limited displacement search: every returned candidate preserves
+    // all existing fixtures plus the requested fixture. Failed branches
+    // leave the previous plan unchanged.
+    let budget = 6000;
+    const repair = (proposal: PlanningProposal, limit: number) => {
+      const insert = (
+        id: string,
+        assignments: PlanningAssignment[],
+        depth: number,
+        path: ReadonlySet<string>,
+      ): PlanningAssignment[] | undefined => {
+        const match = matchById.get(id)!;
+        for (const slot of compatibleSlots.get(id) ?? []) {
+          if (--budget < 0) return undefined;
+          const blockers = assignments.filter((entry) =>
+            !hasSufficientRest(match, slot, [entry], matchById, slotById, minimumRestMinutes, playerIdsByTeam) ||
+            (limit === 1 && !weeklyAllowed(match, slot, [entry], limit)),
+          );
+          if (blockers.length > 1 || (blockers.length && depth === 0)) continue;
+          if (blockers.some((entry) => path.has(entry.matchId))) continue;
+          const remaining = assignments.filter((entry) => !blockers.includes(entry));
+          if (!weeklyAllowed(match, slot, remaining, limit)) continue;
+          const candidate = [...remaining, { matchId: id, slotId: slot.id }];
+          if (blockers.length === 0) return candidate;
+          const next = insert(blockers[0].matchId, candidate, depth - 1, new Set([...path, id]));
+          if (next) return next;
+        }
+        return undefined;
+      };
+      let assignments = proposal.assignments;
+      for (const id of proposal.unscheduledMatchIds) {
+        if (budget <= 0) break;
+        const next = insert(id, assignments, 2, new Set());
+        if (next) assignments = next;
+      }
+      return proposalFrom(assignments);
+    };
+    let strict = attempt(1);
+    let strictAttempts = 1;
+    const maxStrict = Math.min(unavoidableTeamIds.length ? 2 : 12, Math.max(1, iterations));
+    while (strict.unscheduledMatchIds.length && strictAttempts < maxStrict) {
+      const candidate = attempt(1, true);
+      strictAttempts++;
+      if (proposalIsBetter(candidate, strict)) strict = candidate;
+    }
+    if (repairUnscheduled && strict.unscheduledMatchIds.length)
+      strict = repair(strict, 1);
+    if (proposalIsBetter(strict, best)) best = strict;
+    if (strict.unscheduledMatchIds.length) {
+      // Continue from the strictly spaced partial plan, first allowing
+      // at most two matches per team/week, then unrestricted if needed.
+      const relaxed = repair(strict, 2);
+      if (proposalIsBetter(relaxed, best)) best = relaxed;
+      if (relaxed.unscheduledMatchIds.length) {
+        const fallback = repair(relaxed, Infinity);
+        if (proposalIsBetter(fallback, best)) best = fallback;
+      }
+    }
+    best = {
+      ...best,
+      weeklySearch: {
+        strictScheduled: strict.assignments.length,
+        totalMatches: matches.length,
+        unavoidableTeamIds,
+        strictAttempts,
+      },
+    };
+  } else if (optimizeWeeklyRhythm) {
+    best = {
+      ...best,
+      weeklySearch: {
+        strictScheduled: best.assignments.length,
+        totalMatches: matches.length,
+        unavoidableTeamIds,
+        strictAttempts: 0,
+      },
     };
   }
   if (!optimizeLateHours) return best;
