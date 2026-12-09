@@ -31,6 +31,7 @@ import {
   changeLabAssignment,
   inspectLabPublication,
   inspectLabHours,
+  inspectLabEarlyOptions,
   type LabPublicationWorkspace,
   selectLabTestPools,
   type simulatePlanningLab,
@@ -106,6 +107,7 @@ export function SuperAdminPlanningLabPage({
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   const [targetSlotId, setTargetSlotId] = useState("");
   const [editError, setEditError] = useState("");
+  const [lateDiagnosticTeam, setLateDiagnosticTeam] = useState<string | null>(null);
   const [editMessage, setEditMessage] = useState("");
   const [planningPanel, setPlanningPanel] = useState<
     "calendar" | "missing" | "diagnostics" | "pools"
@@ -554,6 +556,13 @@ export function SuperAdminPlanningLabPage({
         ? listLabMoveOptions(result, editingMatchId)
         : null,
     [result, editingMatchId],
+  );
+  const earlyOptions = useMemo(
+    () =>
+      result && lateDiagnosticTeam
+        ? inspectLabEarlyOptions(result, lateDiagnosticTeam)
+        : [],
+    [result, lateDiagnosticTeam],
   );
   const chosenMove = moveChoices?.options.find(
     (option) => option.slotId === targetSlotId,
@@ -1192,7 +1201,51 @@ export function SuperAdminPlanningLabPage({
                       {teamLabels.get(id) ?? "Équipe inconnue"} —{" "}
                       {snapshot?.planning.tournament.name ?? "Tournoi"} —{" "}
                       {series?.name ?? "Série"} : {stats.late}/{stats.total}{" "}
-                      parties tardives
+                      parties tardives{" "}
+                      <button
+                        type="button"
+                        aria-expanded={lateDiagnosticTeam === id}
+                        onClick={() =>
+                          setLateDiagnosticTeam((current) =>
+                            current === id ? null : id,
+                          )
+                        }
+                      >
+                        Analyser les créneaux avant 21 h
+                      </button>
+                      {lateDiagnosticTeam === id && (
+                        <ul>
+                          {earlyOptions.map((option) => (
+                            <li key={option.matchId}>
+                              {teamLabels.get(option.opponentId) ?? "Adversaire"} :{" "}
+                              {option.commonCount === 0
+                                ? "Aucun créneau commun avant 21 h."
+                                : `${option.commonCount} créneau(x) commun(s) avant 21 h ; ${option.directCount} déplacement(s), ${option.swapCount} échange(s) autorisé(s).`}
+                              {option.commonCount > 0 && !option.bestOption && (
+                                <span>
+                                  {" "}Aucune solution simple respectant toutes les
+                                  contraintes actuelles ({option.conflictCount}{" "}
+                                  conflit(s), {option.fairnessCount} refus liés à
+                                  l’équité). Une réorganisation plus large peut
+                                  rester possible.
+                                </span>
+                              )}
+                              {option.bestOption && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPlanningPanel("calendar");
+                                    openMatch(option.matchId);
+                                    setTargetSlotId(option.bestOption!.slotId);
+                                  }}
+                                >
+                                  Voir {describeSlot(option.bestOption.slotId)}
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </li>
                   );
                 })}
