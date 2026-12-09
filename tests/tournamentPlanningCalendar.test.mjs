@@ -139,6 +139,8 @@ test("le centre de programmation sépare les parties à placer et les propositio
     /<PlanningOverviewCalendar\s+rows=\{simulationRows\}\s+simulation\b/,
   );
   assert.match(lab, /changeLabAssignment\(\s*result/);
+  assert.match(lab, /describeExchange\(option\.swapMatchId\)/);
+  assert.match(lab, /\$\{row\.series\} · \$\{row\.teamA\} — \$\{row\.teamB\}/);
   assert.match(calendar, /onSelectMatch\(row\)/);
   assert.match(calendar, /planning-global__tournament/);
   assert.match(calendar, /planning-global__series/);

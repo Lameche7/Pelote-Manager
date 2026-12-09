@@ -559,6 +559,11 @@ export function SuperAdminPlanningLabPage({
       ? `${slot.date} · ${slot.startsAt.slice(0, 5)} – ${slot.endsAt.slice(0, 5)} · ${slot.resourceName}`
       : "Créneau inconnu";
   };
+  const describeExchange = (matchId: string | null) => {
+    const row = simulationRows.find((match) => match.id === matchId);
+    if (!row) return "Rencontre à échanger non identifiée";
+    return `${row.series} · ${row.teamA} — ${row.teamB}`;
+  };
   const openMatch = (matchId: string) => {
     if (busy) return;
     setEditingMatchId(matchId);
@@ -1302,7 +1307,8 @@ export function SuperAdminPlanningLabPage({
                       .filter((option) => option.swapMatchId)
                       .map((option) => (
                         <option key={option.slotId} value={option.slotId}>
-                          {describeSlot(option.slotId)} · Échange
+                          {describeSlot(option.slotId)} ·{" "}
+                          {describeExchange(option.swapMatchId)}
                         </option>
                       ))}
                   </optgroup>
@@ -1328,8 +1334,7 @@ export function SuperAdminPlanningLabPage({
                       );
                       return counterpart ? (
                         <span>
-                          {teamLabels.get(counterpart.teamAId)} —{" "}
-                          {teamLabels.get(counterpart.teamBId)} →{" "}
+                          {describeExchange(counterpart.id)} →{" "}
                           {describeSlot(chosenMove.returnSlotId!)}
                         </span>
                       ) : null;
