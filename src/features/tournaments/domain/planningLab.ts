@@ -23,7 +23,12 @@ export type PlanningLabTournament = {
 
 export function simulatePlanningLab(
   tournaments: readonly PlanningLabTournament[],
-  options: { rounds?: number; iterations?: number; random?: () => number } = {},
+  options: {
+    rounds?: number;
+    iterations?: number;
+    random?: () => number;
+    fixedPoolsByTournament?: ReadonlyMap<string, readonly PoolDraft[]>;
+  } = {},
 ) {
   if (
     tournaments.length === 0 ||
@@ -73,10 +78,37 @@ export function simulatePlanningLab(
     const allowedSlotIdsByMatch = new Map<string, ReadonlySet<string>>();
     const matches: PlanningMatch[] = [];
     for (const tournament of tournaments) {
-      const pools = generateOptimizedPools({
-        ...tournament.pools,
-        ...(options.random ? { random: options.random } : {}),
-      });
+      const fixedPools = options.fixedPoolsByTournament?.get(tournament.id);
+      if (options.fixedPoolsByTournament && !fixedPools) {
+        throw new Error("Composition simulée manquante pour un tournoi.");
+      }
+      const pools = fixedPools
+        ? fixedPools.map((pool) => ({
+            ...pool,
+            teams: pool.teams.map((team) => ({ ...team })),
+          }))
+        : generateOptimizedPools({
+            ...tournament.pools,
+            ...(options.random ? { random: options.random } : {}),
+          });
+      const seriesByTeam = new Map(
+        tournament.pools.series.flatMap((series) =>
+          series.teams.map((team) => [team.id, series.id] as const),
+        ),
+      );
+      if (
+        new Set(pools.map((pool) => pool.key)).size !== pools.length ||
+        pools.some(
+          (pool) =>
+            pool.teams.length < 3 ||
+            pool.teams.length > 6 ||
+            pool.teams.some(
+              (team) => seriesByTeam.get(team.teamId) !== pool.seriesId,
+            ),
+        )
+      ) {
+        throw new Error("Composition simulée incohérente.");
+      }
       const expected = tournament.pools.series.flatMap((series) =>
         series.teams.map((team) => team.id),
       );
