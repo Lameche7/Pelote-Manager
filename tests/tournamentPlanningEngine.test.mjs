@@ -6,6 +6,8 @@ import {
   buildRoundRobinMatches,
   generatePlanningProposal,
   hasDuplicateMatchPairs,
+  createPlanningEditCheck,
+  planningWeekKey,
   planningMatchCountForPoolSize,
   validatePlanning,
 } from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
@@ -438,4 +440,61 @@ test("comparaison des deux moteurs sur 216 équipes et deux installations", () =
       elapsedMs: elapsed,
     }),
   );
+});
+
+test("une équipe ne peut pas jouer deux parties le même jour, même avec du repos", () => {
+  const matches = buildRoundRobinMatches([pool]).slice(0, 2);
+  const slots = [
+    makeSlot("s1", "2027-03-01", "17:00:00", "18:00:00"),
+    makeSlot("s2", "2027-03-01", "20:00:00", "21:00:00"),
+  ];
+  const options = {
+    matches,
+    slots,
+    availability: availabilityFor(pool.teamIds, slots),
+    minimumRestMinutes: 60,
+    iterations: 3,
+    repairUnscheduled: true,
+  };
+  const proposal = generatePlanningProposal(options);
+  assert.equal(proposal.assignments.length, 1);
+  const invalid = [
+    { matchId: matches[0].id, slotId: slots[0].id },
+    { matchId: matches[1].id, slotId: slots[1].id },
+  ];
+  assert.equal(validatePlanning({ ...options, assignments: invalid }).valid, false);
+  const check = createPlanningEditCheck({
+    ...options,
+    assignments: invalid.slice(0, 1),
+  });
+  assert.equal(check(new Set(), invalid.slice(1)), false);
+});
+
+test("une partie par semaine est préférée mais pas imposée", () => {
+  const matches = buildRoundRobinMatches([pool]).slice(0, 2);
+  const slots = [
+    makeSlot("s1", "2027-03-01", "18:00:00", "19:00:00"),
+    makeSlot("s2", "2027-03-02", "18:00:00", "19:00:00"),
+    makeSlot("s3", "2027-03-08", "18:00:00", "19:00:00"),
+  ];
+  const options = {
+    matches,
+    slots,
+    availability: [
+      ...availabilityFor(["a"], slots),
+      ...availabilityFor(["b"], slots.slice(0, 1)),
+      ...availabilityFor(["c"], slots.slice(1)),
+    ],
+    iterations: 1,
+    random: () => 0.5,
+  };
+  const spread = generatePlanningProposal(options);
+  assert.equal(spread.assignments.length, 2);
+  assert.equal(spread.quality.weeklyExcess, 0);
+  assert.equal(spread.assignments.find((entry) => entry.matchId === matches[1].id)?.slotId, "s3");
+  const fallback = generatePlanningProposal({ ...options, slots: slots.slice(0, 2) });
+  assert.equal(fallback.assignments.length, 2);
+  assert.equal(fallback.quality.weeklyExcess, 1);
+  assert.equal(planningWeekKey("2027-01-03"), planningWeekKey("2026-12-28"));
+  assert.notEqual(planningWeekKey("2027-01-03"), planningWeekKey("2027-01-04"));
 });
