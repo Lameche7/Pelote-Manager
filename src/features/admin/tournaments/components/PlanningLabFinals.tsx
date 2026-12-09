@@ -193,57 +193,72 @@ export function PlanningLabFinals({
           )}
           <div className="planning-lab__published-matches">
             {projection.matches.map((match) => {
-              const slot = scheduledSlots.get(JSON.stringify([seriesId, match.id]));
-              return <article key={match.id}>
-                <small>{match.round}</small>
-                <small>{slot ? `${slot.date} · ${slot.startsAt.slice(0, 5)} · ${slot.resourceName}` : match.teamA && match.teamB ? "À programmer" : "Adversaires à déterminer"}</small>
-                <strong>
-                  {match.teamA?.teamLabel ?? "Vainqueur à déterminer"} /{" "}
-                  {match.teamB?.teamLabel ?? "Vainqueur à déterminer"}
-                </strong>
-                {match.score && (
-                  <span>
-                    {match.score.calculated.score.sets
-                      .map((set) => `${set.teamA}–${set.teamB}`)
-                      .join(" · ")}
-                  </span>
-                )}
-                {match.teamA &&
-                  match.teamB &&
-                  !match.score &&
-                  (editing === match.id ? (
-                    <TournamentScoreEditor
-                      rules={rules}
-                      leftLabel={match.teamA.teamLabel}
-                      rightLabel={match.teamB.teamLabel}
-                      submitLabel="Valider le score fictif"
-                      onCancel={() => setEditing("")}
-                      onSubmit={(value) => {
-                        if (!match.teamA || !match.teamB) return;
-                        onChange({
-                          ...session,
-                          scores: {
-                            ...session.scores,
-                            [match.id]: {
-                              teamAId: match.teamA.teamId,
-                              teamBId: match.teamB.teamId,
-                              calculated: calculateLabScore(rules, value),
+              const slot = scheduledSlots.get(
+                JSON.stringify([seriesId, match.id]),
+              );
+              return (
+                <article key={match.id}>
+                  <small>{match.round}</small>
+                  <small>
+                    {slot
+                      ? `${slot.date} · ${slot.startsAt.slice(0, 5)} · ${slot.resourceName}`
+                      : match.teamA && match.teamB
+                        ? "À programmer"
+                        : "Adversaires à déterminer"}
+                  </small>
+                  <strong>
+                    {match.teamA?.teamLabel ?? "Vainqueur à déterminer"} /{" "}
+                    {match.teamB?.teamLabel ?? "Vainqueur à déterminer"}
+                  </strong>
+                  {match.score && (
+                    <span>
+                      {match.score.calculated.score.sets
+                        .map((set) => `${set.teamA}–${set.teamB}`)
+                        .join(" · ")}
+                    </span>
+                  )}
+                  {match.teamA &&
+                    match.teamB &&
+                    !match.score &&
+                    (editing === match.id ? (
+                      <TournamentScoreEditor
+                        rules={rules}
+                        leftLabel={match.teamA.teamLabel}
+                        rightLabel={match.teamB.teamLabel}
+                        submitLabel="Valider le score fictif"
+                        onCancel={() => setEditing("")}
+                        onSubmit={(value) => {
+                          if (!match.teamA || !match.teamB) return;
+                          onChange({
+                            ...session,
+                            scores: {
+                              ...session.scores,
+                              [match.id]: {
+                                teamAId: match.teamA.teamId,
+                                teamBId: match.teamB.teamId,
+                                calculated: calculateLabScore(rules, value),
+                              },
                             },
-                          },
-                        });
-                        setEditing("");
-                      }}
-                    />
-                  ) : (
-                    <button type="button" onClick={() => setEditing(match.id)}>
-                      Saisir un score fictif
-                    </button>
-                  ))}
-              </article>;
+                          });
+                          setEditing("");
+                        }}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(match.id)}
+                      >
+                        Saisir un score fictif
+                      </button>
+                    ))}
+                </article>
+              );
             })}
           </div>
           <p>
-            Pour corriger un résultat déjà validé, réinitialisez le tableau. La saisie des scores reste possible indépendamment du placement fictif des parties.
+            Pour corriger un résultat déjà validé, réinitialisez le tableau. La
+            saisie des scores reste possible indépendamment du placement fictif
+            des parties.
           </p>
         </>
       )}
