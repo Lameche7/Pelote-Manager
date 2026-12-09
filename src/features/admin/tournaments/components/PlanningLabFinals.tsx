@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { PlanningSlot } from "@/features/tournaments/domain/planningEngine";
 import { TournamentScoreEditor } from "@/features/tournaments/components/TournamentScoreEditor";
 import {
   calculateLabScore,
@@ -24,6 +25,7 @@ export function PlanningLabFinals({
   rules,
   config,
   session,
+  scheduledSlots,
   onChange,
 }: {
   ranking: ReturnType<typeof rankLabPools>;
@@ -31,6 +33,7 @@ export function PlanningLabFinals({
   rules: LabScoreRules;
   config?: LabFinalConfig;
   session?: LabFinalSession;
+  scheduledSlots: ReadonlyMap<string, PlanningSlot>;
   onChange: (session: LabFinalSession | undefined) => void;
 }) {
   const [count, setCount] = useState(config?.count ?? 0);
@@ -189,9 +192,11 @@ export function PlanningLabFinals({
             </p>
           )}
           <div className="planning-lab__published-matches">
-            {projection.matches.map((match) => (
-              <article key={match.id}>
+            {projection.matches.map((match) => {
+              const slot = scheduledSlots.get(JSON.stringify([seriesId, match.id]));
+              return <article key={match.id}>
                 <small>{match.round}</small>
+                <small>{slot ? `${slot.date} · ${slot.startsAt.slice(0, 5)} · ${slot.resourceName}` : match.teamA && match.teamB ? "À programmer" : "Adversaires à déterminer"}</small>
                 <strong>
                   {match.teamA?.teamLabel ?? "Vainqueur à déterminer"} /{" "}
                   {match.teamB?.teamLabel ?? "Vainqueur à déterminer"}
@@ -234,13 +239,11 @@ export function PlanningLabFinals({
                       Saisir un score fictif
                     </button>
                   ))}
-              </article>
-            ))}
+              </article>;
+            })}
           </div>
           <p>
-            Pour corriger un résultat déjà validé, réinitialisez le tableau. La
-            programmation des créneaux de phase finale n’est pas encore
-            intégrée.
+            Pour corriger un résultat déjà validé, réinitialisez le tableau. La saisie des scores reste possible indépendamment du placement fictif des parties.
           </p>
         </>
       )}
