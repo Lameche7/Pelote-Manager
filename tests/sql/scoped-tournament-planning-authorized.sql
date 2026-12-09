@@ -60,6 +60,8 @@ begin
         values(team,t,'front','Fixture','Player '||j||'-'||i,'planning-'||j||'-'||i||'@example.test',0,'Club B');
       insert into public.tournament_team_availability_slots(team_id,tournament_id,play_date,starts_at,ends_at)
         select team,t,play_date,starts_at,ends_at from public.tournament_generated_slots(t) where phase='pools';
+      insert into public.tournament_team_availability_slots(team_id,tournament_id,play_date,starts_at,ends_at)
+        select team,t,play_date,starts_at,ends_at from public.tournament_generated_slots(t) where phase='finals';
       teams:=teams||jsonb_build_array(jsonb_build_object('team_id',team,'display_order',i-1));
     end loop;
     update public.tournaments set status='registrations_open' where id=t;
@@ -73,6 +75,19 @@ begin
       or w->'matches' is distinct from '[]'::jsonb
       or w->'planning' is distinct from '[]'::jsonb
     then raise exception 'Invalid early laboratory snapshot'; end if;
+    w:=public.super_admin_get_planning_lab_finals(c,t);
+    if w->>'tournament_id' is distinct from t::text
+      or jsonb_array_length(w->'slots')=0
+      or jsonb_array_length(w->'availability')<>3
+      or exists(select 1 from jsonb_array_elements(w->'slots') slot
+        where (slot->>'date')::date not between date '2027-03-01' and date '2027-03-07')
+      or exists(select 1 from jsonb_array_elements(w->'availability') entry
+        where jsonb_array_length(entry->'slots')=0)
+    then raise exception 'Invalid finals laboratory snapshot'; end if;
+    begin
+      perform public.super_admin_get_planning_lab_finals('00000000-0000-0000-0000-000000000001',t);
+      raise exception 'Foreign club finals laboratory read' using errcode='XX000';
+    exception when insufficient_privilege then null; end;
     if (select status from public.tournaments where id=t) is distinct from 'registrations_open'
       or exists(select 1 from public.tournament_pools where tournament_id=t)
       or exists(select 1 from public.tournament_matches where tournament_id=t)
@@ -110,6 +125,10 @@ begin
   begin
     perform public.super_admin_get_planning_lab_workspace(c,t1);
     raise exception 'Unauthorized laboratory read' using errcode='XX000';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.super_admin_get_planning_lab_finals(c,t1);
+    raise exception 'Unauthorized finals laboratory read' using errcode='XX000';
   exception when insufficient_privilege then null; end;
   begin
     perform public.admin_get_tournament_planning_workspace_for_club(c,t1);
