@@ -67,6 +67,7 @@ export function PlanningGlobalOverview({
   selectedOnly,
   selectedId,
   resultsPath,
+  reportsPath,
   onOpenTournament,
 }: {
   tournaments: TournamentSummary[];
@@ -78,6 +79,7 @@ export function PlanningGlobalOverview({
   selectedOnly: boolean;
   selectedId: string;
   resultsPath: (matchId: string) => string;
+  reportsPath: (matchId: string) => string;
   onOpenTournament: (id: string) => void;
 }) {
   const [other, setOther] = useState<TournamentPlanningWorkspace[]>([]);
@@ -177,7 +179,7 @@ export function PlanningGlobalOverview({
             <article key={row.tournamentId + ":" + row.id} className="planning-global__match" data-state={row.state}>
               <div><strong>{row.startsAt} – {row.endsAt}</strong><small>{row.installation}</small></div>
               <div><small>{row.tournamentName} · {row.series}{row.phase ? " · " + row.phase : ""}</small><strong>{row.teamA} — {row.teamB}</strong><small>{row.state === "published" ? "Publié" : "Provisoire · non publié"}</small></div>
-              {row.state === "published" ? <Link to={resultsPath(row.id)}>Voir la partie</Link> : <button type="button" onClick={() => onOpenTournament(row.tournamentId)}>Ouvrir le tournoi</button>}
+              {row.state === "published" ? <div className="planning-global__match-actions"><Link to={resultsPath(row.id)}>Résultat</Link><Link to={reportsPath(row.id)}>Report</Link></div> : <button type="button" onClick={() => onOpenTournament(row.tournamentId)}>Ouvrir le tournoi</button>}
             </article>
           ))}
         </section>
