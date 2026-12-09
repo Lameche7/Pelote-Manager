@@ -25,9 +25,11 @@ const slotKey = (slot: AdminManualRescheduleSlot) =>
 export function AdminTournamentManualRescheduleForm({
   onCreated,
   clubId,
+  initialMatchId,
 }: {
   onCreated: () => Promise<void>;
   clubId?: string | undefined;
+  initialMatchId?: string | undefined;
 }) {
   const [tournaments, setTournaments] = useState<
     AdminManualRescheduleTournament[]
@@ -69,11 +71,16 @@ export function AdminTournamentManualRescheduleForm({
       .then((items) => {
         if (!active) return;
         setTournaments(items);
+        const requested = initialMatchId
+          ? items.find((item) => item.matches.some((match) => match.id === initialMatchId))
+          : undefined;
         setTournamentId(
-          items.find((item) => item.matches.length > 0)?.id ??
-            items[0]?.id ??
-            "",
+          requested?.id ?? items.find((item) => item.matches.length > 0)?.id ?? items[0]?.id ?? "",
         );
+        setMatchId(requested ? initialMatchId ?? "" : "");
+        if (initialMatchId && !requested) {
+          setError("Cette partie n’est plus disponible pour un report manuel.");
+        }
       })
       .catch((cause) => {
         if (!active) return;
@@ -89,7 +96,7 @@ export function AdminTournamentManualRescheduleForm({
     return () => {
       active = false;
     };
-  }, [clubId]);
+  }, [clubId, initialMatchId]);
 
   const tournament = useMemo(
     () => tournaments.find((item) => item.id === tournamentId) ?? null,
@@ -105,12 +112,12 @@ export function AdminTournamentManualRescheduleForm({
   );
 
   useEffect(() => {
-    setMatchId("");
+    setMatchId((current) => tournament?.matches.some((item) => item.id === current) ? current : "");
     setRequesterTeamId("");
     setSlots([]);
     setSelectedSlotKey("");
     setSuccess("");
-  }, [tournamentId]);
+  }, [tournament]);
 
   useEffect(() => {
     setRequesterTeamId("");
