@@ -219,22 +219,22 @@ function inspectLabPlanning(
   );
   const complete = Boolean(
     result &&
-      matchIds.size > 0 &&
-      matchIds.size === result.matches.length &&
-      result.proposal.unscheduledMatchIds.length === 0 &&
-      result.proposal.assignments.length === matchIds.size &&
-      scheduled.size === matchIds.size &&
-      [...matchIds].every((id) => scheduled.has(id)),
+    matchIds.size > 0 &&
+    matchIds.size === result.matches.length &&
+    result.proposal.unscheduledMatchIds.length === 0 &&
+    result.proposal.assignments.length === matchIds.size &&
+    scheduled.size === matchIds.size &&
+    [...matchIds].every((id) => scheduled.has(id)),
   );
   const coherent = result?.validation.valid === true;
   const compositionMatches = Boolean(
     result &&
-      poolsByTournament.size === result.poolsByTournament.size &&
-      [...poolsByTournament].every(
-        ([id, pools]) =>
-          JSON.stringify(pools) ===
-          JSON.stringify(result.poolsByTournament.get(id)),
-      ),
+    poolsByTournament.size === result.poolsByTournament.size &&
+    [...poolsByTournament].every(
+      ([id, pools]) =>
+        JSON.stringify(pools) ===
+        JSON.stringify(result.poolsByTournament.get(id)),
+    ),
   );
   return {
     complete,
@@ -252,12 +252,15 @@ export function inspectLabPublication(
 ) {
   const pools = workspaces.map((workspace) => ({
     ...workspace,
-    validated: workspace.status === "pools_validated" && workspace.pools.length > 0,
+    validated:
+      workspace.status === "pools_validated" && workspace.pools.length > 0,
     dirty: draft?.tournamentId === workspace.tournamentId && draft.dirty,
   }));
   const planning = inspectLabPlanning(
     result,
-    new Map(workspaces.map((workspace) => [workspace.tournamentId, workspace.pools])),
+    new Map(
+      workspaces.map((workspace) => [workspace.tournamentId, workspace.pools]),
+    ),
   );
   const ready =
     pools.length > 0 &&
