@@ -164,10 +164,14 @@ test("le suivi conserve les séries dont toutes les parties sont à reprogrammer
 
 test("le suivi administratif et le laboratoire conservent leurs actions de score séparées", async () => {
   const [admin, lab, finals, officialFinals] = await Promise.all([
-    read("../src/features/admin/tournaments/pages/AdminTournamentResultsPage.tsx"),
+    read(
+      "../src/features/admin/tournaments/pages/AdminTournamentResultsPage.tsx",
+    ),
     read("../src/features/admin/tournaments/components/PlanningLabResults.tsx"),
     read("../src/features/admin/tournaments/components/PlanningLabFinals.tsx"),
-    read("../src/features/admin/tournaments/components/AdminTournamentFinalStageControl.tsx"),
+    read(
+      "../src/features/admin/tournaments/components/AdminTournamentFinalStageControl.tsx",
+    ),
   ]);
   assert.match(admin, /tournamentResultsAdminService\.save\(/);
   assert.match(admin, /tournamentResultsAdminService\.validate\(/);
@@ -176,10 +180,16 @@ test("le suivi administratif et le laboratoire conservent leurs actions de score
   assert.match(lab, /scoreView/);
   assert.match(lab, /lab-result-card/);
   assert.match(lab, /calculateLabScore\(/);
-  assert.doesNotMatch(lab + finals, /supabase|tournamentResultsAdminService|tournamentFinalStageAdminService/);
+  assert.doesNotMatch(
+    lab + finals,
+    /supabase|tournamentResultsAdminService|tournamentFinalStageAdminService/,
+  );
   assert.match(finals, /lab-finals-bracket/);
   assert.match(finals, /data-winner/);
   assert.match(officialFinals, /<AdminTournamentFinalFullPlanning/);
-  assert.match(officialFinals, /tournamentFinalStageAdminService\.publishSeries/);
+  assert.match(
+    officialFinals,
+    /tournamentFinalStageAdminService\.publishSeries/,
+  );
   assert.match(officialFinals, /final-stage-round-grid/);
 });
