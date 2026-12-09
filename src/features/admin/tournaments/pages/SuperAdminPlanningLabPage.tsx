@@ -21,6 +21,7 @@ import {
 } from "../services/planningLabService";
 import {
   assertLabPublicationReady,
+  selectLabTestPools,
   type simulatePlanningLab,
   type PlanningLabTournament,
   type LabFinalAvailability,
@@ -315,13 +316,12 @@ export function SuperAdminPlanningLabPage({
       const workspaces = await Promise.all(
         snapshots.map((snapshot) => poolSource.get(snapshot.input.id)),
       );
-      const fixedPools = new Map(
-        workspaces.map((workspace) => [
-          workspace.tournament.id,
-          draft?.dirty && draft.tournamentId === workspace.tournament.id
-            ? draft.pools
-            : workspace.pools,
-        ]),
+      const fixedPools = selectLabTestPools(
+        workspaces.map((workspace) => ({
+          tournamentId: workspace.tournament.id,
+          pools: workspace.pools,
+        })),
+        draft,
       );
       const missing = workspaces.filter(
         (workspace) => !fixedPools.get(workspace.tournament.id)?.length,
