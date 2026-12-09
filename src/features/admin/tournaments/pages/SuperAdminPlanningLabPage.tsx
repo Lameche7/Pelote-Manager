@@ -61,7 +61,9 @@ export function SuperAdminPlanningLabPage({
   const [sportingRules, setSportingRules] = useState<
     ReadonlyMap<string, TournamentSportingRules>
   >(new Map());
-  const [finalConfigs, setFinalConfigs] = useState<ReadonlyMap<string, LabFinalConfig>>(new Map());
+  const [finalConfigs, setFinalConfigs] = useState<
+    ReadonlyMap<string, LabFinalConfig>
+  >(new Map());
   const [view, setView] = useState<
     | "dashboard"
     | "teams"
@@ -192,19 +194,33 @@ export function SuperAdminPlanningLabPage({
           ),
         ),
       );
-      const configs = await Promise.all(loaded.map(async (item) => {
-        const [shape, state] = await Promise.allSettled([
-          tournamentQualificationAdminService.getShape(item.input.id),
-          tournamentFinalStageAdminService.getState(item.input.id),
-        ]);
-        return item.pools.series.map((series) => [
-          series.id,
-          {
-            count: shape.status === "fulfilled" ? shape.value.find((row) => row.seriesId === series.id)?.qualifierCount ?? 0 : 0,
-            crossPools: state.status === "fulfilled" ? state.value.series.find((row) => row.seriesId === series.id)?.crossPools ?? null : null,
-          },
-        ] as const);
-      }));
+      const configs = await Promise.all(
+        loaded.map(async (item) => {
+          const [shape, state] = await Promise.allSettled([
+            tournamentQualificationAdminService.getShape(item.input.id),
+            tournamentFinalStageAdminService.getState(item.input.id),
+          ]);
+          return item.pools.series.map(
+            (series) =>
+              [
+                series.id,
+                {
+                  count:
+                    shape.status === "fulfilled"
+                      ? (shape.value.find((row) => row.seriesId === series.id)
+                          ?.qualifierCount ?? 0)
+                      : 0,
+                  crossPools:
+                    state.status === "fulfilled"
+                      ? (state.value.series.find(
+                          (row) => row.seriesId === series.id,
+                        )?.crossPools ?? null)
+                      : null,
+                },
+              ] as const,
+          );
+        }),
+      );
       setFinalConfigs(new Map(configs.flat()));
       let simulation: Simulation | null = null;
       if (calculate) {
@@ -600,20 +616,31 @@ export function SuperAdminPlanningLabPage({
               )}
             </div>
           )}
-          {(view === "results" || view === "rankings" || view === "finals") && !published && (
-            <div className="admin-card">
-              <h2>Résultats simulés</h2>
-              <p>
-                Publiez d’abord le planning dans le laboratoire pour saisir des
-                scores fictifs.
-              </p>
-            </div>
-          )}
+          {(view === "results" || view === "rankings" || view === "finals") &&
+            !published && (
+              <div className="admin-card">
+                <h2>Résultats simulés</h2>
+                <p>
+                  Publiez d’abord le planning dans le laboratoire pour saisir
+                  des scores fictifs.
+                </p>
+              </div>
+            )}
           {published && result && (
-            <div hidden={view !== "results" && view !== "rankings" && view !== "finals"}>
+            <div
+              hidden={
+                view !== "results" && view !== "rankings" && view !== "finals"
+              }
+            >
               <PlanningLabResults
                 result={result}
-                view={view === "finals" ? "finals" : view === "rankings" ? "rankings" : "results"}
+                view={
+                  view === "finals"
+                    ? "finals"
+                    : view === "rankings"
+                      ? "rankings"
+                      : "results"
+                }
                 finalConfigs={finalConfigs}
                 seriesNames={
                   new Map(
