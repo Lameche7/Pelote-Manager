@@ -1298,11 +1298,19 @@ export function TournamentPoolsWorkspace({
                               } => Boolean(item.team),
                             )
                             .sort((left, right) => left.count - right.count);
+                          const minimum = opponents[0]?.count;
+                          const availabilityRisk =
+                            minimum === 0
+                              ? "danger"
+                              : minimum !== undefined && minimum <= 2
+                                ? "warning"
+                                : "normal";
 
                           return (
                             <div
                               className="admin-tournament-pool-team"
                               key={assignment.teamId}
+                              data-availability-risk={availabilityRisk}
                               data-team-selected={
                                 selectedTeamId === assignment.teamId
                               }
@@ -1334,10 +1342,25 @@ export function TournamentPoolsWorkspace({
                                         "Club non renseigné"}
                                     </small>
                                   ))}
-                                  <small>
-                                    {team.poolAvailabilityCount} disponibilités
-                                    poules
-                                  </small>
+                                  <div className="admin-tournament-pool-team__indicators">
+                                    <span className="admin-tournament-pool-team__availability">
+                                      {team.poolAvailabilityCount}{" "}
+                                      disponibilités
+                                    </span>
+                                    {availabilityRisk !== "normal" && (
+                                      <span className="admin-tournament-pool-team__risk">
+                                        {availabilityRisk === "danger"
+                                          ? "0 créneau commun"
+                                          : minimum +
+                                            " créneau(x) commun(s) min."}
+                                      </span>
+                                    )}
+                                    {selectedTeamId === assignment.teamId && (
+                                      <span className="admin-tournament-pool-team__selected">
+                                        Équipe sélectionnée
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                               </header>
 
@@ -1389,7 +1412,11 @@ export function TournamentPoolsWorkspace({
                                 className="admin-tournament-pool-team__details"
                                 open={!compact}
                               >
-                                <summary>Créneaux communs</summary>
+                                <summary>
+                                  Créneaux communs
+                                  {minimum !== undefined &&
+                                    ` · min. ${minimum}`}
+                                </summary>
                                 <div className="admin-tournament-pool-team__compatibility">
                                   {opponents.map((opponent) => (
                                     <span

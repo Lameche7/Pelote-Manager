@@ -324,10 +324,12 @@
   display: grid;
   min-width: 0;
   gap: 0.55rem;
-  border: 1px solid rgb(107 114 128 / 16%);
+  border: 1px solid #d5dfe9;
   border-radius: 0.8rem;
   padding: 0.65rem;
-  background: #fff;
+  background: #eef3f8;
+  color: #17283b;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 5%);
   cursor: grab;
   transition:
     border-color 120ms ease,
@@ -386,7 +388,7 @@
 }
 
 .admin-tournament-pool-team__duel--minimum {
-  background: rgb(178 37 37 / 9%);
+  box-shadow: inset 0 0 0 1px rgb(71 85 105 / 25%);
 }
 
 @media (max-width: 1080px) {
@@ -612,7 +614,8 @@
 }
 
 .admin-tournament-pool-team[data-team-selected="true"] {
-  outline: 2px solid var(--club-accent, #1e5aa8);
+  background: #ecebff;
+  outline: 2px solid #6355b0;
   outline-offset: -2px;
 }
 
@@ -620,4 +623,88 @@
 .admin-tournament-pools__selection button:focus-visible {
   outline: 2px solid var(--club-accent, #1e5aa8);
   outline-offset: 2px;
+}
+
+/* Subtle series accents separate the pool heading from the team cards. */
+.admin-tournament-pool > header {
+  padding: 0.55rem 0.6rem;
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--pool-series-color, #275e9b) 9%, white);
+}
+
+.admin-tournament-pool-team > header small {
+  color: #46576a;
+  opacity: 1;
+}
+
+.admin-tournament-pool-team > header .admin-tournament-pool-team__indicators {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.2rem;
+}
+
+.admin-tournament-pool-team__indicators > span {
+  border-radius: 0.4rem;
+  padding: 0.18rem 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.admin-tournament-pool-team__availability {
+  background: #dce7f1;
+  color: #294762;
+}
+
+.admin-tournament-pool-team[data-availability-risk="warning"] {
+  background: #fff4dc;
+  border-color: #d9aa50;
+}
+
+.admin-tournament-pool-team[data-availability-risk="danger"] {
+  background: #ffeded;
+  border-color: #d78a8a;
+}
+
+.admin-tournament-pool-team[data-availability-risk="warning"]
+  .admin-tournament-pool-team__risk {
+  color: #784700;
+  background: #f9e4b7;
+}
+
+.admin-tournament-pool-team[data-availability-risk="danger"]
+  .admin-tournament-pool-team__risk {
+  color: #8b1f1f;
+  background: #f7d1d1;
+}
+
+.admin-tournament-pool-team__selected {
+  color: #433589;
+  background: #dfdbff;
+}
+
+/* Selection remains visible even on an at-risk card. */
+.admin-tournament-pool-team[data-team-selected="true"]
+  .admin-tournament-pools__move {
+  color: #fff;
+  background: #54459a;
+  border-color: #54459a;
+}
+
+.admin-tournament-pool-team__details {
+  border-top: 1px solid rgb(71 85 105 / 18%);
+  padding-top: 0.12rem;
+}
+
+.admin-tournament-pool-team[data-availability-risk="warning"]
+  .admin-tournament-pool-team__details
+  summary {
+  color: #784700;
+}
+
+.admin-tournament-pool-team[data-availability-risk="danger"]
+  .admin-tournament-pool-team__details
+  summary {
+  color: #8b1f1f;
 }
