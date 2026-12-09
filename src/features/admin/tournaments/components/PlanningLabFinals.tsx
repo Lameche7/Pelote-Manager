@@ -191,73 +191,109 @@ export function PlanningLabFinals({
               </strong>
             </p>
           )}
-          <div className="lab-finals-bracket" aria-label="Tableau des phases finales fictives">
-            {[...new Set(projection.matches.map((match) => match.round))].map((round) => (
-              <section key={round} className="lab-finals-round">
-                <h3>{round}</h3>
-                {projection.matches.filter((match) => match.round === round).map((match) => {
-              const slot = scheduledSlots.get(
-                JSON.stringify([seriesId, match.id]),
-              );
-              return (
-                <article key={match.id} className="lab-final-match" data-status={match.score ? "played" : slot ? "planned" : match.teamA && match.teamB ? "ready" : "waiting"}>
-                  <small>
-                    {slot
-                      ? `${slot.date} · ${slot.startsAt.slice(0, 5)} · ${slot.resourceName}`
-                      : match.teamA && match.teamB
-                        ? "À programmer"
-                        : "Adversaires à déterminer"}
-                  </small>
-                  <div className="lab-final-match__teams">
-                    <strong data-winner={match.score?.calculated.winner === "a"}>{match.teamA?.teamLabel ?? "Vainqueur à déterminer"}</strong>
-                    <strong data-winner={match.score?.calculated.winner === "b"}>{match.teamB?.teamLabel ?? "Vainqueur à déterminer"}</strong>
-                  </div>
-                  {match.score && (
-                    <span>
-                      {match.score.calculated.score.sets
-                        .map((set) => `${set.teamA}–${set.teamB}`)
-                        .join(" · ")}
-                    </span>
-                  )}
-                  {match.teamA &&
-                    match.teamB &&
-                    !match.score &&
-                    (editing === match.id ? (
-                      <TournamentScoreEditor
-                        rules={rules}
-                        leftLabel={match.teamA.teamLabel}
-                        rightLabel={match.teamB.teamLabel}
-                        submitLabel="Valider le score fictif"
-                        onCancel={() => setEditing("")}
-                        onSubmit={(value) => {
-                          if (!match.teamA || !match.teamB) return;
-                          onChange({
-                            ...session,
-                            scores: {
-                              ...session.scores,
-                              [match.id]: {
-                                teamAId: match.teamA.teamId,
-                                teamBId: match.teamB.teamId,
-                                calculated: calculateLabScore(rules, value),
-                              },
-                            },
-                          });
-                          setEditing("");
-                        }}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setEditing(match.id)}
-                      >
-                        Saisir un score fictif
-                      </button>
-                    ))}
-                </article>
-              );
-                })}
-              </section>
-            ))}
+          <div
+            className="lab-finals-bracket"
+            aria-label="Tableau des phases finales fictives"
+          >
+            {[...new Set(projection.matches.map((match) => match.round))].map(
+              (round) => (
+                <section key={round} className="lab-finals-round">
+                  <h3>{round}</h3>
+                  {projection.matches
+                    .filter((match) => match.round === round)
+                    .map((match) => {
+                      const slot = scheduledSlots.get(
+                        JSON.stringify([seriesId, match.id]),
+                      );
+                      return (
+                        <article
+                          key={match.id}
+                          className="lab-final-match"
+                          data-status={
+                            match.score
+                              ? "played"
+                              : slot
+                                ? "planned"
+                                : match.teamA && match.teamB
+                                  ? "ready"
+                                  : "waiting"
+                          }
+                        >
+                          <small>
+                            {slot
+                              ? `${slot.date} · ${slot.startsAt.slice(0, 5)} · ${slot.resourceName}`
+                              : match.teamA && match.teamB
+                                ? "À programmer"
+                                : "Adversaires à déterminer"}
+                          </small>
+                          <div className="lab-final-match__teams">
+                            <strong
+                              data-winner={
+                                match.score?.calculated.winner === "a"
+                              }
+                            >
+                              {match.teamA?.teamLabel ??
+                                "Vainqueur à déterminer"}
+                            </strong>
+                            <strong
+                              data-winner={
+                                match.score?.calculated.winner === "b"
+                              }
+                            >
+                              {match.teamB?.teamLabel ??
+                                "Vainqueur à déterminer"}
+                            </strong>
+                          </div>
+                          {match.score && (
+                            <span>
+                              {match.score.calculated.score.sets
+                                .map((set) => `${set.teamA}–${set.teamB}`)
+                                .join(" · ")}
+                            </span>
+                          )}
+                          {match.teamA &&
+                            match.teamB &&
+                            !match.score &&
+                            (editing === match.id ? (
+                              <TournamentScoreEditor
+                                rules={rules}
+                                leftLabel={match.teamA.teamLabel}
+                                rightLabel={match.teamB.teamLabel}
+                                submitLabel="Valider le score fictif"
+                                onCancel={() => setEditing("")}
+                                onSubmit={(value) => {
+                                  if (!match.teamA || !match.teamB) return;
+                                  onChange({
+                                    ...session,
+                                    scores: {
+                                      ...session.scores,
+                                      [match.id]: {
+                                        teamAId: match.teamA.teamId,
+                                        teamBId: match.teamB.teamId,
+                                        calculated: calculateLabScore(
+                                          rules,
+                                          value,
+                                        ),
+                                      },
+                                    },
+                                  });
+                                  setEditing("");
+                                }}
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setEditing(match.id)}
+                              >
+                                Saisir un score fictif
+                              </button>
+                            ))}
+                        </article>
+                      );
+                    })}
+                </section>
+              ),
+            )}
           </div>
           <p>
             Pour corriger un résultat déjà validé, réinitialisez le tableau. La
