@@ -54,6 +54,15 @@ export function PlanningOverviewCalendar({
   );
   const groups = [...new Set(visible.map((row) => row.date))];
 
+  const renderMatch = (row: OverviewMatch) => (
+    <article key={row.tournamentId + ":" + row.id} className="planning-global__match" data-state={row.state} style={row.color && /^#[0-9a-f]{6}$/i.test(row.color) ? ({ "--planning-global-series": row.color } as CSSProperties) : undefined}>
+              <div><strong>{row.startsAt} – {row.endsAt}</strong><small>{row.installation}</small></div>
+              <div><small>{row.tournamentName} · {row.series}{row.phase ? " · " + row.phase : ""}</small><strong>{row.teamA} — {row.teamB}</strong><small>{simulation ? row.state === "published" ? "Publié fictivement" : "Simulation · provisoire" : row.state === "published" ? "Publié" : "Provisoire · non publié"}</small></div>
+              {renderAction?.(row)}
+            </article>
+  );
+  const weekTimes = [...new Set(visible.map((row) => row.startsAt))].sort();
+
   return (
     <>
       <div className="planning-global__controls">
@@ -72,15 +81,29 @@ export function PlanningOverviewCalendar({
       </div>}
       <p role="status">{visible.length} rencontre(s) affichée(s){period === "week" ? " · " + dateLabel(days[0]) + " – " + dateLabel(days[6]) : ""}.</p>
       {groups.length === 0 && <p>Aucune rencontre enregistrée pour cette sélection.</p>}
-      {groups.map((date) => (
+      {period === "week" && visible.length > 0 && (
+        <div className="planning-global__week-scroll">
+          <div className="planning-global__week">
+            <div className="planning-global__week-heading">Heure</div>
+            {days.map((date) => <div key={date} className="planning-global__week-heading">{dateLabel(date)}</div>)}
+            {weekTimes.map((time) => (
+              <div key={time} className="planning-global__week-row">
+                <div className="planning-global__week-time">{time}</div>
+                {days.map((date) => (
+                  <div key={date} className="planning-global__week-cell">
+                    {visible.filter((row) => row.date === date && row.startsAt === time).map(renderMatch)}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {period !== "week" && groups.map((date) => (
         <section key={date} className="planning-global__day">
           <h3>{dateLabel(date)}</h3>
           {visible.filter((row) => row.date === date).map((row) => (
-            <article key={row.tournamentId + ":" + row.id} className="planning-global__match" data-state={row.state} style={row.color && /^#[0-9a-f]{6}$/i.test(row.color) ? ({ "--planning-global-series": row.color } as CSSProperties) : undefined}>
-              <div><strong>{row.startsAt} – {row.endsAt}</strong><small>{row.installation}</small></div>
-              <div><small>{row.tournamentName} · {row.series}{row.phase ? " · " + row.phase : ""}</small><strong>{row.teamA} — {row.teamB}</strong><small>{simulation ? row.state === "published" ? "Publié fictivement" : "Simulation · provisoire" : row.state === "published" ? "Publié" : "Provisoire · non publié"}</small></div>
-              {renderAction?.(row)}
-            </article>
+            renderMatch(row)
           ))}
         </section>
       ))}
