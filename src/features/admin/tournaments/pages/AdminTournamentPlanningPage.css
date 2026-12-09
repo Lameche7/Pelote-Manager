@@ -1093,3 +1093,84 @@
     justify-self: start;
   }
 }
+
+.planning-global__week-scroll {
+  overflow: auto;
+  max-height: 65dvh;
+  border: 1px solid #d5dfe9;
+  border-radius: 0.65rem;
+}
+
+.planning-global__week {
+  display: grid;
+  grid-template-columns: 4rem repeat(7, minmax(9rem, 1fr));
+  min-width: 70rem;
+}
+
+.planning-global__week-row {
+  display: contents;
+}
+
+.planning-global__week-heading,
+.planning-global__week-time {
+  position: sticky;
+  z-index: 1;
+  background: #edf2f7;
+  color: #17283b;
+  padding: 0.5rem;
+  font-size: 0.76rem;
+  font-weight: 750;
+  border: 1px solid #dce3eb;
+}
+
+.planning-global__week-heading {
+  top: 0;
+  text-transform: capitalize;
+}
+
+.planning-global__week-heading:first-child {
+  left: 0;
+  z-index: 3;
+}
+
+.planning-global__week-time {
+  left: 0;
+}
+
+.planning-global__week-cell {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-height: 3.5rem;
+  border: 1px solid #e4e9ef;
+  background: #f8fafc;
+  padding: 0.35rem;
+}
+
+.planning-global__week-cell .planning-global__match {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  padding: 0.45rem;
+  font-size: 0.76rem;
+}
+
+.planning-global__week-cell .planning-global__match a,
+.planning-global__week-cell .planning-global__match button {
+  font-size: 0.7rem;
+  padding: 0.3rem 0.4rem;
+}
+
+.planning-global__match-actions {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.planning-shortcuts button {
+  border: 1px solid #d5dfe9;
+  border-radius: 0.55rem;
+  background: #eef3f8;
+  color: #294762;
+  font-weight: 700;
+  padding: 0.5rem 0.75rem;
+}
