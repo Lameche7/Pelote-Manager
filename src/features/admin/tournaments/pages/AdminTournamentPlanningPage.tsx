@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ROUTES } from "@/shared/config/routes";
 import { PlanningGlobalOverview } from "../components/PlanningGlobalOverview";
@@ -105,6 +105,9 @@ export function AdminTournamentPlanningPage({
 } = {}) {
   const location = useLocation();
   const [globalView, setGlobalView] = useState(false);
+  const confirmNavigation = (event: MouseEvent<HTMLAnchorElement>) => {
+    if ((dirty || colorsDirty) && !window.confirm("Les modifications ne sont pas enregistrées. Quitter cet écran ?")) event.preventDefault();
+  };
   const routeWithClub = (path: string, matchId?: string) => {
     const query = new URLSearchParams();
     const club = new URLSearchParams(location.search).get("club");
@@ -964,10 +967,10 @@ export function AdminTournamentPlanningPage({
           <button type="button" aria-pressed={globalView} disabled={loading || saving} onClick={() => {setSelectedMatchId(null);setGlobalView(true);}}>Tous les tournois</button>
         </div>
         <div className="planning-shortcuts">
-          <Link to={routeWithClub(ROUTES.adminTournamentPools)}>Poules</Link>
-          <Link to={routeWithClub(ROUTES.adminTournamentReschedules)}>Reports</Link>
-          <Link to={routeWithClub(ROUTES.adminTournamentResults)}>Résultats</Link>
-          {!scopedClubId && <Link to={routeWithClub(ROUTES.adminTournamentPublication)}>Publication</Link>}
+          <Link to={routeWithClub(ROUTES.adminTournamentPools)} onClick={confirmNavigation}>Poules</Link>
+          <Link to={routeWithClub(ROUTES.adminTournamentReschedules)} onClick={confirmNavigation}>Reports</Link>
+          <Link to={routeWithClub(ROUTES.adminTournamentResults)} onClick={confirmNavigation}>Résultats</Link>
+          {!scopedClubId && <Link to={routeWithClub(ROUTES.adminTournamentPublication)} onClick={confirmNavigation}>Publication</Link>}
         </div>
       </div>
       {loading && (
@@ -980,7 +983,7 @@ export function AdminTournamentPlanningPage({
           publishedWorkspaces={printWorkspaces}
           currentWorkspace={workspace}
           currentAssignments={assignments}
-          currentDirty={dirty}
+          currentDirty={dirty || colorsDirty}
           scopedClubId={scopedClubId}
           selectedOnly={!globalView}
           selectedId={selectedId}
