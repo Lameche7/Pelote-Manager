@@ -88,11 +88,17 @@ test("l atelier planning expose semaine mois tournoi et couleurs de series", asy
 
 test("le centre de programmation sépare les parties à placer et les propositions globales en lecture seule", async () => {
   const page = await readFile(
-    new URL("../src/features/admin/tournaments/pages/AdminTournamentPlanningPage.tsx", import.meta.url),
+    new URL(
+      "../src/features/admin/tournaments/pages/AdminTournamentPlanningPage.tsx",
+      import.meta.url,
+    ),
     "utf8",
   );
   const global = await readFile(
-    new URL("../src/features/admin/tournaments/components/PlanningGlobalOverview.tsx", import.meta.url),
+    new URL(
+      "../src/features/admin/tournaments/components/PlanningGlobalOverview.tsx",
+      import.meta.url,
+    ),
     "utf8",
   );
   assert.match(page, /missingMatches/);
@@ -102,21 +108,36 @@ test("le centre de programmation sépare les parties à placer et les propositio
   assert.match(page, /Tous les tournois/);
   assert.match(page, /<PlanningGlobalOverview/);
   assert.match(global, /adminTournamentPlanningService\.get\(/);
-  assert.doesNotMatch(global, /adminTournamentPlanningService\.(prepare|save|saveSeriesColors)\(/);
+  assert.doesNotMatch(
+    global,
+    /adminTournamentPlanningService\.(prepare|save|saveSeriesColors)\(/,
+  );
   assert.match(global, /Promise\.allSettled/);
   assert.match(global, /La vue est partielle/);
   const calendar = await readFile(
-    new URL("../src/features/admin/tournaments/components/PlanningOverviewCalendar.tsx", import.meta.url),
+    new URL(
+      "../src/features/admin/tournaments/components/PlanningOverviewCalendar.tsx",
+      import.meta.url,
+    ),
     "utf8",
   );
   const lab = await readFile(
-    new URL("../src/features/admin/tournaments/pages/SuperAdminPlanningLabPage.tsx", import.meta.url),
+    new URL(
+      "../src/features/admin/tournaments/pages/SuperAdminPlanningLabPage.tsx",
+      import.meta.url,
+    ),
     "utf8",
   );
   assert.match(calendar, /Provisoire · non publié/);
   assert.match(calendar, /Publié fictivement/);
-  assert.doesNotMatch(calendar, /supabase|adminTournamentPlanningService|react-router-dom/);
-  assert.match(lab, /<PlanningOverviewCalendar\s+rows=\{simulationRows\}\s+simulation\s*\/>/);
+  assert.doesNotMatch(
+    calendar,
+    /supabase|adminTournamentPlanningService|react-router-dom/,
+  );
+  assert.match(
+    lab,
+    /<PlanningOverviewCalendar\s+rows=\{simulationRows\}\s+simulation\s*\/>/,
+  );
   assert.match(global, /resultsPath\(row\.id\)/);
   assert.match(global, /reportsPath\(row\.id\)/);
 });
