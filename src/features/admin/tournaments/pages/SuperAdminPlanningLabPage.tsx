@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   TournamentPoolsWorkspace,
   type PoolWorkspaceSource,
@@ -26,7 +26,8 @@ import {
 } from "../services/planningLabService";
 import {
   assertLabPublicationReady,
-  labCommonSlots,
+  listLabMoveOptions,
+  applyLabMoveOption,
   changeLabAssignment,
   inspectLabPublication,
   type LabPublicationWorkspace,
@@ -542,8 +543,22 @@ export function SuperAdminPlanningLabPage({
   const currentSlotId = editingMatch
     ? (assignmentByMatch.get(editingMatch.id) ?? "")
     : "";
-  const commonSlots =
-    result && editingMatch ? labCommonSlots(result, editingMatch.id) : [];
+  const moveChoices = useMemo(
+    () =>
+      result && editingMatchId
+        ? listLabMoveOptions(result, editingMatchId)
+        : null,
+    [result, editingMatchId],
+  );
+  const chosenMove = moveChoices?.options.find(
+    (option) => option.slotId === targetSlotId,
+  );
+  const describeSlot = (id: string) => {
+    const slot = slotById.get(id);
+    return slot
+      ? `${slot.date} · ${slot.startsAt.slice(0, 5)} – ${slot.endsAt.slice(0, 5)} · ${slot.resourceName}`
+      : "Créneau inconnu";
+  };
   const openMatch = (matchId: string) => {
     if (busy) return;
     setEditingMatchId(matchId);
@@ -556,11 +571,18 @@ export function SuperAdminPlanningLabPage({
       return;
     setEditError("");
     try {
-      const updated = changeLabAssignment(
-        result,
-        editingMatch.id,
-        targetSlotId || null,
-      );
+      if (targetSlotId && !chosenMove)
+        throw new Error("Choisissez une solution compatible.");
+      if (
+        chosenMove?.fairnessWarnings.length &&
+        !window.confirm(
+          "Cette solution place une partie supplémentaire mais dégrade la répartition des horaires de certaines équipes. Continuer ?",
+        )
+      )
+        return;
+      const updated = chosenMove
+        ? applyLabMoveOption(result, editingMatch.id, chosenMove)
+        : changeLabAssignment(result, editingMatch.id, null);
       if (
         published &&
         !window.confirm(
@@ -572,7 +594,9 @@ export function SuperAdminPlanningLabPage({
       setResult(updated);
       setPublicationError("");
       setEditMessage(
-        "Modification fictive enregistrée. Le planning global a été contrôlé.",
+        chosenMove?.swapMatchId
+          ? "Échange fictif effectué. Les deux parties et le planning global ont été contrôlés."
+          : "Modification fictive enregistrée. Le planning global a été contrôlé.",
       );
       setEditingMatchId(null);
     } catch (reason) {
@@ -1229,29 +1253,125 @@ export function SuperAdminPlanningLabPage({
                   ×
                 </button>
               </header>
+              <div className="planning-move-summary" role="status">
+                <strong>
+                  {moveChoices?.options.filter((option) => !option.swapMatchId)
+                    .length ?? 0}{" "}
+                  déplacement(s) direct(s) ·{" "}
+                  {moveChoices?.options.filter((option) => option.swapMatchId)
+                    .length ?? 0}{" "}
+                  échange(s) possible(s)
+                </strong>
+                <small>
+                  {moveChoices?.conflictCount ?? 0} créneau(x) écarté(s) pour
+                  conflit ou échange impossible ·{" "}
+                  {moveChoices?.fairnessCount ?? 0} écarté(s) pour préserver
+                  l’équité.
+                </small>
+              </div>
               <label>
-                Choisir un créneau commun ({commonSlots.length})
+                Choisir une solution contrôlée
                 <select
                   value={targetSlotId}
+                  disabled={busy}
                   onChange={(event) => {
                     setTargetSlotId(event.target.value);
                     setEditError("");
                   }}
-                  disabled={busy}
                 >
-                  <option value="">Non programmée</option>
-                  {commonSlots.map((slot) => (
-                    <option key={slot.id} value={slot.id}>
-                      {slot.date} · {slot.startsAt.slice(0, 5)} –{" "}
-                      {slot.endsAt.slice(0, 5)} · {slot.resourceName}
+                  {currentSlotId && (
+                    <option value={currentSlotId}>
+                      Conserver le créneau actuel
                     </option>
-                  ))}
+                  )}
+                  <option value="">Non programmée</option>
+                  <optgroup label="Déplacements directs">
+                    {moveChoices?.options
+                      .filter((option) => !option.swapMatchId)
+                      .map((option) => (
+                        <option key={option.slotId} value={option.slotId}>
+                          {describeSlot(option.slotId)}
+                          {option.fairnessWarnings.length
+                            ? " · Équité à vérifier"
+                            : ""}
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="Échanges de deux parties">
+                    {moveChoices?.options
+                      .filter((option) => option.swapMatchId)
+                      .map((option) => (
+                        <option key={option.slotId} value={option.slotId}>
+                          {describeSlot(option.slotId)} · Échange
+                        </option>
+                      ))}
+                  </optgroup>
                 </select>
               </label>
+              {chosenMove && (
+                <div className="planning-move-preview">
+                  <strong>
+                    {chosenMove.swapMatchId
+                      ? "Échange atomique de deux rencontres"
+                      : "Déplacement direct"}
+                  </strong>
+                  <span>
+                    {teamLabels.get(editingMatch.teamAId)} —{" "}
+                    {teamLabels.get(editingMatch.teamBId)} →{" "}
+                    {describeSlot(chosenMove.slotId)}
+                  </span>
+                  {chosenMove.swapMatchId &&
+                    chosenMove.returnSlotId &&
+                    (() => {
+                      const counterpart = result?.matches.find(
+                        (match) => match.id === chosenMove.swapMatchId,
+                      );
+                      return counterpart ? (
+                        <span>
+                          {teamLabels.get(counterpart.teamAId)} —{" "}
+                          {teamLabels.get(counterpart.teamBId)} →{" "}
+                          {describeSlot(chosenMove.returnSlotId!)}
+                        </span>
+                      ) : null;
+                    })()}
+                  {chosenMove.fairnessWarnings.length ? (
+                    <span role="alert">
+                      Attention : placement supplémentaire avec dégradation de
+                      l’équité pour {chosenMove.fairnessWarnings.length}{" "}
+                      équipe(s).
+                    </span>
+                  ) : (
+                    <span>
+                      ✓ Aucun conflit détecté et pas de dégradation des critères
+                      d’équité par équipe.
+                    </span>
+                  )}
+                  <small>
+                    Excès d’horaires tardifs (21h et après) :{" "}
+                    {chosenMove.lateDelta > 0 ? "+" : ""}
+                    {chosenMove.lateDelta} · Concentration sur une journée :{" "}
+                    {chosenMove.dayDelta > 0 ? "+" : ""}
+                    {chosenMove.dayDelta}. Les autres rencontres restent
+                    inchangées.
+                  </small>
+                </div>
+              )}
+              {moveChoices?.options.length === 0 && (
+                <p>
+                  Aucune solution directe ou échange simple ne préserve les
+                  contraintes du planning. La rencontre actuelle est conservée.
+                </p>
+              )}
+              {targetSlotId === "" && currentSlotId && (
+                <p role="alert">
+                  Attention : déprogrammer rend le planning incomplet. Aucune
+                  autre rencontre ne sera déplacée.
+                </p>
+              )}
               <p>
-                Le contrôle prend en compte les terrains, les équipes, les
-                joueurs communs aux tournois, les disponibilités déclarées et le
-                repos minimum. Un créneau commun peut être déjà occupé.
+                Les solutions tiennent compte des disponibilités, du terrain,
+                des joueurs communs et du repos minimum. Les échanges sont
+                validés ensemble, jamais séparément.
               </p>
               {editError && (
                 <p role="alert" className="planning-editor-error">
@@ -1266,10 +1386,16 @@ export function SuperAdminPlanningLabPage({
               <button
                 type="button"
                 className="planning-edit-apply"
-                disabled={busy || currentSlotId === targetSlotId}
+                disabled={
+                  busy ||
+                  currentSlotId === targetSlotId ||
+                  (!!targetSlotId && !chosenMove)
+                }
                 onClick={applyManualAssignment}
               >
-                Appliquer dans la simulation
+                {chosenMove?.swapMatchId
+                  ? "Échanger dans la simulation"
+                  : "Appliquer dans la simulation"}
               </button>
             </aside>
           )}

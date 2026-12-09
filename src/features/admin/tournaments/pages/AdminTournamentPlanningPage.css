@@ -1298,3 +1298,29 @@
   color: #236b48;
   font-weight: 700;
 }
+
+.planning-move-summary,
+.planning-move-preview {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  border: 1px solid #d5dfe9;
+  border-radius: 0.6rem;
+  background: #eef4f9;
+  color: #17283b;
+}
+
+.planning-move-preview {
+  border-color: #b7d6c3;
+  background: #edf6f0;
+}
+
+.planning-move-summary small,
+.planning-move-preview small {
+  color: #46576a;
+  font-size: 0.78rem;
+}
+
+.planning-move-preview span {
+  overflow-wrap: anywhere;
+}

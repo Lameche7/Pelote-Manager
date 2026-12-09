@@ -9,6 +9,9 @@ import {
   assertLabPublicationReady,
   labCommonSlots,
   changeLabAssignment,
+  listLabMoveOptions,
+  applyLabMoveOption,
+  inspectLabHours,
   inspectLabPublication,
   selectLabTestPools,
   calculateLabScore,
@@ -760,4 +763,89 @@ test("les déplacements manuels du laboratoire préservent les contraintes et la
   assert.doesNotThrow(() =>
     assertLabPublicationReady(restored, result.poolsByTournament),
   );
+});
+
+test("les échanges proposés sont atomiques et préservent toutes les autres rencontres", () => {
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+    slot("4", "court", "20:00", "21:00"),
+    slot("5", "court", "21:00", "22:00"),
+    slot("6", "court", "22:00", "23:00"),
+  ];
+  const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
+    iterations: 3,
+  });
+  assert.equal(result.proposal.assignments.length, 3);
+  const current = result.proposal.assignments[0];
+  const choices = listLabMoveOptions(result, current.matchId);
+  const swap = choices.options.find((item) => item.swapMatchId);
+  assert.ok(swap);
+  const direct = choices.options.find((item) => !item.swapMatchId);
+  assert.ok(direct);
+  for (const option of choices.options) {
+    const next = applyLabMoveOption(result, current.matchId, option);
+    assert.equal(next.validation.valid, true);
+    assert.equal(next.proposal.assignments.length, 3);
+    assert.deepEqual(next.poolsByTournament, result.poolsByTournament);
+    const changed = new Set([current.matchId, option.swapMatchId]);
+    for (const assignment of result.proposal.assignments.filter(
+      (entry) => !changed.has(entry.matchId),
+    )) {
+      assert.deepEqual(
+        next.proposal.assignments.find(
+          (entry) => entry.matchId === assignment.matchId,
+        ),
+        assignment,
+      );
+    }
+    const before = inspectLabHours(result);
+    for (const [id, after] of inspectLabHours(next)) {
+      assert.ok(after.lateExcess <= before.get(id).lateExcess);
+      assert.ok(after.dayPenalty <= before.get(id).dayPenalty);
+      assert.ok(!after.allLate || before.get(id).allLate);
+    }
+  }
+  assert.throws(
+    () =>
+      applyLabMoveOption(result, current.matchId, {
+        ...swap,
+        returnSlotId: "unknown",
+      }),
+    /compatible/,
+  );
+  const swapped = applyLabMoveOption(result, current.matchId, swap);
+  assert.throws(
+    () => applyLabMoveOption(swapped, current.matchId, swap),
+    /compatible/,
+  );
+});
+
+test("une proposition écarte les horaires qui feraient jouer toutes les parties d'une équipe tard", () => {
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+    slot("4", "court", "21:00", "22:00"),
+    slot("5", "court", "22:00", "23:00"),
+  ];
+  const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
+    iterations: 3,
+  });
+  const first = result.proposal.assignments[0];
+  const late = result.slots.find((item) => item.startsAt === "21:00");
+  const baseline = changeLabAssignment(result, first.matchId, late.id);
+  const firstMatch = result.matches.find((item) => item.id === first.matchId);
+  const second = baseline.matches.find(
+    (item) =>
+      item.id !== first.matchId &&
+      [item.teamAId, item.teamBId].includes(firstMatch.teamAId),
+  );
+  const options = listLabMoveOptions(baseline, second.id);
+  const last = baseline.slots.find((item) => item.startsAt === "22:00");
+  assert.ok(options.fairnessCount > 0);
+  assert.ok(!options.options.some((item) => item.slotId === last.id));
+  const forced = changeLabAssignment(baseline, second.id, last.id);
+  assert.equal(inspectLabHours(forced).get(firstMatch.teamAId).allLate, true);
 });
