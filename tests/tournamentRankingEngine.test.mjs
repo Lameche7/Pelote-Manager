@@ -72,7 +72,7 @@ test("une projection unique alimente le public et l'administration", async () =>
   assert.match(component, /Résultats validés uniquement/);
   assert.match(component, /adminView = false/);
   assert.match(component, /qualificationStatus/);
-  assert.match(adminPage, /tournamentGeneralRankingService\.get\(/);
+  assert.match(adminPage, /tournamentGeneralRankingService\s*\.get\(/);
   assert.match(component, /confrontation directe/);
   assert.match(component, /points marqués par partie/);
   assert.match(component, /pourcentage de\s+victoires/);
