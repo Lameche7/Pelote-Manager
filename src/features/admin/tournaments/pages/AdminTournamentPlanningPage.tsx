@@ -353,12 +353,17 @@ export function AdminTournamentPlanningPage({
     ].sort();
   }, [weekDays, workspace]);
 
-  const availableWeekCells = useMemo(() => {
-    if (!workspace) return new Set<string>();
-    return new Set(
-      workspace.slots.map((slot) => `${slot.date}|${slot.startsAt}`),
-    );
-  }, [workspace]);
+  const weekCellSlots = useMemo(() => {
+    const cells = new Map<string, PlanningSlot[]>();
+    for (const slot of workspace?.slots ?? []) {
+      if (resourceFilter !== "all" && slot.resourceId !== resourceFilter) continue;
+      const key = `${slot.date}|${slot.startsAt}`;
+      const items = cells.get(key) ?? [];
+      items.push(slot);
+      cells.set(key, items);
+    }
+    return cells;
+  }, [workspace, resourceFilter]);
 
   const selectedMatch = selectedMatchId
     ? (matchById.get(selectedMatchId) ?? null)
@@ -1080,7 +1085,7 @@ export function AdminTournamentPlanningPage({
                     <button
                       type="button"
                       onClick={() =>
-                        setAnchorDate(workspace.tournament.poolStartsOn)
+                        setAnchorDate(workspace.tournament.poolStartsOn || workspace.tournament.startsOn)
                       }
                     >
                       Début du tournoi
@@ -1169,8 +1174,22 @@ export function AdminTournamentPlanningPage({
                             row.slot.date === date &&
                             row.slot.startsAt === time,
                         );
-                        const available = availableWeekCells.has(
-                          `${date}|${time}`,
+                        const slots = weekCellSlots.get(`${date}|${time}`) ?? [];
+                        const available = slots.length > 0;
+                        const freeSlots = slots.filter((slot) => !scheduledRows.some((row) =>
+                          row.slot.resourceId === slot.resourceId &&
+                          row.slot.date === slot.date &&
+                          row.slot.startsAt < slot.endsAt &&
+                          row.slot.endsAt > slot.startsAt
+                        ));
+                        const hiddenOccupied = slots.some((slot) =>
+                          scheduledRows.some((row) =>
+                            row.slot.resourceId === slot.resourceId &&
+                            row.slot.date === slot.date &&
+                            row.slot.startsAt < slot.endsAt &&
+                            row.slot.endsAt > slot.startsAt &&
+                            !events.some((event) => event.match.id === row.match.id)
+                          )
                         );
                         return (
                           <div
@@ -1178,11 +1197,8 @@ export function AdminTournamentPlanningPage({
                             key={`${date}-${time}`}
                           >
                             {events.map((row) => renderEvent(row))}
-                            {events.length === 0 && available && (
-                              <span className="planning-week__available">
-                                Créneau libre
-                              </span>
-                            )}
+                            {freeSlots.map((slot) => <span key={slot.id} className="planning-week__available">Libre dans la proposition · {slot.resourceName}</span>)}
+                            {hiddenOccupied && <span className="planning-week__occupied">Occupé · autre série ou horaire</span>}
                           </div>
                         );
                       })}
