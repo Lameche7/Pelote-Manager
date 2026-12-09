@@ -1,5 +1,8 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { addDaysIso, buildWeekDays } from "@/features/tournaments/domain/planningCalendar";
+import {
+  addDaysIso,
+  buildWeekDays,
+} from "@/features/tournaments/domain/planningCalendar";
 
 export type OverviewMatch = {
   id: string;
@@ -18,10 +21,17 @@ export type OverviewMatch = {
 };
 
 const dateLabel = (date: string) =>
-  new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(date + "T12:00:00"));
+  new Intl.DateTimeFormat("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date(date + "T12:00:00"));
 const dateKey = (date = new Date()) =>
-  [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
-
+  [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
 
 export function PlanningOverviewCalendar({
   rows,
@@ -43,55 +53,189 @@ export function PlanningOverviewCalendar({
   const [seriesFilter, setSeriesFilter] = useState("all");
   const resources = [...new Set(rows.map((row) => row.installation))].sort();
   const series = [...new Set(rows.map((row) => row.series))].sort();
-  const choices = [...new Map(rows.map((row) => [row.tournamentId, row.tournamentName])).entries()];
-  const baseDate = anchor || rows.find((row) => row.date >= dateKey())?.date || rows[0]?.date || dateKey();
+  const choices = [
+    ...new Map(
+      rows.map((row) => [row.tournamentId, row.tournamentName]),
+    ).entries(),
+  ];
+  const baseDate =
+    anchor ||
+    rows.find((row) => row.date >= dateKey())?.date ||
+    rows[0]?.date ||
+    dateKey();
   const days = period === "week" ? buildWeekDays(baseDate) : [baseDate];
-  const visible = rows.filter((row) =>
-    (period === "all" || days.includes(row.date)) &&
-    (tournamentFilter === "all" || row.tournamentId === tournamentFilter) &&
-    (resourceFilter === "all" || row.installation === resourceFilter) &&
-    (seriesFilter === "all" || row.series === seriesFilter),
+  const visible = rows.filter(
+    (row) =>
+      (period === "all" || days.includes(row.date)) &&
+      (tournamentFilter === "all" || row.tournamentId === tournamentFilter) &&
+      (resourceFilter === "all" || row.installation === resourceFilter) &&
+      (seriesFilter === "all" || row.series === seriesFilter),
   );
   const groups = [...new Set(visible.map((row) => row.date))];
 
   const renderMatch = (row: OverviewMatch) => (
-    <article key={row.tournamentId + ":" + row.id} className="planning-global__match" data-state={row.state} style={row.color && /^#[0-9a-f]{6}$/i.test(row.color) ? ({ "--planning-global-series": row.color } as CSSProperties) : undefined}>
-              <div><strong>{row.startsAt} – {row.endsAt}</strong><small>{row.installation}</small></div>
-              <div><small>{row.tournamentName} · {row.series}{row.phase ? " · " + row.phase : ""}</small><strong>{row.teamA} — {row.teamB}</strong><small>{simulation ? row.state === "published" ? "Publié fictivement" : "Simulation · provisoire" : row.state === "published" ? "Publié" : "Provisoire · non publié"}</small></div>
-              {renderAction?.(row)}
-            </article>
+    <article
+      key={row.tournamentId + ":" + row.id}
+      className="planning-global__match"
+      data-state={row.state}
+      style={
+        row.color && /^#[0-9a-f]{6}$/i.test(row.color)
+          ? ({ "--planning-global-series": row.color } as CSSProperties)
+          : undefined
+      }
+    >
+      <div>
+        <strong>
+          {row.startsAt} – {row.endsAt}
+        </strong>
+        <small>{row.installation}</small>
+      </div>
+      <div>
+        <small>
+          {row.tournamentName} · {row.series}
+          {row.phase ? " · " + row.phase : ""}
+        </small>
+        <strong>
+          {row.teamA} — {row.teamB}
+        </strong>
+        <small>
+          {simulation
+            ? row.state === "published"
+              ? "Publié fictivement"
+              : "Simulation · provisoire"
+            : row.state === "published"
+              ? "Publié"
+              : "Provisoire · non publié"}
+        </small>
+      </div>
+      {renderAction?.(row)}
+    </article>
   );
   const weekTimes = [...new Set(visible.map((row) => row.startsAt))].sort();
 
   return (
     <>
       <div className="planning-global__controls">
-        {showTournamentFilter && <label>Tournoi<select value={tournamentFilter} onChange={(event) => setTournamentFilter(event.target.value)}><option value="all">Tous les tournois</option>{choices.map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>}
-        <label>Installation<select value={resourceFilter} onChange={(event) => setResourceFilter(event.target.value)}><option value="all">Toutes</option>{resources.map((name) => <option key={name}>{name}</option>)}</select></label>
-        <label>Série<select value={seriesFilter} onChange={(event) => setSeriesFilter(event.target.value)}><option value="all">Toutes</option>{series.map((name) => <option key={name}>{name}</option>)}</select></label>
+        {showTournamentFilter && (
+          <label>
+            Tournoi
+            <select
+              value={tournamentFilter}
+              onChange={(event) => setTournamentFilter(event.target.value)}
+            >
+              <option value="all">Tous les tournois</option>
+              {choices.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Installation
+          <select
+            value={resourceFilter}
+            onChange={(event) => setResourceFilter(event.target.value)}
+          >
+            <option value="all">Toutes</option>
+            {resources.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Série
+          <select
+            value={seriesFilter}
+            onChange={(event) => setSeriesFilter(event.target.value)}
+          >
+            <option value="all">Toutes</option>
+            {series.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
         {extraFilters}
       </div>
-      <div className="planning-workspace-tabs" aria-label="Période de consultation">
-        {([["day","Jour"],["week","Semaine"],["all","Tout"]] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={period === id} onClick={() => setPeriod(id)}>{label}</button>)}
+      <div
+        className="planning-workspace-tabs"
+        aria-label="Période de consultation"
+      >
+        {(
+          [
+            ["day", "Jour"],
+            ["week", "Semaine"],
+            ["all", "Tout"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={period === id}
+            onClick={() => setPeriod(id)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      {period !== "all" && <div className="planning-global__navigation">
-        <button type="button" onClick={() => setAnchor(addDaysIso(baseDate, period === "day" ? -1 : -7))}>←</button>
-        <label>Date<input type="date" value={baseDate} onChange={(event) => setAnchor(event.target.value)} /></label>
-        <button type="button" onClick={() => setAnchor(addDaysIso(baseDate, period === "day" ? 1 : 7))}>→</button>
-      </div>}
-      <p role="status">{visible.length} rencontre(s) affichée(s){period === "week" ? " · " + dateLabel(days[0]) + " – " + dateLabel(days[6]) : ""}.</p>
-      {groups.length === 0 && <p>Aucune rencontre enregistrée pour cette sélection.</p>}
+      {period !== "all" && (
+        <div className="planning-global__navigation">
+          <button
+            type="button"
+            onClick={() =>
+              setAnchor(addDaysIso(baseDate, period === "day" ? -1 : -7))
+            }
+          >
+            ←
+          </button>
+          <label>
+            Date
+            <input
+              type="date"
+              value={baseDate}
+              onChange={(event) => setAnchor(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() =>
+              setAnchor(addDaysIso(baseDate, period === "day" ? 1 : 7))
+            }
+          >
+            →
+          </button>
+        </div>
+      )}
+      <p role="status">
+        {visible.length} rencontre(s) affichée(s)
+        {period === "week"
+          ? " · " + dateLabel(days[0]) + " – " + dateLabel(days[6])
+          : ""}
+        .
+      </p>
+      {groups.length === 0 && (
+        <p>Aucune rencontre enregistrée pour cette sélection.</p>
+      )}
       {period === "week" && visible.length > 0 && (
         <div className="planning-global__week-scroll">
           <div className="planning-global__week">
             <div className="planning-global__week-heading">Heure</div>
-            {days.map((date) => <div key={date} className="planning-global__week-heading">{dateLabel(date)}</div>)}
+            {days.map((date) => (
+              <div key={date} className="planning-global__week-heading">
+                {dateLabel(date)}
+              </div>
+            ))}
             {weekTimes.map((time) => (
               <div key={time} className="planning-global__week-row">
                 <div className="planning-global__week-time">{time}</div>
                 {days.map((date) => (
                   <div key={date} className="planning-global__week-cell">
-                    {visible.filter((row) => row.date === date && row.startsAt === time).map(renderMatch)}
+                    {visible
+                      .filter(
+                        (row) => row.date === date && row.startsAt === time,
+                      )
+                      .map(renderMatch)}
                   </div>
                 ))}
               </div>
@@ -99,14 +243,15 @@ export function PlanningOverviewCalendar({
           </div>
         </div>
       )}
-      {period !== "week" && groups.map((date) => (
-        <section key={date} className="planning-global__day">
-          <h3>{dateLabel(date)}</h3>
-          {visible.filter((row) => row.date === date).map((row) => (
-            renderMatch(row)
-          ))}
-        </section>
-      ))}
+      {period !== "week" &&
+        groups.map((date) => (
+          <section key={date} className="planning-global__day">
+            <h3>{dateLabel(date)}</h3>
+            {visible
+              .filter((row) => row.date === date)
+              .map((row) => renderMatch(row))}
+          </section>
+        ))}
     </>
   );
 }
