@@ -545,7 +545,9 @@
   font-weight: 800;
 }
 
-.tournament-result-card[data-result-status="pending_validation"] .tournament-result-card__status span {
+.tournament-result-card[data-result-status="pending_validation"]
+  .tournament-result-card__status
+  span {
   background: #ffe4a3;
   color: #743b08;
 }
