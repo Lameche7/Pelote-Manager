@@ -209,3 +209,92 @@ export function assertLabPublicationReady(
     throw new Error("Les poules validées ont changé. Recalculez le planning.");
   }
 }
+
+export type LabScoreRules = {
+  matchFormat: "single_game" | "best_of_three_sets";
+  singleGamePoints: number;
+  mainSetPoints: number;
+  decidingSetPoints: number;
+  baseWinPoints: number;
+  baseLossPoints: number;
+  offensiveBonusPoints: number;
+  defensiveBonusPoints: number;
+  offensiveBonusMargin: number;
+  defensiveBonusMargin: number;
+};
+
+export type LabScore = { sets: { teamA: number; teamB: number }[] };
+
+export function calculateLabScore(rules: LabScoreRules, score: LabScore) {
+  const count = score.sets.length;
+  const single = rules.matchFormat === "single_game";
+  if (
+    (single && count !== 1) ||
+    (!single && (count < 2 || count > 3))
+  ) {
+    throw new Error("Nombre de manches incompatible avec le règlement.");
+  }
+  let teamASets = 0;
+  let teamBSets = 0;
+  let teamAPoints = 0;
+  let teamBPoints = 0;
+  for (const [index, set] of score.sets.entries()) {
+    const target = single ? rules.singleGamePoints : index < 2 ? rules.mainSetPoints : rules.decidingSetPoints;
+    if (
+      !Number.isInteger(target) || target <= 0 ||
+      !Number.isInteger(set.teamA) || !Number.isInteger(set.teamB) ||
+      Math.min(set.teamA, set.teamB) < 0 ||
+      Math.max(set.teamA, set.teamB) !== target ||
+      set.teamA === set.teamB
+    ) {
+      throw new Error("Le vainqueur de chaque manche doit atteindre exactement la cible.");
+    }
+    if (set.teamA > set.teamB) teamASets++;
+    else teamBSets++;
+    teamAPoints += set.teamA;
+    teamBPoints += set.teamB;
+  }
+  if (!single && (
+    Math.max(teamASets, teamBSets) !== 2 ||
+    (count === 3 && (score.sets[0].teamA > score.sets[0].teamB) === (score.sets[1].teamA > score.sets[1].teamB))
+  )) {
+    throw new Error("La troisième manche n’est autorisée qu’après une manche gagnée de chaque côté.");
+  }
+  const winner = teamASets > teamBSets ? "a" : "b";
+  const margin = Math.abs(teamAPoints - teamBPoints);
+  const winPoints = rules.baseWinPoints + (
+    (single ? margin >= rules.offensiveBonusMargin : count === 2) ? rules.offensiveBonusPoints : 0
+  );
+  const lossPoints = rules.baseLossPoints + (
+    (single ? margin <= rules.defensiveBonusMargin : count === 3) ? rules.defensiveBonusPoints : 0
+  );
+  return {
+    score: structuredClone(score),
+    winner,
+    teamASets,
+    teamBSets,
+    teamAPoints,
+    teamBPoints,
+    teamARankingPoints: winner === "a" ? winPoints : lossPoints,
+    teamBRankingPoints: winner === "b" ? winPoints : lossPoints,
+  };
+}
+
+export function generateLabScore(rules: LabScoreRules, random = Math.random): LabScore {
+  const setFor = (target: number, aWins: boolean) => {
+    if (!Number.isInteger(target) || target <= 0) throw new Error("Cible de points invalide.");
+    const losing = Math.min(target - 1, Math.max(0, Math.floor(random() * target)));
+    return aWins ? { teamA: target, teamB: losing } : { teamA: losing, teamB: target };
+  };
+  const aWins = random() < 0.5;
+  if (rules.matchFormat === "single_game") {
+    return { sets: [setFor(rules.singleGamePoints, aWins)] };
+  }
+  const first = random() < 0.5;
+  const deciding = random() < 0.5;
+  return { sets: [
+    setFor(rules.mainSetPoints, first),
+    setFor(rules.mainSetPoints, deciding ? !first : first),
+    ...(deciding ? [setFor(rules.decidingSetPoints, aWins)] : []),
+  ] };
+}
