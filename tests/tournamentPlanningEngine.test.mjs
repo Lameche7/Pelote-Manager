@@ -419,6 +419,11 @@ test("comparaison des deux moteurs sur 216 équipes et deux installations", () =
     assert.ok(count <= 2 || previous.get(id) === 3);
   }
   assert.ok(allLate(next) < allLate(previous));
+  assert.deepEqual(after.lateHourComparison, {
+    before: allLate(previous),
+    after: allLate(next),
+  });
+  assert.equal(before.lateHourComparison, undefined);
   assert.equal(
     validatePlanning({ ...options, assignments: after.assignments }).valid,
     true,
