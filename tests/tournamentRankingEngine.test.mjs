@@ -67,9 +67,12 @@ test("une projection unique alimente le public et l'administration", async () =>
   assert.match(adminPage, /tournamentRankingService\.get/);
   assert.match(
     adminPage,
-    /<TournamentRankings rankings=\{selectedRankings\} compact/,
+    /<TournamentRankings\s+key=\{selectedId\}\s+rankings=\{selectedRankings\}[\s\S]*?\bcompact\s+adminView/,
   );
   assert.match(component, /Résultats validés uniquement/);
+  assert.match(component, /adminView = false/);
+  assert.match(component, /qualificationStatus/);
+  assert.match(adminPage, /tournamentGeneralRankingService\.get\(/);
   assert.match(component, /confrontation directe/);
   assert.match(component, /points marqués par partie/);
   assert.match(component, /pourcentage de\s+victoires/);
