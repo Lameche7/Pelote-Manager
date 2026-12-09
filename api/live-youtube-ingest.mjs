@@ -55,8 +55,13 @@ export default async function handler(request, response) {
     return response.status(405).json({ error: "Méthode non autorisée." });
   }
   try {
-    if (request.method === "POST" && mediaActions.includes(request.body?.action)) {
-      return response.status(200).json(await handleMediaAction(request, process.env));
+    if (
+      request.method === "POST" &&
+      mediaActions.includes(request.body?.action)
+    ) {
+      return response
+        .status(200)
+        .json(await handleMediaAction(request, process.env));
     }
     if (
       request.method === "POST" &&
