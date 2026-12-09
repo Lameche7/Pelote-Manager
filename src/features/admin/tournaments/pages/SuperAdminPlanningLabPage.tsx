@@ -44,7 +44,9 @@ export function SuperAdminPlanningLabPage({
   const [selected, setSelected] = useState<string[]>([]);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [result, setResult] = useState<Simulation | null>(null);
-  const [publishedResult, setPublishedResult] = useState<Simulation | null>(null);
+  const [publishedResult, setPublishedResult] = useState<Simulation | null>(
+    null,
+  );
   const [publicationDate, setPublicationDate] = useState("");
   const [publicationResource, setPublicationResource] = useState("");
   const published = result !== null && publishedResult === result;
@@ -233,17 +235,30 @@ export function SuperAdminPlanningLabPage({
       const workspaces = await Promise.all(
         snapshots.map((snapshot) => poolSource.get(snapshot.input.id)),
       );
-      if (workspaces.some((workspace) => workspace.tournament.status !== "pools_validated")) {
+      if (
+        workspaces.some(
+          (workspace) => workspace.tournament.status !== "pools_validated",
+        )
+      ) {
         throw new Error("Validez les poules de chaque tournoi simulé.");
       }
-      assertLabPublicationReady(result, new Map(workspaces.map((workspace) => [
-        workspace.tournament.id,
-        workspace.pools,
-      ])));
+      assertLabPublicationReady(
+        result,
+        new Map(
+          workspaces.map((workspace) => [
+            workspace.tournament.id,
+            workspace.pools,
+          ]),
+        ),
+      );
       setPublishedResult(result);
       setView("publication");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Publication fictive impossible.");
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Publication fictive impossible.",
+      );
     } finally {
       setBusy(false);
     }
@@ -263,18 +278,25 @@ export function SuperAdminPlanningLabPage({
   );
   const chronological = (published ? result.proposal.assignments : [])
     .flatMap((assignment) => {
-      const match = result?.matches.find((item) => item.id === assignment.matchId);
+      const match = result?.matches.find(
+        (item) => item.id === assignment.matchId,
+      );
       const slot = slotById.get(assignment.slotId);
       if (!match || !slot) return [];
       return [{ match, slot }];
     })
-    .sort((left, right) =>
-      left.slot.date.localeCompare(right.slot.date) ||
-      left.slot.startsAt.localeCompare(right.slot.startsAt) ||
-      left.slot.resourceName.localeCompare(right.slot.resourceName),
+    .sort(
+      (left, right) =>
+        left.slot.date.localeCompare(right.slot.date) ||
+        left.slot.startsAt.localeCompare(right.slot.startsAt) ||
+        left.slot.resourceName.localeCompare(right.slot.resourceName),
     );
-  const publicationDates = [...new Set(chronological.map(({ slot }) => slot.date))];
-  const publicationResources = [...new Set(chronological.map(({ slot }) => slot.resourceName))];
+  const publicationDates = [
+    ...new Set(chronological.map(({ slot }) => slot.date)),
+  ];
+  const publicationResources = [
+    ...new Set(chronological.map(({ slot }) => slot.resourceName)),
+  ];
   const unidentified = snapshots.reduce(
     (sum, item) => sum + item.unidentifiedTeamCount,
     0,
@@ -430,45 +452,95 @@ export function SuperAdminPlanningLabPage({
           {view === "publication" && (
             <div className="admin-card planning-lab__publication">
               <h2>Publication fictive du planning</h2>
-              <p>Cette action change uniquement l’état de la simulation. Aucune partie officielle, réservation ou notification n’est créée.</p>
-              <p role="status">{published ? "Planning publié dans le laboratoire" : "Planning non publié dans le laboratoire"}</p>
+              <p>
+                Cette action change uniquement l’état de la simulation. Aucune
+                partie officielle, réservation ou notification n’est créée.
+              </p>
+              <p role="status">
+                {published
+                  ? "Planning publié dans le laboratoire"
+                  : "Planning non publié dans le laboratoire"}
+              </p>
               {!published && (
-                <button type="button" disabled={busy || !result} onClick={() => void publishSimulation()}>
+                <button
+                  type="button"
+                  disabled={busy || !result}
+                  onClick={() => void publishSimulation()}
+                >
                   Simuler la publication
                 </button>
               )}
               {published && (
                 <>
-                  <button type="button" disabled={busy} onClick={() => setPublishedResult(null)}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setPublishedResult(null)}
+                  >
                     Annuler la publication fictive
                   </button>
                   <div className="planning-lab__publication-filters">
                     <label>
                       Date
-                      <select value={publicationDate} onChange={(event) => setPublicationDate(event.target.value)}>
+                      <select
+                        value={publicationDate}
+                        onChange={(event) =>
+                          setPublicationDate(event.target.value)
+                        }
+                      >
                         <option value="">Toutes les dates</option>
-                        {publicationDates.map((date) => <option key={date} value={date}>{date}</option>)}
+                        {publicationDates.map((date) => (
+                          <option key={date} value={date}>
+                            {date}
+                          </option>
+                        ))}
                       </select>
                     </label>
                     <label>
                       Installation
-                      <select value={publicationResource} onChange={(event) => setPublicationResource(event.target.value)}>
+                      <select
+                        value={publicationResource}
+                        onChange={(event) =>
+                          setPublicationResource(event.target.value)
+                        }
+                      >
                         <option value="">Toutes les installations</option>
-                        {publicationResources.map((resource) => <option key={resource} value={resource}>{resource}</option>)}
+                        {publicationResources.map((resource) => (
+                          <option key={resource} value={resource}>
+                            {resource}
+                          </option>
+                        ))}
                       </select>
                     </label>
                   </div>
                   <div className="planning-lab__published-matches">
-                    {chronological.filter(({ slot }) =>
-                      (!publicationDate || slot.date === publicationDate) &&
-                      (!publicationResource || slot.resourceName === publicationResource)
-                    ).map(({ match, slot }) => (
-                      <article key={match.id}>
-                        <strong>{slot.date} · {slot.startsAt.slice(0, 5)} · {slot.resourceName}</strong>
-                        <span>{teamLabels.get(match.teamAId)} / {teamLabels.get(match.teamBId)}</span>
-                        <small>{snapshots.flatMap((snapshot) => snapshot.pools.series).find((series) => series.id === match.seriesId)?.name}</small>
-                      </article>
-                    ))}
+                    {chronological
+                      .filter(
+                        ({ slot }) =>
+                          (!publicationDate || slot.date === publicationDate) &&
+                          (!publicationResource ||
+                            slot.resourceName === publicationResource),
+                      )
+                      .map(({ match, slot }) => (
+                        <article key={match.id}>
+                          <strong>
+                            {slot.date} · {slot.startsAt.slice(0, 5)} ·{" "}
+                            {slot.resourceName}
+                          </strong>
+                          <span>
+                            {teamLabels.get(match.teamAId)} /{" "}
+                            {teamLabels.get(match.teamBId)}
+                          </span>
+                          <small>
+                            {
+                              snapshots
+                                .flatMap((snapshot) => snapshot.pools.series)
+                                .find((series) => series.id === match.seriesId)
+                                ?.name
+                            }
+                          </small>
+                        </article>
+                      ))}
                   </div>
                 </>
               )}
