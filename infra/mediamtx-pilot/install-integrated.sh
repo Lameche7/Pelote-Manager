@@ -20,7 +20,8 @@ if [[ ! -s runtime/control_token ]]; then
   openssl rand -hex 32 > runtime/control_token
 fi
 chmod 700 runtime
-chmod 600 runtime/control_token
+sudo chown 0:0 runtime/control_token
+sudo chmod 600 runtime/control_token
 new config --quiet
 new build controller
 # Validate the actual server config before taking down the working fallback.
@@ -51,6 +52,6 @@ fi
 trap - ERR
 new ps
 echo "Integrated relay responding over HTTPS; unauthorized control refused."
-echo "Control token stored in runtime/control_token. Never paste it into chat."
+echo "Control token stored in runtime/control_token (root-owned). Never paste it into chat."
 echo "Manual fallback remains at ~/pilotoki-media (stopped)."
 echo "To roll back: stop the integrated project, then start the original project."
