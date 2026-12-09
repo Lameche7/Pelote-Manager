@@ -536,13 +536,11 @@ export function qualifyLabSeries(
     );
   }
   if (!crossPools)
-    return series.teams
-      .slice(0, count)
-      .map((team, index) => ({
-        seed: index + 1,
-        teamId: team.teamId,
-        teamLabel: team.teamLabel,
-      }));
+    return series.teams.slice(0, count).map((team, index) => ({
+      seed: index + 1,
+      teamId: team.teamId,
+      teamLabel: team.teamLabel,
+    }));
   const pools = ranking.rankedPools
     .filter((pool) => pool.seriesId === seriesId)
     .sort((a, b) => a.number - b.number);
@@ -662,7 +660,11 @@ export function projectLabFinals(
       title(plan.mainBracketSize),
       resolve(match.sideA),
       resolve(match.sideB),
-      [match.sideA, match.sideB].flatMap((side) => side.kind === "preliminary_winner" ? ["0:" + side.preliminaryMatchIndex] : []),
+      [match.sideA, match.sideB].flatMap((side) =>
+        side.kind === "preliminary_winner"
+          ? ["0:" + side.preliminaryMatchIndex]
+          : [],
+      ),
     ),
   );
   let size = plan.mainBracketSize / 2;
@@ -707,96 +709,212 @@ export function scheduleLabFinals(
   sources: readonly LabFinalAvailability[],
   brackets: readonly LabFinalBracket[],
   existing: readonly PlanningAssignment[] = [],
-  poolSchedule?: Pick<ReturnType<typeof simulatePlanningLab>, "matches" | "slots" | "proposal">,
+  poolSchedule?: Pick<
+    ReturnType<typeof simulatePlanningLab>,
+    "matches" | "slots" | "proposal"
+  >,
 ) {
-  const matchKey = (seriesId: string, matchId: string) => JSON.stringify([seriesId, matchId]);
-  const slots = sources.flatMap((source) => source.slots.map((slot) => ({
-    ...slot, id: JSON.stringify([source.tournamentId, slot.id]),
-  })));
+  const matchKey = (seriesId: string, matchId: string) =>
+    JSON.stringify([seriesId, matchId]);
+  const slots = sources.flatMap((source) =>
+    source.slots.map((slot) => ({
+      ...slot,
+      id: JSON.stringify([source.tournamentId, slot.id]),
+    })),
+  );
   const slotById = new Map(slots.map((slot) => [slot.id, slot]));
   const availability = sources.flatMap((source) => source.availability);
-  const playerIdsByTeam = new Map(sources.flatMap((source) => [...source.playerIdsByTeam]));
-  const minimumRestMinutes = Math.max(0, ...sources.map((source) => source.minimumRestMinutes ?? 0));
+  const playerIdsByTeam = new Map(
+    sources.flatMap((source) => [...source.playerIdsByTeam]),
+  );
+  const minimumRestMinutes = Math.max(
+    0,
+    ...sources.map((source) => source.minimumRestMinutes ?? 0),
+  );
   const allowedSlotIdsByMatch = new Map<string, ReadonlySet<string>>();
   const dependencies = new Map<string, string[]>();
   const matches: PlanningMatch[] = [];
   for (const bracket of brackets) {
-    const source = sources.find((item) => item.tournamentId === bracket.tournamentId);
-    if (!source) throw new Error("Disponibilités de phase finale indisponibles.");
-    const allowed = new Set(source.slots.map((slot) => JSON.stringify([source.tournamentId, slot.id])));
-    for (const match of projectLabFinals(bracket.seeds, bracket.crossPools, bracket.scores).matches) {
+    const source = sources.find(
+      (item) => item.tournamentId === bracket.tournamentId,
+    );
+    if (!source)
+      throw new Error("Disponibilités de phase finale indisponibles.");
+    const allowed = new Set(
+      source.slots.map((slot) =>
+        JSON.stringify([source.tournamentId, slot.id]),
+      ),
+    );
+    for (const match of projectLabFinals(
+      bracket.seeds,
+      bracket.crossPools,
+      bracket.scores,
+    ).matches) {
       if (!match.teamA || !match.teamB) continue;
       const id = matchKey(bracket.seriesId, match.id);
       matches.push({
-        id, seriesId: bracket.seriesId, poolId: bracket.seriesId,
-        teamAId: match.teamA.teamId, teamBId: match.teamB.teamId,
+        id,
+        seriesId: bracket.seriesId,
+        poolId: bracket.seriesId,
+        teamAId: match.teamA.teamId,
+        teamBId: match.teamB.teamId,
         displayOrder: Number(match.id.split(":")[0]),
       });
       allowedSlotIdsByMatch.set(id, allowed);
-      dependencies.set(id, match.dependencies.map((dependency) => matchKey(bracket.seriesId, dependency)));
+      dependencies.set(
+        id,
+        match.dependencies.map((dependency) =>
+          matchKey(bracket.seriesId, dependency),
+        ),
+      );
     }
   }
-  if (new Set(matches.map((match) => match.id)).size !== matches.length) throw new Error("Tableaux simulés dupliqués.");
-  const constraints = { matches, slots, availability, playerIdsByTeam, minimumRestMinutes, allowedSlotIdsByMatch };
-  const time = (date: string, clock: string) => Date.parse(date + "T" + clock.slice(0, 5) + ":00Z") / 60000;
+  if (new Set(matches.map((match) => match.id)).size !== matches.length)
+    throw new Error("Tableaux simulés dupliqués.");
+  const constraints = {
+    matches,
+    slots,
+    availability,
+    playerIdsByTeam,
+    minimumRestMinutes,
+    allowedSlotIdsByMatch,
+  };
+  const time = (date: string, clock: string) =>
+    Date.parse(date + "T" + clock.slice(0, 5) + ":00Z") / 60000;
   const start = (slot: PlanningSlot) => time(slot.date, slot.startsAt);
   const end = (slot: PlanningSlot) => time(slot.date, slot.endsAt);
   const assignments = existing.map((entry) => ({ ...entry }));
-  if (!validatePlanning({ ...constraints, assignments }).valid) throw new Error("Créneaux existants devenus incohérents.");
-  const assignmentByMatch = new Map(assignments.map((entry) => [entry.matchId, entry]));
-  const afterDependencies = (matchId: string, slot: PlanningSlot) => (dependencies.get(matchId) ?? []).every((dependency) => {
-    const prior = slotById.get(assignmentByMatch.get(dependency)?.slotId ?? "");
-    return prior && start(slot) >= end(prior) + minimumRestMinutes;
-  });
+  if (!validatePlanning({ ...constraints, assignments }).valid)
+    throw new Error("Créneaux existants devenus incohérents.");
+  const assignmentByMatch = new Map(
+    assignments.map((entry) => [entry.matchId, entry]),
+  );
+  const afterDependencies = (matchId: string, slot: PlanningSlot) =>
+    (dependencies.get(matchId) ?? []).every((dependency) => {
+      const prior = slotById.get(
+        assignmentByMatch.get(dependency)?.slotId ?? "",
+      );
+      return prior && start(slot) >= end(prior) + minimumRestMinutes;
+    });
   for (const entry of assignments) {
-    if (!afterDependencies(entry.matchId, slotById.get(entry.slotId)!)) throw new Error("Ordre des tours existants incohérent.");
+    if (!afterDependencies(entry.matchId, slotById.get(entry.slotId)!))
+      throw new Error("Ordre des tours existants incohérent.");
   }
-  const availableByTeam = new Map(availability.map((team) => [
-    team.teamId, new Set(team.slots.map((slot) => JSON.stringify([slot.date, slot.startsAt, slot.endsAt]))),
-  ]));
-  const candidates = new Map(matches.map((match) => [match.id, slots.filter((slot) => {
-    const key = JSON.stringify([slot.date, slot.startsAt, slot.endsAt]);
-    return allowedSlotIdsByMatch.get(match.id)?.has(slot.id) &&
-      availableByTeam.get(match.teamAId)?.has(key) && availableByTeam.get(match.teamBId)?.has(key);
-  }).sort((a,b) => start(a)-start(b))]));
-  const ordered = [...matches].sort((a,b) => a.displayOrder - b.displayOrder || (candidates.get(a.id)?.length ?? 0) - (candidates.get(b.id)?.length ?? 0));
+  const availableByTeam = new Map(
+    availability.map((team) => [
+      team.teamId,
+      new Set(
+        team.slots.map((slot) =>
+          JSON.stringify([slot.date, slot.startsAt, slot.endsAt]),
+        ),
+      ),
+    ]),
+  );
+  const candidates = new Map(
+    matches.map((match) => [
+      match.id,
+      slots
+        .filter((slot) => {
+          const key = JSON.stringify([slot.date, slot.startsAt, slot.endsAt]);
+          return (
+            allowedSlotIdsByMatch.get(match.id)?.has(slot.id) &&
+            availableByTeam.get(match.teamAId)?.has(key) &&
+            availableByTeam.get(match.teamBId)?.has(key)
+          );
+        })
+        .sort((a, b) => start(a) - start(b)),
+    ]),
+  );
+  const ordered = [...matches].sort(
+    (a, b) =>
+      a.displayOrder - b.displayOrder ||
+      (candidates.get(a.id)?.length ?? 0) - (candidates.get(b.id)?.length ?? 0),
+  );
   const matchById = new Map(matches.map((match) => [match.id, match]));
-  const pairIsValid = (match: PlanningMatch, slot: PlanningSlot, otherMatch: PlanningMatch, otherSlot: PlanningSlot) => {
+  const pairIsValid = (
+    match: PlanningMatch,
+    slot: PlanningSlot,
+    otherMatch: PlanningMatch,
+    otherSlot: PlanningSlot,
+  ) => {
     const left = [match.teamAId, match.teamBId];
     const right = [otherMatch.teamAId, otherMatch.teamBId];
-    const rightPlayers = new Set(right.flatMap((team) => [...(playerIdsByTeam.get(team) ?? [])]));
-    const shared = left.some((team) => right.includes(team) || (playerIdsByTeam.get(team) ?? []).some((player) => rightPlayers.has(player)));
-    const gap = Math.max(start(slot)-end(otherSlot), start(otherSlot)-end(slot));
-    return !(slot.resourceId === otherSlot.resourceId && gap < 0) && !(shared && gap < minimumRestMinutes);
+    const rightPlayers = new Set(
+      right.flatMap((team) => [...(playerIdsByTeam.get(team) ?? [])]),
+    );
+    const shared = left.some(
+      (team) =>
+        right.includes(team) ||
+        (playerIdsByTeam.get(team) ?? []).some((player) =>
+          rightPlayers.has(player),
+        ),
+    );
+    const gap = Math.max(
+      start(slot) - end(otherSlot),
+      start(otherSlot) - end(slot),
+    );
+    return (
+      !(slot.resourceId === otherSlot.resourceId && gap < 0) &&
+      !(shared && gap < minimumRestMinutes)
+    );
   };
-  const poolMatchById = new Map(poolSchedule?.matches.map((match) => [match.id, match]) ?? []);
-  const poolSlotById = new Map(poolSchedule?.slots.map((slot) => [slot.id, slot]) ?? []);
+  const poolMatchById = new Map(
+    poolSchedule?.matches.map((match) => [match.id, match]) ?? [],
+  );
+  const poolSlotById = new Map(
+    poolSchedule?.slots.map((slot) => [slot.id, slot]) ?? [],
+  );
   const againstPoolSchedule = (match: PlanningMatch, slot: PlanningSlot) =>
     (poolSchedule?.proposal.assignments ?? []).every((entry) => {
       const otherMatch = poolMatchById.get(entry.matchId);
       const otherSlot = poolSlotById.get(entry.slotId);
-      if (!otherMatch || !otherSlot) throw new Error("Planning des poules simulées incohérent.");
+      if (!otherMatch || !otherSlot)
+        throw new Error("Planning des poules simulées incohérent.");
       return pairIsValid(match, slot, otherMatch, otherSlot);
     });
   for (const entry of assignments) {
-    if (!againstPoolSchedule(matchById.get(entry.matchId)!, slotById.get(entry.slotId)!)) {
-      throw new Error("Un créneau de phase finale est en conflit avec le planning des poules.");
+    if (
+      !againstPoolSchedule(
+        matchById.get(entry.matchId)!,
+        slotById.get(entry.slotId)!,
+      )
+    ) {
+      throw new Error(
+        "Un créneau de phase finale est en conflit avec le planning des poules.",
+      );
     }
   }
   for (const match of ordered) {
     if (assignmentByMatch.has(match.id)) continue;
-    const slot = candidates.get(match.id)?.find((candidate) =>
-      afterDependencies(match.id, candidate) && againstPoolSchedule(match, candidate) && assignments.every((other) => pairIsValid(match, candidate, matchById.get(other.matchId)!, slotById.get(other.slotId)!)),
-    );
+    const slot = candidates
+      .get(match.id)
+      ?.find(
+        (candidate) =>
+          afterDependencies(match.id, candidate) &&
+          againstPoolSchedule(match, candidate) &&
+          assignments.every((other) =>
+            pairIsValid(
+              match,
+              candidate,
+              matchById.get(other.matchId)!,
+              slotById.get(other.slotId)!,
+            ),
+          ),
+      );
     if (!slot) continue;
     const entry = { matchId: match.id, slotId: slot.id };
     assignments.push(entry);
     assignmentByMatch.set(match.id, entry);
   }
-  if (!validatePlanning({ ...constraints, assignments }).valid) throw new Error("La programmation des phases finales simulées est incohérente.");
+  if (!validatePlanning({ ...constraints, assignments }).valid)
+    throw new Error(
+      "La programmation des phases finales simulées est incohérente.",
+    );
   return {
     assignments,
     slots,
-    unscheduledMatchIds: matches.filter((match) => !assignmentByMatch.has(match.id)).map((match) => match.id),
+    unscheduledMatchIds: matches
+      .filter((match) => !assignmentByMatch.has(match.id))
+      .map((match) => match.id),
   };
 }
