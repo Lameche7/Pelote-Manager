@@ -73,6 +73,7 @@ export type GeneratePlanningOptions = {
   allowedSlotIdsByMatch?: ReadonlyMap<string, ReadonlySet<string>>;
   playerIdsByTeam?: ReadonlyMap<string, readonly string[]>;
   repairUnscheduled?: boolean;
+  optimizeLateHours?: boolean;
   iterations?: number;
   random?: () => number;
 };
@@ -645,6 +646,7 @@ export const generatePlanningProposal = ({
   allowedSlotIdsByMatch,
   playerIdsByTeam,
   repairUnscheduled = false,
+  optimizeLateHours = true,
   iterations = 250,
   random = Math.random,
 }: GeneratePlanningOptions): PlanningProposal => {
@@ -792,6 +794,7 @@ export const generatePlanningProposal = ({
       quality: qualityFor(matches, assignments, matchById, slotById),
     };
   }
+  if (!optimizeLateHours) return best;
   const equitableAssignments = improveLateHourEquity(
     {
       matches,
