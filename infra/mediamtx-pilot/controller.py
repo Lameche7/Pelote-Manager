@@ -51,7 +51,7 @@ def authorize(data, session, now):
 
 
 def ffmpeg_args(path, destination):
-    if not re.fullmatch(r"pilotoki-" + UUID.pattern, path) or not DEST.fullmatch(destination):
+    if not re.fullmatch(r"pilotoki-" + UUID.pattern + r"-[a-f0-9]{16}", path) or not DEST.fullmatch(destination):
         raise ValueError("invalid relay target")
     return [
         "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "quiet",
@@ -70,7 +70,7 @@ def camera_ready(path):
     try:
         with urllib.request.urlopen("http://127.0.0.1:9997/v3/paths/get/" + path, timeout=3) as reply:
             data = json.load(reply)
-        return data.get("ready") is True
+        return data.get("online") is True and data.get("available") is True
     except (OSError, ValueError):
         return False
 
@@ -116,11 +116,11 @@ def control(data):
         if action == "reserve":
             if SESSION is None:
                 SESSION = {
-                    "video": video, "club": club, "path": path,
+                    "video": video, "club": club, "path": path + "-" + secrets.token_hex(8),
                     "token": secrets.token_urlsafe(32),
                     "deadline": now + MAX_DURATION, "process": None,
                 }
-            return 200, {**status(SESSION), "path": path, "cameraToken": SESSION["token"]}
+            return 200, {**status(SESSION), "path": SESSION["path"], "cameraToken": SESSION["token"]}
         if SESSION is None:
             if action == "status" or action == "release":
                 return 200, {"reserved": False, "cameraReady": False, "relayRunning": False, "relayFailed": False}
@@ -128,6 +128,7 @@ def control(data):
         if action == "status":
             return 200, status(SESSION)
         if action == "start":
+            path = SESSION["path"]
             if not camera_ready(path):
                 return 409, {"error": "camera not ready"}
             previous = SESSION["process"]
@@ -145,6 +146,8 @@ def control(data):
             return 200, status(SESSION)
         if action == "release":
             stop_process(SESSION)
+            # Revoke the path before a later reservation can reuse this video ID.
+            # The next reservation always has a fresh random path, even after restart.
             SESSION = None
             return 200, {"reserved": False, "cameraReady": False, "relayRunning": False, "relayFailed": False}
         return 400, {"error": "invalid action"}
