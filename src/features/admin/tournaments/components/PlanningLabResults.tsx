@@ -51,7 +51,6 @@ export function PlanningLabResults({
   const [finalScheduleError, setFinalScheduleError] = useState("");
   const [editing, setEditing] = useState("");
   const [tournamentId, setTournamentId] = useState("");
-  const [remainingOnly, setRemainingOnly] = useState(true);
   const [seriesFilter, setSeriesFilter] = useState("");
   const [resourceFilter, setResourceFilter] = useState("");
   const [search, setSearch] = useState("");
@@ -80,11 +79,10 @@ export function PlanningLabResults({
     (!seriesFilter || match.seriesId === seriesFilter) &&
     (!resourceFilter || slotsByMatch.get(match.id)?.resourceName === resourceFilter) &&
     normalize(`${teamLabels.get(match.teamAId) ?? ""} ${teamLabels.get(match.teamBId) ?? ""}`).includes(normalize(search)) &&
-    (editing === match.id || (scoreView === "validated" ? !!scores[match.id] : !remainingOnly || !scores[match.id])),
+    (editing === match.id || (scoreView === "validated" ? !!scores[match.id] : scoreView === "all" || !scores[match.id])),
   ).sort((a,b) => (slotsByMatch.get(a.id)?.date ?? "").localeCompare(slotsByMatch.get(b.id)?.date ?? "") || (slotsByMatch.get(a.id)?.startsAt ?? "").localeCompare(slotsByMatch.get(b.id)?.startsAt ?? ""));
   const selectScoreView = (value: "remaining" | "validated" | "all") => {
     setScoreView(value);
-    setRemainingOnly(value === "remaining");
     setEditing("");
   };
   const missingRules = matches.some(
@@ -270,6 +268,8 @@ export function PlanningLabResults({
             <section key={id}>
               <h3>{base.tournamentName}</h3>
               <TournamentRankings
+                adminView
+                qualifiedTeamIds={new Set(generalSeries.flatMap((series) => finalSessions[series.id]?.seeds.map((seed) => seed.teamId) ?? []))}
                 rankings={{
                   ...base,
                   rankingMode: "total_points",
@@ -326,6 +326,7 @@ export function PlanningLabResults({
             onChange={(event) => {
               setTournamentId(event.target.value);
               setSeriesFilter("");
+              setResourceFilter("");
               setEditing("");
             }}
           >
