@@ -7,6 +7,16 @@ on:
     branches: [main]
 
 jobs:
+  media-relay-pilot:
+    name: MediaMTX relay isolation (Python)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test isolated media controller
+        run: python3 -m unittest discover -s infra/mediamtx-pilot -p 'test_controller.py' -v
+
   quality:
     runs-on: ubuntu-latest
     steps:
