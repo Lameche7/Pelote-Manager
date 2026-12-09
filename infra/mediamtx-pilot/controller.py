@@ -1,0 +1,198 @@
+"""Single-camera Pilotoki relay. Private control plane, no shell execution."""
+import datetime
+import hmac
+import json
+import os
+import re
+import secrets
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+DEST = re.compile(r"rtmps://[ab]\.rtmps\.youtube\.com(?::443)?/live2/[A-Za-z0-9_-]{1,200}")
+MAX_DURATION = 4 * 60 * 60
+CONTROL_TOKEN = Path("/run/secrets/control_token").read_text().strip() if __name__ == "__main__" else ""
+LOCK = threading.RLock()
+SESSION = None
+
+
+def equal(left, right):
+    return isinstance(left, str) and isinstance(right, str) and hmac.compare_digest(left, right)
+
+
+def path_for(video):
+    if not isinstance(video, str) or not UUID.fullmatch(video):
+        raise ValueError("invalid video")
+    return "pilotoki-" + video
+
+
+def expired(session, now):
+    return now >= session["deadline"]
+
+
+def authorize(data, session, now):
+    if not session or expired(session, now):
+        return False
+    if data.get("path") != session["path"]:
+        return False
+    if data.get("action") == "read":
+        return data.get("protocol") == "rtsp" and data.get("ip") in ("127.0.0.1", "::1")
+    if data.get("action") != "publish" or data.get("protocol") != "webrtc":
+        return False
+    token = data.get("token") or data.get("password")
+    if not equal(token, session["token"]):
+        return False
+    return True
+
+
+def ffmpeg_args(path, destination):
+    if not re.fullmatch(r"pilotoki-" + UUID.pattern, path) or not DEST.fullmatch(destination):
+        raise ValueError("invalid relay target")
+    return [
+        "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "quiet",
+        "-rtsp_transport", "tcp", "-i", "rtsp://127.0.0.1:8554/" + path,
+        "-t", str(MAX_DURATION), "-map", "0:v:0", "-map", "0:a:0",
+        "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30",
+        "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+        "-b:v", "4000k", "-maxrate", "4000k", "-bufsize", "8000k",
+        "-g", "60", "-keyint_min", "60", "-sc_threshold", "0",
+        "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
+        "-f", "flv", "-tls_verify", "1", destination,
+    ]
+
+
+def camera_ready(path):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:9997/v3/paths/get/" + path, timeout=3) as reply:
+            data = json.load(reply)
+        return data.get("ready") is True
+    except (OSError, ValueError):
+        return False
+
+
+def stop_process(session):
+    process = session.get("process")
+    if process and process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=3)
+
+
+def status(session):
+    process = session.get("process")
+    return {
+        "reserved": True,
+        "cameraReady": camera_ready(session["path"]),
+        "relayRunning": process is not None and process.poll() is None,
+        "relayFailed": process is not None and process.poll() is not None,
+    }
+
+
+def control(data):
+    global SESSION
+    action = data.get("action")
+    video = data.get("videoId")
+    club = data.get("clubId")
+    path = path_for(video)
+    if not isinstance(club, str) or not UUID.fullmatch(club):
+        return 400, {"error": "invalid club"}
+    with LOCK:
+        now = time.time()
+        if SESSION and expired(SESSION, now):
+            stop_process(SESSION)
+            # Do not silently rotate to another event after expiration.
+            if action != "release":
+                return 409, {"error": "expired reservation; finish or release first"}
+        if SESSION and (SESSION["video"] != video or SESSION["club"] != club):
+            return 409, {"error": "another event holds relay"}
+        if action == "reserve":
+            if SESSION is None:
+                SESSION = {
+                    "video": video, "club": club, "path": path,
+                    "token": secrets.token_urlsafe(32),
+                    "deadline": now + MAX_DURATION, "process": None,
+                }
+            return 200, {**status(SESSION), "path": path, "cameraToken": SESSION["token"]}
+        if SESSION is None:
+            if action == "status" or action == "release":
+                return 200, {"reserved": False, "cameraReady": False, "relayRunning": False, "relayFailed": False}
+            return 409, {"error": "reserve first"}
+        if action == "status":
+            return 200, status(SESSION)
+        if action == "start":
+            if not camera_ready(path):
+                return 409, {"error": "camera not ready"}
+            previous = SESSION["process"]
+            if previous is not None:
+                if previous.poll() is None:
+                    return 200, status(SESSION)
+                return 409, {"error": "relay exited; inspect before retry"}
+            destination = data.get("destination")
+            if not isinstance(destination, str) or not DEST.fullmatch(destination):
+                return 400, {"error": "invalid destination"}
+            SESSION["process"] = subprocess.Popen(
+                ffmpeg_args(path, destination),
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            return 200, status(SESSION)
+        if action == "release":
+            stop_process(SESSION)
+            SESSION = None
+            return 200, {"reserved": False, "cameraReady": False, "relayRunning": False, "relayFailed": False}
+        return 400, {"error": "invalid action"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        # Never log headers, bodies, query strings, tokens or ingest URLs.
+        return
+
+    def reply(self, status_code, data):
+        body = json.dumps(data).encode()
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        try:
+            if self.path not in ("/auth", "/control"):
+                return self.reply(404, {})
+            if self.path == "/auth" and self.client_address[0] != "127.0.0.1":
+                return self.reply(403, {})
+            if self.path == "/control" and not equal(self.headers.get("Authorization"), "Bearer " + CONTROL_TOKEN):
+                return self.reply(403, {})
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 8192:
+                return self.reply(400, {})
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                return self.reply(400, {})
+            if self.path == "/auth":
+                with LOCK:
+                    if not authorize(data, SESSION, time.time()):
+                        return self.reply(403, {})
+                    deadline = datetime.datetime.fromtimestamp(SESSION["deadline"], datetime.timezone.utc)
+                    return self.reply(200, {"expireAt": deadline.isoformat().replace("+00:00", "Z")})
+            code, result = control(data)
+            return self.reply(code, result)
+        except (ValueError, TypeError):
+            return self.reply(400, {})
+        except Exception:
+            return self.reply(503, {"error": "relay unavailable"})
+
+
+if __name__ == "__main__":
+    if len(CONTROL_TOKEN) < 48:
+        raise SystemExit("Missing strong control token")
+    ThreadingHTTPServer(("0.0.0.0", 8765), Handler).serve_forever()
