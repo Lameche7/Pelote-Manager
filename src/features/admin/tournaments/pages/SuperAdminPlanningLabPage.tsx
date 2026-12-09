@@ -8,9 +8,10 @@ import "./SuperAdminPlanningLabPage.css";
 import { createPlatformTournamentAdminService } from "../services/tournamentAdminService";
 import type { TournamentSummary } from "../services/tournamentAdminService";
 import { loadPlanningLabTournament } from "../services/planningLabService";
-import type {
-  simulatePlanningLab,
-  PlanningLabTournament,
+import {
+  assertLabPublicationReady,
+  type simulatePlanningLab,
+  type PlanningLabTournament,
 } from "@/features/tournaments/domain/planningLab";
 import type { PoolDraft } from "@/features/tournaments/domain/poolEngine";
 import {
@@ -43,9 +44,13 @@ export function SuperAdminPlanningLabPage({
   const [selected, setSelected] = useState<string[]>([]);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [result, setResult] = useState<Simulation | null>(null);
+  const [publishedResult, setPublishedResult] = useState<Simulation | null>(null);
+  const [publicationDate, setPublicationDate] = useState("");
+  const [publicationResource, setPublicationResource] = useState("");
+  const published = result !== null && publishedResult === result;
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<
-    "dashboard" | "teams" | "pools" | "planning"
+    "dashboard" | "teams" | "pools" | "planning" | "publication"
   >("dashboard");
   const [poolSource, setPoolSource] = useState<PoolWorkspaceSource | null>(
     null,
@@ -129,6 +134,9 @@ export function SuperAdminPlanningLabPage({
   const reset = () => {
     setSnapshots([]);
     setResult(null);
+    setPublishedResult(null);
+    setPublicationDate("");
+    setPublicationResource("");
     setPoolSource(null);
     setView("dashboard");
     setError("");
@@ -155,9 +163,10 @@ export function SuperAdminPlanningLabPage({
         pools: simulation?.poolsByTournament.get(item.input.id) ?? [],
       }));
       setPoolSource(
-        createPlanningLabPoolSource(tournaments, simulatedWorkspaces, () =>
-          setResult(null),
-        ),
+        createPlanningLabPoolSource(tournaments, simulatedWorkspaces, () => {
+          setResult(null);
+          setPublishedResult(null);
+        }),
       );
       setSnapshots(loaded);
       setResult(simulation);
@@ -177,6 +186,7 @@ export function SuperAdminPlanningLabPage({
     setBusy(true);
     setError("");
     setResult(null);
+    setPublishedResult(null);
     try {
       setStage("Vérification des poules simulées enregistrées…");
       const workspaces = await Promise.all(
@@ -203,6 +213,8 @@ export function SuperAdminPlanningLabPage({
         fixedPools,
       );
       setResult(simulation);
+      setPublicationDate("");
+      setPublicationResource("");
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Simulation impossible.",
@@ -210,6 +222,30 @@ export function SuperAdminPlanningLabPage({
     } finally {
       setBusy(false);
       setStage("");
+    }
+  };
+
+  const publishSimulation = async () => {
+    if (!result || !poolSource || busy || published) return;
+    setBusy(true);
+    setError("");
+    try {
+      const workspaces = await Promise.all(
+        snapshots.map((snapshot) => poolSource.get(snapshot.input.id)),
+      );
+      if (workspaces.some((workspace) => workspace.tournament.status !== "pools_validated")) {
+        throw new Error("Validez les poules de chaque tournoi simulé.");
+      }
+      assertLabPublicationReady(result, new Map(workspaces.map((workspace) => [
+        workspace.tournament.id,
+        workspace.pools,
+      ])));
+      setPublishedResult(result);
+      setView("publication");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Publication fictive impossible.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -225,6 +261,20 @@ export function SuperAdminPlanningLabPage({
   const assignmentByMatch = new Map(
     result?.proposal.assignments.map((entry) => [entry.matchId, entry.slotId]),
   );
+  const chronological = (published ? result.proposal.assignments : [])
+    .flatMap((assignment) => {
+      const match = result?.matches.find((item) => item.id === assignment.matchId);
+      const slot = slotById.get(assignment.slotId);
+      if (!match || !slot) return [];
+      return [{ match, slot }];
+    })
+    .sort((left, right) =>
+      left.slot.date.localeCompare(right.slot.date) ||
+      left.slot.startsAt.localeCompare(right.slot.startsAt) ||
+      left.slot.resourceName.localeCompare(right.slot.resourceName),
+    );
+  const publicationDates = [...new Set(chronological.map(({ slot }) => slot.date))];
+  const publicationResources = [...new Set(chronological.map(({ slot }) => slot.resourceName))];
   const unidentified = snapshots.reduce(
     (sum, item) => sum + item.unidentifiedTeamCount,
     0,
@@ -313,6 +363,7 @@ export function SuperAdminPlanningLabPage({
                 ["teams", "Équipes"],
                 ["pools", "Poules"],
                 ["planning", "Programmation"],
+                ["publication", "Publication"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -376,6 +427,53 @@ export function SuperAdminPlanningLabPage({
           <div hidden={view !== "pools"}>
             <TournamentPoolsWorkspace source={poolSource} simulation />
           </div>
+          {view === "publication" && (
+            <div className="admin-card planning-lab__publication">
+              <h2>Publication fictive du planning</h2>
+              <p>Cette action change uniquement l’état de la simulation. Aucune partie officielle, réservation ou notification n’est créée.</p>
+              <p role="status">{published ? "Planning publié dans le laboratoire" : "Planning non publié dans le laboratoire"}</p>
+              {!published && (
+                <button type="button" disabled={busy || !result} onClick={() => void publishSimulation()}>
+                  Simuler la publication
+                </button>
+              )}
+              {published && (
+                <>
+                  <button type="button" disabled={busy} onClick={() => setPublishedResult(null)}>
+                    Annuler la publication fictive
+                  </button>
+                  <div className="planning-lab__publication-filters">
+                    <label>
+                      Date
+                      <select value={publicationDate} onChange={(event) => setPublicationDate(event.target.value)}>
+                        <option value="">Toutes les dates</option>
+                        {publicationDates.map((date) => <option key={date} value={date}>{date}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      Installation
+                      <select value={publicationResource} onChange={(event) => setPublicationResource(event.target.value)}>
+                        <option value="">Toutes les installations</option>
+                        {publicationResources.map((resource) => <option key={resource} value={resource}>{resource}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="planning-lab__published-matches">
+                    {chronological.filter(({ slot }) =>
+                      (!publicationDate || slot.date === publicationDate) &&
+                      (!publicationResource || slot.resourceName === publicationResource)
+                    ).map(({ match, slot }) => (
+                      <article key={match.id}>
+                        <strong>{slot.date} · {slot.startsAt.slice(0, 5)} · {slot.resourceName}</strong>
+                        <span>{teamLabels.get(match.teamAId)} / {teamLabels.get(match.teamBId)}</span>
+                        <small>{snapshots.flatMap((snapshot) => snapshot.pools.series).find((series) => series.id === match.seriesId)?.name}</small>
+                      </article>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           {view === "planning" && (
             <div className="admin-card">
               <h2>Programmation expérimentale</h2>
