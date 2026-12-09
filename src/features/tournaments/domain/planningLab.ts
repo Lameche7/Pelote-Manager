@@ -184,7 +184,14 @@ export function simulatePlanningLab(
       assignments: proposal.assignments,
     });
     if (!validation.valid) throw new Error("Simulation incohérente.");
-    return { poolsByTournament, matches, slots, proposal, validation, constraints };
+    return {
+      poolsByTournament,
+      matches,
+      slots,
+      proposal,
+      validation,
+      constraints,
+    };
   };
   let best = attempt();
   for (let round = 1; round < Math.max(1, options.rounds ?? 3); round += 1) {
@@ -212,10 +219,24 @@ export function labCommonSlots(
   const allowed = result.constraints.allowedSlotIdsByMatch.get(match.id);
   const key = (slot: { date: string; startsAt: string; endsAt: string }) =>
     JSON.stringify([slot.date, slot.startsAt, slot.endsAt]);
-  const availability = (teamId: string) => new Set(result.constraints.availability.find((team) => team.teamId === teamId)?.slots.map(key) ?? []);
+  const availability = (teamId: string) =>
+    new Set(
+      result.constraints.availability
+        .find((team) => team.teamId === teamId)
+        ?.slots.map(key) ?? [],
+    );
   const a = availability(match.teamAId);
   const b = availability(match.teamBId);
-  return result.slots.filter((slot) => allowed?.has(slot.id) && a.has(key(slot)) && b.has(key(slot))).sort((a,b) => a.date.localeCompare(b.date) || a.startsAt.localeCompare(b.startsAt) || a.resourceName.localeCompare(b.resourceName));
+  return result.slots
+    .filter(
+      (slot) => allowed?.has(slot.id) && a.has(key(slot)) && b.has(key(slot)),
+    )
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.startsAt.localeCompare(b.startsAt) ||
+        a.resourceName.localeCompare(b.resourceName),
+    );
 }
 
 export function changeLabAssignment(
@@ -223,8 +244,13 @@ export function changeLabAssignment(
   matchId: string,
   slotId: string | null,
 ) {
-  if (!result.matches.some((match) => match.id === matchId)) throw new Error("Rencontre simulée inconnue.");
-  if (slotId !== null && !labCommonSlots(result, matchId).some((slot) => slot.id === slotId)) throw new Error("Créneau hors tournoi ou hors disponibilités communes.");
+  if (!result.matches.some((match) => match.id === matchId))
+    throw new Error("Rencontre simulée inconnue.");
+  if (
+    slotId !== null &&
+    !labCommonSlots(result, matchId).some((slot) => slot.id === slotId)
+  )
+    throw new Error("Créneau hors tournoi ou hors disponibilités communes.");
   const assignments = [
     ...result.proposal.assignments.filter((entry) => entry.matchId !== matchId),
     ...(slotId === null ? [] : [{ matchId, slotId }]),
