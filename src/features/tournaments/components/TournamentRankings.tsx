@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type {
   TournamentGeneralRankingTeam,
   TournamentGeneralRankings,
@@ -9,6 +10,8 @@ type Props = {
   rankings: TournamentRankingsPayload;
   generalRankings?: TournamentGeneralRankings | null;
   compact?: boolean;
+  adminView?: boolean;
+  qualifiedTeamIds?: ReadonlySet<string>;
 };
 
 const numberFormatter = new Intl.NumberFormat("fr-FR", {
@@ -36,7 +39,12 @@ export function TournamentRankings({
   rankings,
   generalRankings = null,
   compact = false,
+  adminView = false,
+  qualifiedTeamIds,
 }: Props) {
+  const [selectedSeries, setSelectedSeries] = useState("");
+  const [rankingView, setRankingView] = useState<"all" | "general" | "pools">("all");
+  const filteredSeries = rankings.series.filter((series) => !adminView || !selectedSeries || series.id === selectedSeries);
   const generalRankingTitle =
     generalRankings?.rankingMode === "points_per_match"
       ? "Pts / partie"
@@ -48,21 +56,30 @@ export function TournamentRankings({
 
   return (
     <section
-      className={`tournament-rankings${compact ? " tournament-rankings--compact" : ""}`}
+      className={`tournament-rankings${compact ? " tournament-rankings--compact" : ""}${adminView ? " tournament-rankings--admin" : ""}`}
     >
       <div className="tournament-rankings__heading">
         <div>
-          <p>Ranking Engine</p>
+          <p>{adminView ? "Suivi sportif" : "Ranking Engine"}</p>
           <h2>Classements du tournoi</h2>
         </div>
         <span>Résultats validés uniquement</span>
       </div>
 
+      {adminView && (
+        <div className="ranking-admin-filters">
+          <label>Série<select value={selectedSeries} onChange={(event) => setSelectedSeries(event.target.value)}><option value="">Toutes les séries</option>{rankings.series.map((series) => <option key={series.id} value={series.id}>{series.name}</option>)}</select></label>
+          <div className="ranking-admin-views" aria-label="Type de classement">
+            {([["all","Tous"],["pools","Par poule"],["general","Général"]] as const).map(([id,label]) => <button key={id} type="button" disabled={id === "general" && !generalRankings} aria-pressed={rankingView === id} onClick={() => setRankingView(id)}>{label}</button>)}
+          </div>
+          {!generalRankings && <small>Classement général non disponible dans cette vue.</small>}
+        </div>
+      )}
       {rankings.series.length === 0 ? (
         <p className="tournament-rankings__empty">Aucune poule publiée.</p>
       ) : (
         <div className="tournament-rankings__series">
-          {rankings.series.map((series) => {
+          {filteredSeries.map((series) => {
             const generalSeries = generalRankings?.series.find(
               (item) => item.id === series.id,
             );
@@ -70,8 +87,13 @@ export function TournamentRankings({
             return (
               <section className="tournament-ranking-series" key={series.id}>
                 <h3>{series.name}</h3>
+                {adminView && (() => {
+                  const total = series.pools.reduce((sum,pool) => sum + pool.totalMatches,0);
+                  const validated = series.pools.reduce((sum,pool) => sum + pool.validatedMatches,0);
+                  return <div className="ranking-admin-progress"><progress value={validated} max={Math.max(total,1)} aria-label={`Résultats validés — ${series.name}`} /><span>{validated}/{total} résultats · {total > 0 && validated === total ? "Poules terminées" : "Classement provisoire"}</span>{generalSeries?.cutoffTie && <strong>Égalité au seuil de qualification</strong>}</div>;
+                })()}
                 <div className="tournament-ranking-series__pools">
-                  {generalSeries && generalRankings && (
+                  {generalSeries && generalRankings && (!adminView || rankingView !== "pools") && (
                     <article className="tournament-ranking-pool">
                       <header>
                         <strong>Classement général</strong>
@@ -100,7 +122,7 @@ export function TournamentRankings({
                           </thead>
                           <tbody>
                             {generalSeries.teams.map((team) => (
-                              <tr key={team.teamId}>
+                              <tr key={team.teamId} data-qualification={adminView ? qualifiedTeamIds?.has(team.teamId) ? "qualified" : team.qualificationStatus : undefined}>
                                 <td>
                                   <strong>{team.position}</strong>
                                   {team.isTied && (
@@ -112,7 +134,7 @@ export function TournamentRankings({
                                     </span>
                                   )}
                                 </td>
-                                <th scope="row">{team.teamLabel}</th>
+                                <th scope="row">{team.teamLabel}{adminView && (qualifiedTeamIds?.has(team.teamId) ? <small className="ranking-qualification">Qualifié dans le tableau simulé</small> : team.qualificationStatus === "provisional_qualifier" ? <small className="ranking-qualification">Place qualificative provisoire</small> : team.qualificationStatus === "cutoff_tie" ? <small className="ranking-qualification">Qualification indécise</small> : null)}</th>
                                 <td>{team.poolNumber}</td>
                                 <td>{team.matchesPlayed}</td>
                                 <td>{team.wins}</td>
@@ -136,7 +158,7 @@ export function TournamentRankings({
                     </article>
                   )}
 
-                  {series.pools.map((pool) => (
+                  {(!adminView || rankingView !== "general") && series.pools.map((pool) => (
                     <article className="tournament-ranking-pool" key={pool.id}>
                       <header>
                         <strong>Poule {pool.number}</strong>
