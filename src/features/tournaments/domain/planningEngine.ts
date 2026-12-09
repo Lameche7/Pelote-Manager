@@ -1054,10 +1054,105 @@ export const generatePlanningProposal = ({
         if (proposalIsBetter(fallback, best)) best = fallback;
       }
     }
+    // Repair the complete fallback as well: move a match away from an
+    // overloaded week or swap two occupied slots, accepting only a strict
+    // decrease in weekly excess and preserving every scheduled fixture.
+    let equityBudget = 3000;
+    for (
+      let pass = 0;
+      pass < 40 && equityBudget > 0 && (best.quality.weeklyExcess ?? 0) > 0;
+      pass++
+    ) {
+      const assignments = best.assignments;
+      const occupied = new Map(
+        assignments.map((entry) => [entry.slotId, entry]),
+      );
+      const weekLoads = new Map<string, number>();
+      const key = (id: string, slot: PlanningSlot) =>
+        JSON.stringify([id, planningWeekKey(slot.date)]);
+      for (const entry of assignments) {
+        const match = matchById.get(entry.matchId)!;
+        const slot = slotById.get(entry.slotId)!;
+        for (const id of matchTeams(match)) {
+          const k = key(id, slot);
+          weekLoads.set(k, (weekLoads.get(k) ?? 0) + 1);
+        }
+      }
+      const canEdit = createPlanningEditCheck({
+        matches,
+        slots,
+        availability,
+        minimumRestMinutes,
+        allowedSlotIdsByMatch,
+        playerIdsByTeam,
+        assignments,
+      });
+      let improved: PlanningProposal | undefined;
+      search: for (const entry of assignments) {
+        const match = matchById.get(entry.matchId)!;
+        const current = slotById.get(entry.slotId)!;
+        if (
+          !matchTeams(match).some(
+            (id) => (weekLoads.get(key(id, current)) ?? 0) > 1,
+          )
+        )
+          continue;
+        const candidates = (compatibleSlots.get(match.id) ?? [])
+          .filter(
+            (slot) => planningWeekKey(slot.date) !== planningWeekKey(current.date),
+          )
+          .sort((a, b) => Number(occupied.has(a.id)) - Number(occupied.has(b.id)));
+        for (const slot of candidates) {
+          if (--equityBudget < 0) break search;
+          const other = occupied.get(slot.id);
+          const removed = new Set([entry.matchId]);
+          const replacements = [{ matchId: entry.matchId, slotId: slot.id }];
+          if (other) {
+            removed.add(other.matchId);
+            replacements.push({
+              matchId: other.matchId,
+              slotId: current.id,
+            });
+          }
+          // Check weekly deltas locally before the more expensive validation.
+          const deltas = new Map<string, number>();
+          const adjust = (assignment: PlanningAssignment, delta: number) => {
+            const m = matchById.get(assignment.matchId)!;
+            const candidateSlot = slotById.get(assignment.slotId)!;
+            for (const id of matchTeams(m)) {
+              const k = key(id, candidateSlot);
+              deltas.set(k, (deltas.get(k) ?? 0) + delta);
+            }
+          };
+          adjust(entry, -1);
+          if (other) adjust(other, -1);
+          for (const replacement of replacements) adjust(replacement, 1);
+          let delta = 0;
+          for (const [k, change] of deltas) {
+            const before = weekLoads.get(k) ?? 0;
+            delta += Math.max(0, before + change - 1) - Math.max(0, before - 1);
+          }
+          if (delta >= 0 || !canEdit(removed, replacements)) continue;
+          const candidate = proposalFrom([
+            ...assignments.filter((item) => !removed.has(item.matchId)),
+            ...replacements,
+          ]);
+          if (proposalIsBetter(candidate, best)) {
+            improved = candidate;
+            break search;
+          }
+        }
+      }
+      if (!improved) break;
+      best = improved;
+    }
     best = {
       ...best,
       weeklySearch: {
-        strictScheduled: strict.assignments.length,
+        strictScheduled:
+          best.quality.weeklyExcess === 0
+            ? Math.max(strict.assignments.length, best.assignments.length)
+            : strict.assignments.length,
         totalMatches: matches.length,
         unavoidableTeamIds,
         strictAttempts,
