@@ -1,4 +1,8 @@
-import { PlanningLabFinals, type LabFinalConfig, type LabFinalSession } from "./PlanningLabFinals";
+import {
+  PlanningLabFinals,
+  type LabFinalConfig,
+  type LabFinalSession,
+} from "./PlanningLabFinals";
 import { useState } from "react";
 import { TournamentRankings } from "@/features/tournaments/components/TournamentRankings";
 import type { TournamentSportingRules } from "../services/tournamentAdminService";
@@ -31,7 +35,9 @@ export function PlanningLabResults({
   view: "results" | "rankings" | "finals";
 }) {
   const [scores, setScores] = useState<Record<string, Score>>({});
-  const [finalSessions, setFinalSessions] = useState<Record<string, LabFinalSession>>({});
+  const [finalSessions, setFinalSessions] = useState<
+    Record<string, LabFinalSession>
+  >({});
   const [editing, setEditing] = useState("");
   const [tournamentId, setTournamentId] = useState("");
   const [remainingOnly, setRemainingOnly] = useState(true);
@@ -82,29 +88,47 @@ export function PlanningLabResults({
     return (
       <section className="admin-card planning-lab__publication">
         <h2>Phases finales simulées</h2>
-        <p>Les tableaux et les résultats sont fictifs. Toute modification d’un score de poule réinitialise les tableaux finaux du laboratoire.</p>
+        <p>
+          Les tableaux et les résultats sont fictifs. Toute modification d’un
+          score de poule réinitialise les tableaux finaux du laboratoire.
+        </p>
         {[...result.poolsByTournament].map(([id, pools]) => {
           const rules = rulesByTournament.get(id);
-          if (!rules) return <p key={id}>Règlement indisponible : {tournamentNames.get(id)}</p>;
-          const ranking = rankLabPools(pools, result.matches, scores, id, teamLabels, rules);
+          if (!rules)
+            return (
+              <p key={id}>Règlement indisponible : {tournamentNames.get(id)}</p>
+            );
+          const ranking = rankLabPools(
+            pools,
+            result.matches,
+            scores,
+            id,
+            teamLabels,
+            rules,
+          );
           return (
             <section key={id}>
               <h3>{tournamentNames.get(id)}</h3>
               {ranking.generalSeries.map((series) => (
                 <details key={series.id}>
-                  <summary>{seriesNames.get(series.id) ?? "Série"} · {series.validatedMatches}/{series.totalMatches} scores</summary>
+                  <summary>
+                    {seriesNames.get(series.id) ?? "Série"} ·{" "}
+                    {series.validatedMatches}/{series.totalMatches} scores
+                  </summary>
                   <PlanningLabFinals
                     ranking={ranking}
                     seriesId={series.id}
                     rules={rules}
                     config={finalConfigs.get(series.id)}
                     session={finalSessions[series.id]}
-                    onChange={(session) => setFinalSessions((current) => {
-                      const next = { ...current };
-                      if (session) next[series.id] = session;
-                      else delete next[series.id];
-                      return next;
-                    })}
+                    onChange={(session) =>
+                      setFinalSessions((current) => {
+                        const next = { ...current };
+                        if (session) next[series.id] = session;
+                        else delete next[series.id];
+                        return next;
+                      })
+                    }
                   />
                 </details>
               ))}
