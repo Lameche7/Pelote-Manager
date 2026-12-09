@@ -26,6 +26,24 @@ export type PlanningLabTournament = {
   minimumRestMinutes?: number;
 };
 
+// Test the edited composition without persisting it. All other tournaments
+// retain their last saved composition. No pool generation is performed here.
+export function selectLabTestPools(
+  saved: readonly { tournamentId: string; pools: PoolDraft[] }[],
+  draft: { tournamentId: string; pools: PoolDraft[]; dirty: boolean } | null,
+) {
+  return new Map(
+    saved.map(({ tournamentId, pools }) => [
+      tournamentId,
+      structuredClone(
+        draft?.dirty && draft.tournamentId === tournamentId
+          ? draft.pools
+          : pools,
+      ),
+    ]),
+  );
+}
+
 export function simulatePlanningLab(
   tournaments: readonly PlanningLabTournament[],
   options: {

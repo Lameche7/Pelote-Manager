@@ -7,6 +7,7 @@ import {
 } from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
 import {
   assertLabPublicationReady,
+  selectLabTestPools,
   calculateLabScore,
   generateLabScore,
   rankLabPools,
@@ -576,4 +577,66 @@ test("la programmation finale simultanée interdit deux parties au même joueur"
   const result = scheduleLabFinals(sources, brackets);
   assert.equal(result.assignments.length, 1);
   assert.equal(result.unscheduledMatchIds.length, 1);
+});
+
+test("le test utilise le brouillon échangé sans modifier les compositions enregistrées", () => {
+  const slots = Array.from({ length: 8 }, (_, index) =>
+    slot(
+      String(index),
+      "court",
+      String(10 + index) + ":00",
+      String(11 + index) + ":00",
+    ),
+  );
+  const first = tournament("a", "trinquet", slots);
+  const second = tournament("b", "mur", slots);
+  const series = first.pools.series[0];
+  const extra = ["d", "e", "f"].map((suffix) => ({
+    id: "a" + suffix,
+    seriesId: series.id,
+    clubNames: [],
+  }));
+  series.teams.push(...extra);
+  first.pools.poolSizesBySeries = { [series.id]: [3, 3] };
+  first.availability.push(...extra.map((team) => ({ teamId: team.id, slots })));
+  const initial = simulatePlanningLab([first, second], {
+    rounds: 1,
+    iterations: 3,
+  });
+  const saved = [...initial.poolsByTournament].map(([tournamentId, pools]) => ({
+    tournamentId,
+    pools,
+  }));
+  const original = structuredClone(saved);
+  const draft = structuredClone(saved[0].pools);
+  const left = draft[0].teams[0].teamId;
+  const right = draft[1].teams[0].teamId;
+  draft[0].teams[0].teamId = right;
+  draft[1].teams[0].teamId = left;
+  const selected = selectLabTestPools(saved, {
+    tournamentId: "a",
+    pools: draft,
+    dirty: true,
+  });
+  const result = simulatePlanningLab([first, second], {
+    fixedPoolsByTournament: selected,
+    rounds: 1,
+    iterations: 3,
+  });
+  assert.deepEqual(result.poolsByTournament.get("a"), draft);
+  assert.deepEqual(result.poolsByTournament.get("b"), saved[1].pools);
+  assert.deepEqual(saved, original);
+  assert.notEqual(selected.get("a"), draft);
+  assert.deepEqual(
+    selectLabTestPools(saved, {
+      tournamentId: "a",
+      pools: draft,
+      dirty: false,
+    }).get("a"),
+    saved[0].pools,
+  );
+  assert.throws(
+    () => assertLabPublicationReady(result, initial.poolsByTournament),
+    /complet|changé/,
+  );
 });
