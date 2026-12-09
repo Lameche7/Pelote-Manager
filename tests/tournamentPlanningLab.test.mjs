@@ -5,7 +5,10 @@ import {
   generatePlanningProposal,
   validatePlanning,
 } from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
-import { assertLabPublicationReady, simulatePlanningLab } from "../.test-dist/src/features/tournaments/domain/planningLab.js";
+import {
+  assertLabPublicationReady,
+  simulatePlanningLab,
+} from "../.test-dist/src/features/tournaments/domain/planningLab.js";
 
 const slot = (id, resourceId, startsAt, endsAt) => ({
   id,
@@ -230,7 +233,10 @@ test("la publication fictive exige le planning complet des poules validées", ()
   });
   assert.equal(result.proposal.assignments.length, 3);
   assert.doesNotThrow(() =>
-    assertLabPublicationReady(result, structuredClone(result.poolsByTournament)),
+    assertLabPublicationReady(
+      result,
+      structuredClone(result.poolsByTournament),
+    ),
   );
   const stale = structuredClone(result.poolsByTournament);
   stale.get("a")[0].teams.reverse();
