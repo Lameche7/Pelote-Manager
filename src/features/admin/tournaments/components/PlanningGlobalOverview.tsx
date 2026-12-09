@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { ROUTES } from "@/shared/config/routes";
 import {
@@ -113,9 +113,9 @@ export function PlanningGlobalOverview({
     return () => { active = false; };
   }, [tournaments, currentId, scopedClubId, selectedOnly]);
 
-  const official = publishedWorkspaces.filter((item) =>
+  const official = useMemo(() => publishedWorkspaces.filter((item) =>
     selectedOnly ? item.id === selectedId : showHistory || !["completed", "archived"].includes(item.status),
-  );
+  ), [publishedWorkspaces, selectedOnly, selectedId, showHistory]);
   const rows = useMemo(() => {
     const saved = other.flatMap((item) => provisionalRows(item, item.planning));
     const local = currentWorkspace && (!selectedOnly || currentWorkspace.tournament.id === selectedId)
@@ -176,10 +176,10 @@ export function PlanningGlobalOverview({
         <section key={date} className="planning-global__day">
           <h3>{dateLabel(date)}</h3>
           {visible.filter((row) => row.date === date).map((row) => (
-            <article key={row.tournamentId + ":" + row.id} className="planning-global__match" data-state={row.state}>
+            <article key={row.tournamentId + ":" + row.id} className="planning-global__match" data-state={row.state} style={row.color && /^#[0-9a-f]{6}$/i.test(row.color) ? ({ "--planning-global-series": row.color } as CSSProperties) : undefined}>
               <div><strong>{row.startsAt} – {row.endsAt}</strong><small>{row.installation}</small></div>
               <div><small>{row.tournamentName} · {row.series}{row.phase ? " · " + row.phase : ""}</small><strong>{row.teamA} — {row.teamB}</strong><small>{row.state === "published" ? "Publié" : "Provisoire · non publié"}</small></div>
-              {row.state === "published" ? <div className="planning-global__match-actions"><Link to={resultsPath(row.id)}>Résultat</Link><Link to={reportsPath(row.id)}>Report</Link></div> : <button type="button" onClick={() => onOpenTournament(row.tournamentId)}>Ouvrir le tournoi</button>}
+              {row.state === "published" ? <div className="planning-global__match-actions"><Link to={resultsPath(row.id)} onClick={(event) => {if (currentDirty && !window.confirm("Les modifications du planning ne sont pas enregistrées. Quitter cet écran ?")) event.preventDefault();}}>Résultat</Link><Link to={reportsPath(row.id)} onClick={(event) => {if (currentDirty && !window.confirm("Les modifications du planning ne sont pas enregistrées. Quitter cet écran ?")) event.preventDefault();}}>Report</Link></div> : <button type="button" onClick={() => onOpenTournament(row.tournamentId)}>Ouvrir le tournoi</button>}
             </article>
           ))}
         </section>
