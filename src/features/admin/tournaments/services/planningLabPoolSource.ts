@@ -101,7 +101,9 @@ export function createPlanningLabPoolSource(
     async reopen(id) {
       const workspace = requireWorkspace(id);
       if (workspace.tournament.status !== "pools_validated") {
-        throw new Error("Seules les poules simulées validées sont réouvrables.");
+        throw new Error(
+          "Seules les poules simulées validées sont réouvrables.",
+        );
       }
       workspace.tournament.status = "pools_generated";
       onChanged();
