@@ -21,6 +21,8 @@ import {
 } from "../services/planningLabService";
 import {
   assertLabPublicationReady,
+  inspectLabPublication,
+  type LabPublicationWorkspace,
   selectLabTestPools,
   type simulatePlanningLab,
   type PlanningLabTournament,
@@ -92,6 +94,10 @@ export function SuperAdminPlanningLabPage({
   const cancelCalculation = useRef<(() => void) | null>(null);
   const [error, setError] = useState("");
   const [planningError, setPlanningError] = useState("");
+  const [publicationError, setPublicationError] = useState("");
+  const [publicationWorkspaces, setPublicationWorkspaces] = useState<
+    LabPublicationWorkspace[]
+  >([]);
   const [activeDraft, setActiveDraft] = useState<LabPoolDraft | null>(null);
   const draftRef = useRef<LabPoolDraft | null>(null);
   const onDraftChange = useCallback((draft: LabPoolDraft | null) => {
@@ -106,6 +112,7 @@ export function SuperAdminPlanningLabPage({
       setResult(null);
       setPublishedResult(null);
       setPlanningError("");
+      setPublicationError("");
     }
   }, []);
 
@@ -194,6 +201,8 @@ export function SuperAdminPlanningLabPage({
     draftRef.current = null;
     setActiveDraft(null);
     setPlanningError("");
+    setPublicationError("");
+    setPublicationWorkspaces([]);
     setView("dashboard");
     setError("");
   };
@@ -277,11 +286,38 @@ export function SuperAdminPlanningLabPage({
         ...item.pools,
         pools: simulation?.poolsByTournament.get(item.input.id) ?? [],
       }));
+      setPublicationWorkspaces(
+        simulatedWorkspaces.map((workspace) => ({
+          tournamentId: workspace.tournament.id,
+          name: workspace.tournament.name,
+          status: workspace.pools.length
+            ? "pools_generated"
+            : "registrations_closed",
+          pools: workspace.pools,
+        })),
+      );
       setPoolSource(
-        createPlanningLabPoolSource(tournaments, simulatedWorkspaces, () => {
-          setResult(null);
-          setPublishedResult(null);
-        }),
+        createPlanningLabPoolSource(
+          tournaments,
+          simulatedWorkspaces,
+          (changed) => {
+            setPublicationWorkspaces((current) =>
+              current.map((item) =>
+                item.tournamentId === changed.tournamentId ? changed : item,
+              ),
+            );
+            setResult((current) =>
+              current &&
+              JSON.stringify(
+                current.poolsByTournament.get(changed.tournamentId),
+              ) === JSON.stringify(changed.pools)
+                ? current
+                : null,
+            );
+            setPublishedResult(null);
+            setPublicationError("");
+          },
+        ),
       );
       setSnapshots(loaded);
       setResult(simulation);
@@ -308,6 +344,7 @@ export function SuperAdminPlanningLabPage({
     setView("planning");
     setBusy(true);
     setPlanningError("");
+    setPublicationError("");
     setError("");
     setResult(null);
     setPublishedResult(null);
@@ -351,26 +388,35 @@ export function SuperAdminPlanningLabPage({
     }
   };
 
+  const publicationCheck = inspectLabPublication(
+    result,
+    publicationWorkspaces,
+    activeDraft,
+  );
+
   const publishSimulation = async () => {
-    if (!result || !poolSource || busy || published) return;
-    if (draftRef.current?.dirty) {
-      setError(
-        "Enregistrez puis validez les modifications de poules avant publication fictive.",
-      );
+    if (!result || !poolSource || busy || published || !publicationCheck.ready)
       return;
-    }
     setBusy(true);
-    setError("");
+    setPublicationError("");
     try {
       const workspaces = await Promise.all(
         snapshots.map((snapshot) => poolSource.get(snapshot.input.id)),
       );
-      if (
-        workspaces.some(
-          (workspace) => workspace.tournament.status !== "pools_validated",
-        )
-      ) {
-        throw new Error("Validez les poules de chaque tournoi simulé.");
+      const check = inspectLabPublication(
+        result,
+        workspaces.map((workspace) => ({
+          tournamentId: workspace.tournament.id,
+          name: workspace.tournament.name,
+          status: workspace.tournament.status,
+          pools: workspace.pools,
+        })),
+        draftRef.current,
+      );
+      if (!check.ready) {
+        throw new Error(
+          "Les conditions de publication ne sont plus remplies. Vérifiez les poules et le planning.",
+        );
       }
       assertLabPublicationReady(
         result,
@@ -384,7 +430,7 @@ export function SuperAdminPlanningLabPage({
       setPublishedResult(result);
       setView("publication");
     } catch (reason) {
-      setError(
+      setPublicationError(
         reason instanceof Error
           ? reason.message
           : "Publication fictive impossible.",
@@ -600,13 +646,137 @@ export function SuperAdminPlanningLabPage({
                   : "Planning non publié dans le laboratoire"}
               </p>
               {!published && (
-                <button
-                  type="button"
-                  disabled={busy || !result}
-                  onClick={() => void publishSimulation()}
-                >
-                  Simuler la publication
-                </button>
+                <>
+                  <div className="planning-lab__publication-checks">
+                    <h3>Contrôles avant publication</h3>
+                    {publicationCheck.pools.map((pool) => (
+                      <div
+                        key={pool.tournamentId}
+                        className="planning-lab__check"
+                        data-ready={pool.validated && !pool.dirty}
+                      >
+                        <span
+                          className="planning-lab__check-icon"
+                          aria-hidden="true"
+                        >
+                          {pool.validated && !pool.dirty ? "✓" : "!"}
+                        </span>
+                        <div>
+                          <strong>{pool.name}</strong>
+                          <small>
+                            {pool.dirty
+                              ? "Modifications non enregistrées : enregistrez puis validez les poules."
+                              : pool.validated
+                                ? "Poules enregistrées et validées."
+                                : pool.pools.length
+                                  ? "Poules non validées : enregistrez si nécessaire puis validez."
+                                  : "Aucune poule : générez une composition."}
+                          </small>
+                        </div>
+                        {(!pool.validated || pool.dirty) && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setView("pools")}
+                          >
+                            Aller aux poules
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {[
+                      {
+                        id: "complete",
+                        ok: publicationCheck.complete,
+                        label: result
+                          ? `${publicationCheck.scheduledCount}/${publicationCheck.totalCount} parties programmées`
+                          : "Aucun planning calculé",
+                        detail: publicationCheck.complete
+                          ? "Toutes les rencontres sont placées."
+                          : "Calculez un planning complet pour la composition actuelle.",
+                      },
+                      {
+                        id: "coherent",
+                        ok: publicationCheck.coherent,
+                        label: "Cohérence du planning",
+                        detail: publicationCheck.coherent
+                          ? "Aucun conflit détecté par le contrôle du moteur."
+                          : "Un planning vérifié est nécessaire.",
+                      },
+                      {
+                        id: "composition",
+                        ok: publicationCheck.compositionMatches,
+                        label: "Composition des poules conforme",
+                        detail: publicationCheck.compositionMatches
+                          ? "Le planning correspond aux poules enregistrées."
+                          : "Enregistrez la composition retenue puis recalculez si nécessaire.",
+                      },
+                    ].map((check) => (
+                      <div
+                        key={check.id}
+                        className="planning-lab__check"
+                        data-ready={check.ok}
+                      >
+                        <span
+                          className="planning-lab__check-icon"
+                          aria-hidden="true"
+                        >
+                          {check.ok ? "✓" : "!"}
+                        </span>
+                        <div>
+                          <strong>{check.label}</strong>
+                          <small>{check.detail}</small>
+                        </div>
+                        {!check.ok && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setView("planning")}
+                          >
+                            Voir la programmation
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {unidentified > 0 && (
+                    <p
+                      className="planning-lab__publication-warning"
+                      role="status"
+                    >
+                      {unidentified} équipe(s) avec des identités incomplètes :
+                      le contrôle des conflits de joueurs ne peut pas être
+                      exhaustif.
+                    </p>
+                  )}
+                  {activeDraft?.pending && (
+                    <p role="status">
+                      Une opération sur les poules est en cours.
+                    </p>
+                  )}
+                  {publicationError && (
+                    <p className="planning-lab__publication-error" role="alert">
+                      {publicationError}
+                    </p>
+                  )}
+                  <p
+                    className="planning-lab__publication-status"
+                    data-ready={publicationCheck.ready}
+                    role="status"
+                  >
+                    {publicationCheck.ready
+                      ? "Planning prêt à être publié fictivement."
+                      : "Publication impossible : corrigez les conditions signalées ci-dessus."}
+                  </p>
+                  <button
+                    className="planning-lab__publish-button"
+                    type="button"
+                    disabled={busy || !publicationCheck.ready}
+                    onClick={() => void publishSimulation()}
+                  >
+                    {busy ? "Contrôle en cours…" : "Simuler la publication"}
+                  </button>
+                </>
               )}
               {published && (
                 <>

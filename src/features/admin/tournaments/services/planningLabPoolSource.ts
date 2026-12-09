@@ -1,13 +1,14 @@
 import type { PoolWorkspaceSource } from "../pages/AdminTournamentPoolsPage";
 import type { TournamentPoolWorkspace } from "./adminTournamentPoolService";
 import type { TournamentSummary } from "./tournamentAdminService";
+import type { LabPublicationWorkspace } from "@/features/tournaments/domain/planningLab";
 import type { PoolDraft } from "@/features/tournaments/domain/poolEngine";
 
 // This adapter owns only memory. Never import a live service here.
 export function createPlanningLabPoolSource(
   summaries: readonly TournamentSummary[],
   workspaces: readonly TournamentPoolWorkspace[],
-  onChanged: () => void,
+  onChanged: (workspace: LabPublicationWorkspace) => void,
 ): PoolWorkspaceSource {
   const local = new Map(
     workspaces.map((workspace) => [
@@ -30,6 +31,14 @@ export function createPlanningLabPoolSource(
     if (!workspace) throw new Error("Tournoi absent de la simulation.");
     return workspace;
   };
+
+  const notifyChanged = (workspace: TournamentPoolWorkspace) =>
+    onChanged({
+      tournamentId: workspace.tournament.id,
+      name: workspace.tournament.name,
+      status: workspace.tournament.status,
+      pools: structuredClone(workspace.pools),
+    });
 
   const assertComposition = (
     workspace: TournamentPoolWorkspace,
@@ -87,7 +96,7 @@ export function createPlanningLabPoolSource(
       assertComposition(workspace, pools);
       workspace.pools = structuredClone(pools);
       workspace.tournament.status = "pools_generated";
-      onChanged();
+      notifyChanged(workspace);
     },
     async validate(id) {
       const workspace = requireWorkspace(id);
@@ -96,7 +105,7 @@ export function createPlanningLabPoolSource(
       }
       assertComposition(workspace, workspace.pools);
       workspace.tournament.status = "pools_validated";
-      onChanged();
+      notifyChanged(workspace);
     },
     async reopen(id) {
       const workspace = requireWorkspace(id);
@@ -106,7 +115,7 @@ export function createPlanningLabPoolSource(
         );
       }
       workspace.tournament.status = "pools_generated";
-      onChanged();
+      notifyChanged(workspace);
     },
   };
 }

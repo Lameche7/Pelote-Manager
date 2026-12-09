@@ -7,6 +7,7 @@ import {
 } from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
 import {
   assertLabPublicationReady,
+  inspectLabPublication,
   selectLabTestPools,
   calculateLabScore,
   generateLabScore,
@@ -639,4 +640,63 @@ test("le test utilise le brouillon échangé sans modifier les compositions enre
     () => assertLabPublicationReady(result, initial.poolsByTournament),
     /complet|changé/,
   );
+});
+
+test("la publication indique chaque condition manquante sans effacer le calcul", () => {
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+  ];
+  const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
+    rounds: 1,
+    iterations: 3,
+  });
+  const workspace = {
+    tournamentId: "a",
+    name: "Trinquet",
+    status: "pools_generated",
+    pools: structuredClone(result.poolsByTournament.get("a")),
+  };
+  const unvalidated = inspectLabPublication(result, [workspace], null);
+  assert.equal(unvalidated.complete, true);
+  assert.equal(unvalidated.coherent, true);
+  assert.equal(unvalidated.compositionMatches, true);
+  assert.equal(unvalidated.pools[0].validated, false);
+  assert.equal(unvalidated.ready, false);
+
+  const validated = { ...workspace, status: "pools_validated" };
+  assert.equal(inspectLabPublication(result, [validated], null).ready, true);
+  assert.equal(
+    inspectLabPublication(result, [validated], {
+      tournamentId: "a",
+      dirty: true,
+    }).ready,
+    false,
+  );
+  assert.equal(
+    inspectLabPublication(result, [validated], {
+      tournamentId: "a",
+      dirty: false,
+      pending: true,
+    }).ready,
+    false,
+  );
+  const stale = structuredClone(validated);
+  stale.pools[0].teams.reverse();
+  assert.equal(
+    inspectLabPublication(result, [stale], null).compositionMatches,
+    false,
+  );
+  const missing = inspectLabPublication(null, [validated], null);
+  assert.equal(missing.complete, false);
+  assert.equal(missing.ready, false);
+  assert.equal(missing.pools[0].validated, true);
+  assert.equal(inspectLabPublication(result, [], null).ready, false);
+  const incomplete = structuredClone(result);
+  incomplete.proposal.assignments.pop();
+  const partial = inspectLabPublication(incomplete, [validated], null);
+  assert.equal(partial.scheduledCount, 2);
+  assert.equal(partial.totalCount, 3);
+  assert.equal(partial.ready, false);
 });

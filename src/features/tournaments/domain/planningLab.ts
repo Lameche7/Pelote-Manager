@@ -202,33 +202,85 @@ export function simulatePlanningLab(
   return best;
 }
 
+export type LabPublicationWorkspace = {
+  tournamentId: string;
+  name: string;
+  status: string;
+  pools: PoolDraft[];
+};
+
+function inspectLabPlanning(
+  result: ReturnType<typeof simulatePlanningLab> | null,
+  poolsByTournament: ReadonlyMap<string, readonly PoolDraft[]>,
+) {
+  const matchIds = new Set(result?.matches.map((match) => match.id) ?? []);
+  const scheduled = new Set(
+    result?.proposal.assignments.map((entry) => entry.matchId) ?? [],
+  );
+  const complete = Boolean(
+    result &&
+    matchIds.size > 0 &&
+    matchIds.size === result.matches.length &&
+    result.proposal.unscheduledMatchIds.length === 0 &&
+    result.proposal.assignments.length === matchIds.size &&
+    scheduled.size === matchIds.size &&
+    [...matchIds].every((id) => scheduled.has(id)),
+  );
+  const coherent = result?.validation.valid === true;
+  const compositionMatches = Boolean(
+    result &&
+    poolsByTournament.size === result.poolsByTournament.size &&
+    [...poolsByTournament].every(
+      ([id, pools]) =>
+        JSON.stringify(pools) ===
+        JSON.stringify(result.poolsByTournament.get(id)),
+    ),
+  );
+  return {
+    complete,
+    coherent,
+    compositionMatches,
+    scheduledCount: [...matchIds].filter((id) => scheduled.has(id)).length,
+    totalCount: matchIds.size,
+  };
+}
+
+export function inspectLabPublication(
+  result: ReturnType<typeof simulatePlanningLab> | null,
+  workspaces: readonly LabPublicationWorkspace[],
+  draft: { tournamentId: string; dirty: boolean; pending?: boolean } | null,
+) {
+  const pools = workspaces.map((workspace) => ({
+    ...workspace,
+    validated:
+      workspace.status === "pools_validated" && workspace.pools.length > 0,
+    dirty: draft?.tournamentId === workspace.tournamentId && draft.dirty,
+  }));
+  const planning = inspectLabPlanning(
+    result,
+    new Map(
+      workspaces.map((workspace) => [workspace.tournamentId, workspace.pools]),
+    ),
+  );
+  const ready =
+    pools.length > 0 &&
+    pools.every((pool) => pool.validated && !pool.dirty) &&
+    !draft?.pending &&
+    planning.complete &&
+    planning.coherent &&
+    planning.compositionMatches;
+  return { pools, ...planning, ready };
+}
+
 export function assertLabPublicationReady(
   result: ReturnType<typeof simulatePlanningLab>,
   validatedPools: ReadonlyMap<string, readonly PoolDraft[]>,
 ) {
-  const matchIds = new Set(result.matches.map((match) => match.id));
-  const scheduled = new Set(
-    result.proposal.assignments.map((entry) => entry.matchId),
-  );
-  if (
-    !result.validation.valid ||
-    matchIds.size === 0 ||
-    matchIds.size !== result.matches.length ||
-    result.proposal.unscheduledMatchIds.length > 0 ||
-    result.proposal.assignments.length !== matchIds.size ||
-    scheduled.size !== matchIds.size ||
-    [...matchIds].some((id) => !scheduled.has(id))
-  ) {
+  const check = inspectLabPlanning(result, validatedPools);
+  if (!check.complete || !check.coherent) {
     throw new Error("Le planning simulé doit être complet et cohérent.");
   }
-  if (
-    validatedPools.size !== result.poolsByTournament.size ||
-    [...validatedPools].some(
-      ([id, pools]) =>
-        JSON.stringify(pools) !==
-        JSON.stringify(result.poolsByTournament.get(id)),
-    )
-  ) {
+  if (!check.compositionMatches) {
     throw new Error("Les poules validées ont changé. Recalculez le planning.");
   }
 }
