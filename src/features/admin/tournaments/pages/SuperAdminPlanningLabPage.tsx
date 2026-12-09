@@ -1111,6 +1111,14 @@ export function SuperAdminPlanningLabPage({
               Horaires tardifs (21 h et après) : {exclusivelyLateTeams.length}{" "}
               équipe(s) jouant toutes leurs parties tard
             </summary>
+            {result.proposal.lateHourComparison && (
+              <p>
+                Avant optimisation : {result.proposal.lateHourComparison.before}{" "}
+                · Après optimisation : {result.proposal.lateHourComparison.after}{" "}
+                équipe(s). Comparaison sur la même composition de poules, sans
+                modifier le nombre de rencontres placées.
+              </p>
+            )}
             <p>
               Seules les équipes ayant au moins deux parties et dont toutes les
               rencontres sont placées sont comptées ici. Les disponibilités et
