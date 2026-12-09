@@ -1344,13 +1344,15 @@ export function TournamentPoolsWorkspace({
                                   ))}
                                   <div className="admin-tournament-pool-team__indicators">
                                     <span className="admin-tournament-pool-team__availability">
-                                      {team.poolAvailabilityCount} disponibilités
+                                      {team.poolAvailabilityCount}{" "}
+                                      disponibilités
                                     </span>
                                     {availabilityRisk !== "normal" && (
                                       <span className="admin-tournament-pool-team__risk">
                                         {availabilityRisk === "danger"
                                           ? "0 créneau commun"
-                                          : minimum + " créneau(x) commun(s) min."}
+                                          : minimum +
+                                            " créneau(x) commun(s) min."}
                                       </span>
                                     )}
                                     {selectedTeamId === assignment.teamId && (
@@ -1411,7 +1413,9 @@ export function TournamentPoolsWorkspace({
                                 open={!compact}
                               >
                                 <summary>
-                                  Créneaux communs{minimum !== undefined && ` · min. ${minimum}`}
+                                  Créneaux communs
+                                  {minimum !== undefined &&
+                                    ` · min. ${minimum}`}
                                 </summary>
                                 <div className="admin-tournament-pool-team__compatibility">
                                   {opponents.map((opponent) => (
