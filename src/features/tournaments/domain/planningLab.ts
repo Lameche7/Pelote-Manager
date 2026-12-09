@@ -178,3 +178,33 @@ export function simulatePlanningLab(
   }
   return best;
 }
+
+export function assertLabPublicationReady(
+  result: ReturnType<typeof simulatePlanningLab>,
+  validatedPools: ReadonlyMap<string, readonly PoolDraft[]>,
+) {
+  const matchIds = new Set(result.matches.map((match) => match.id));
+  const scheduled = new Set(
+    result.proposal.assignments.map((entry) => entry.matchId),
+  );
+  if (
+    !result.validation.valid ||
+    matchIds.size === 0 ||
+    matchIds.size !== result.matches.length ||
+    result.proposal.unscheduledMatchIds.length > 0 ||
+    result.proposal.assignments.length !== matchIds.size ||
+    scheduled.size !== matchIds.size ||
+    [...matchIds].some((id) => !scheduled.has(id))
+  ) {
+    throw new Error("Le planning simulé doit être complet et cohérent.");
+  }
+  if (
+    validatedPools.size !== result.poolsByTournament.size ||
+    [...validatedPools].some(
+      ([id, pools]) =>
+        JSON.stringify(pools) !== JSON.stringify(result.poolsByTournament.get(id)),
+    )
+  ) {
+    throw new Error("Les poules validées ont changé. Recalculez le planning.");
+  }
+}
