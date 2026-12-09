@@ -1,7 +1,10 @@
 import { supabase } from "@/infrastructure/supabase/client";
 import { mapPlanningWorkspace } from "./adminTournamentPlanningService";
 import { mapPoolWorkspace } from "./adminTournamentPoolService";
-import type { LabFinalAvailability, PlanningLabTournament } from "@/features/tournaments/domain/planningLab";
+import type {
+  LabFinalAvailability,
+  PlanningLabTournament,
+} from "@/features/tournaments/domain/planningLab";
 
 export async function loadPlanningLabTournament(
   clubId: string,
