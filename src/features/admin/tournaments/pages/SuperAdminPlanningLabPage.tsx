@@ -11,6 +11,9 @@ import type {
   TournamentSportingRules,
 } from "../services/tournamentAdminService";
 import { PlanningLabResults } from "../components/PlanningLabResults";
+import type { LabFinalConfig } from "../components/PlanningLabFinals";
+import { tournamentQualificationAdminService } from "../services/tournamentQualificationAdminService";
+import { tournamentFinalStageAdminService } from "../services/tournamentFinalStageAdminService";
 import { loadPlanningLabTournament } from "../services/planningLabService";
 import {
   assertLabPublicationReady,
@@ -58,6 +61,7 @@ export function SuperAdminPlanningLabPage({
   const [sportingRules, setSportingRules] = useState<
     ReadonlyMap<string, TournamentSportingRules>
   >(new Map());
+  const [finalConfigs, setFinalConfigs] = useState<ReadonlyMap<string, LabFinalConfig>>(new Map());
   const [view, setView] = useState<
     | "dashboard"
     | "teams"
@@ -66,6 +70,7 @@ export function SuperAdminPlanningLabPage({
     | "publication"
     | "results"
     | "rankings"
+    | "finals"
   >("dashboard");
   const [poolSource, setPoolSource] = useState<PoolWorkspaceSource | null>(
     null,
@@ -149,6 +154,7 @@ export function SuperAdminPlanningLabPage({
   const reset = () => {
     setSnapshots([]);
     setSportingRules(new Map());
+    setFinalConfigs(new Map());
     setResult(null);
     setPublishedResult(null);
     setPublicationDate("");
@@ -186,6 +192,20 @@ export function SuperAdminPlanningLabPage({
           ),
         ),
       );
+      const configs = await Promise.all(loaded.map(async (item) => {
+        const [shape, state] = await Promise.allSettled([
+          tournamentQualificationAdminService.getShape(item.input.id),
+          tournamentFinalStageAdminService.getState(item.input.id),
+        ]);
+        return item.pools.series.map((series) => [
+          series.id,
+          {
+            count: shape.status === "fulfilled" ? shape.value.find((row) => row.seriesId === series.id)?.qualifierCount ?? 0 : 0,
+            crossPools: state.status === "fulfilled" ? state.value.series.find((row) => row.seriesId === series.id)?.crossPools ?? null : null,
+          },
+        ] as const);
+      }));
+      setFinalConfigs(new Map(configs.flat()));
       let simulation: Simulation | null = null;
       if (calculate) {
         setStage("Calcul expérimental des poules et du planning…");
@@ -419,6 +439,7 @@ export function SuperAdminPlanningLabPage({
                 ["publication", "Publication"],
                 ["results", "Résultats"],
                 ["rankings", "Classements"],
+                ["finals", "Phases finales"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -579,7 +600,7 @@ export function SuperAdminPlanningLabPage({
               )}
             </div>
           )}
-          {(view === "results" || view === "rankings") && !published && (
+          {(view === "results" || view === "rankings" || view === "finals") && !published && (
             <div className="admin-card">
               <h2>Résultats simulés</h2>
               <p>
@@ -589,10 +610,11 @@ export function SuperAdminPlanningLabPage({
             </div>
           )}
           {published && result && (
-            <div hidden={view !== "results" && view !== "rankings"}>
+            <div hidden={view !== "results" && view !== "rankings" && view !== "finals"}>
               <PlanningLabResults
                 result={result}
-                view={view === "rankings" ? "rankings" : "results"}
+                view={view === "finals" ? "finals" : view === "rankings" ? "rankings" : "results"}
+                finalConfigs={finalConfigs}
                 seriesNames={
                   new Map(
                     snapshots.flatMap((snapshot) =>
