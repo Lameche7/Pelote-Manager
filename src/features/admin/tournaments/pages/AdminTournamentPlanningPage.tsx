@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { ROUTES } from "@/shared/config/routes";
+import { PlanningGlobalOverview } from "../components/PlanningGlobalOverview";
 import { Printer, CalendarDays, AlertTriangle, CheckCircle2, ListChecks, WandSparkles, Save } from "lucide-react";
 import {
   adminTournamentPlanningService,
@@ -100,6 +103,15 @@ export function AdminTournamentPlanningPage({
 }: {
   scopedClubId?: string;
 } = {}) {
+  const location = useLocation();
+  const [globalView, setGlobalView] = useState(false);
+  const routeWithClub = (path: string, matchId?: string) => {
+    const query = new URLSearchParams();
+    const club = new URLSearchParams(location.search).get("club");
+    if (club) query.set("club", club);
+    if (matchId) query.set("match", matchId);
+    return path + (query.size ? "?" + query.toString() : "");
+  };
   const tournamentService = useMemo(
     () =>
       scopedClubId
@@ -380,8 +392,15 @@ export function AdminTournamentPlanningPage({
     seriesColors[seriesId] ?? seriesById.get(seriesId)?.color ?? "#2563EB";
 
   const chooseTournament = async (id: string) => {
-    if (!id || id === selectedId) return;
+    if (!id) return;
+    if (id === selectedId) {
+      setGlobalView(false);
+      setPanel("calendar");
+      return;
+    }
     if ((dirty || colorsDirty) && !window.confirm("Les modifications non enregistrées de ce tournoi seront perdues. Continuer ?")) return;
+    setGlobalView(false);
+    setPanel("calendar");
     setSelectedId(id);
     setWorkspace(null);
     setAssignments([]);
@@ -901,6 +920,7 @@ export function AdminTournamentPlanningPage({
           <button
             type="button"
             disabled={
+              globalView ||
               !selectedPrintWorkspace ||
               printing ||
               selectedPrintWorkspace.matches.length === 0
@@ -912,7 +932,7 @@ export function AdminTournamentPlanningPage({
           </button>
           <button
             type="button"
-            disabled={!workspace || saving}
+            disabled={globalView || !workspace || saving}
             onClick={generate}
           >
             <WandSparkles aria-hidden="true" />
@@ -924,6 +944,7 @@ export function AdminTournamentPlanningPage({
             className="admin-tournament-planning__primary"
             type="button"
             disabled={
+              globalView ||
               !workspace ||
               saving ||
               !complete ||
@@ -937,11 +958,38 @@ export function AdminTournamentPlanningPage({
         </div>
       </div>
 
+      <div className="admin-card planning-scope">
+        <div className="planning-workspace-tabs" aria-label="Périmètre du planning">
+          <button type="button" aria-pressed={!globalView} disabled={loading || saving} onClick={() => setGlobalView(false)}>Tournoi sélectionné</button>
+          <button type="button" aria-pressed={globalView} disabled={loading || saving} onClick={() => {setSelectedMatchId(null);setGlobalView(true);}}>Tous les tournois</button>
+        </div>
+        <div className="planning-shortcuts">
+          <Link to={routeWithClub(ROUTES.adminTournamentPools)}>Poules</Link>
+          <Link to={routeWithClub(ROUTES.adminTournamentReschedules)}>Reports</Link>
+          <Link to={routeWithClub(ROUTES.adminTournamentResults)}>Résultats</Link>
+          {!scopedClubId && <Link to={routeWithClub(ROUTES.adminTournamentPublication)}>Publication</Link>}
+        </div>
+      </div>
       {loading && (
         <div className="admin-card">Chargement du Planning Engine…</div>
       )}
+      {!loading && (globalView || (!workspace && selectedPrintWorkspace)) && (
+        <PlanningGlobalOverview
+          key={globalView ? "all" : selectedId}
+          tournaments={tournaments}
+          publishedWorkspaces={printWorkspaces}
+          currentWorkspace={workspace}
+          currentAssignments={assignments}
+          currentDirty={dirty}
+          scopedClubId={scopedClubId}
+          selectedOnly={!globalView}
+          selectedId={selectedId}
+          resultsPath={(matchId) => routeWithClub(ROUTES.adminTournamentResults, matchId)}
+          onOpenTournament={(id) => void chooseTournament(id)}
+        />
+      )}
 
-      {workspace && !loading && (
+      {workspace && !loading && !globalView && (
         <>
           <div className="admin-tournament-planning__metrics">
             {[
