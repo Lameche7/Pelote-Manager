@@ -635,8 +635,7 @@ const improveLateHourEquity = (
     );
   };
   const countAllLate = (assignments: PlanningAssignment[]) =>
-    [...inspect(assignments).values()].filter((stats) => stats.allLate)
-      .length;
+    [...inspect(assignments).values()].filter((stats) => stats.allLate).length;
   const before = countAllLate(initial);
   let assignments = initial;
   let checks = 0;
