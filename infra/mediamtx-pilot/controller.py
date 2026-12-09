@@ -1,8 +1,6 @@
 """Single-camera Pilotoki relay. Private control plane, no shell execution."""
-import datetime
 import hmac
 import json
-import os
 import re
 import secrets
 import subprocess
@@ -66,13 +64,55 @@ def ffmpeg_args(path, destination):
     ]
 
 
-def camera_ready(path):
+def read_path(path):
     try:
         with urllib.request.urlopen("http://127.0.0.1:9997/v3/paths/get/" + path, timeout=3) as reply:
-            data = json.load(reply)
+            return json.load(reply)
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return {}
+        raise
+
+
+def camera_ready(path):
+    try:
+        data = read_path(path)
         return data.get("online") is True and data.get("available") is True
     except (OSError, ValueError):
         return False
+
+
+def disconnect_camera(path):
+    # The control API is bound to the shared container loopback only.
+    data = read_path(path)
+    source = data.get("source") or {}
+    if source.get("type") == "webRTCSession":
+        session_id = source.get("id")
+        if not isinstance(session_id, str) or not UUID.fullmatch(session_id):
+            raise ValueError("invalid session identity")
+        request = urllib.request.Request(
+            "http://127.0.0.1:9997/v3/webrtcsessions/kick/" + session_id,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=3):
+                pass
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+
+
+def expire_loop():
+    while True:
+        time.sleep(5)
+        with LOCK:
+            if SESSION and expired(SESSION, time.time()):
+                stop_process(SESSION)
+                try:
+                    disconnect_camera(SESSION["path"])
+                except (OSError, ValueError):
+                    # Fail closed for new publishers, retry cleanup on next tick.
+                    pass
 
 
 def stop_process(session):
@@ -146,8 +186,9 @@ def control(data):
             return 200, status(SESSION)
         if action == "release":
             stop_process(SESSION)
-            # Revoke the path before a later reservation can reuse this video ID.
-            # The next reservation always has a fresh random path, even after restart.
+            # Reject further auth while disconnecting the existing publisher.
+            SESSION["deadline"] = now
+            disconnect_camera(SESSION["path"])
             SESSION = None
             return 200, {"reserved": False, "cameraReady": False, "relayRunning": False, "relayFailed": False}
         return 400, {"error": "invalid action"}
@@ -185,8 +226,7 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     if not authorize(data, SESSION, time.time()):
                         return self.reply(403, {})
-                    deadline = datetime.datetime.fromtimestamp(SESSION["deadline"], datetime.timezone.utc)
-                    return self.reply(200, {"expireAt": deadline.isoformat().replace("+00:00", "Z")})
+                    return self.reply(200, {})
             code, result = control(data)
             return self.reply(code, result)
         except (ValueError, TypeError):
@@ -198,4 +238,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if len(CONTROL_TOKEN) < 48:
         raise SystemExit("Missing strong control token")
+    threading.Thread(target=expire_loop, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8765), Handler).serve_forever()
