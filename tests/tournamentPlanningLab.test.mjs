@@ -7,6 +7,8 @@ import {
 } from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
 import {
   assertLabPublicationReady,
+  labCommonSlots,
+  changeLabAssignment,
   inspectLabPublication,
   selectLabTestPools,
   calculateLabScore,
@@ -699,4 +701,63 @@ test("la publication indique chaque condition manquante sans effacer le calcul",
   assert.equal(partial.scheduledCount, 2);
   assert.equal(partial.totalCount, 3);
   assert.equal(partial.ready, false);
+});
+
+test("les déplacements manuels du laboratoire préservent les contraintes et la composition", () => {
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+    slot("4", "court", "20:00", "21:00"),
+    slot("5", "court", "21:00", "22:00"),
+    slot("6", "court", "22:00", "23:00"),
+  ];
+  const inputs = [
+    tournament("a", "trinquet", slots),
+    tournament("b", "mur", slots),
+  ];
+  const result = simulatePlanningLab(inputs, { rounds: 2, iterations: 10 });
+  assert.equal(result.proposal.assignments.length, 6);
+  const match = result.matches.find(
+    (item) => item.teamAId === "aa" || item.teamBId === "aa",
+  );
+  const other = result.matches.find(
+    (item) => item.teamAId === "ba" || item.teamBId === "ba",
+  );
+  const original = result.proposal.assignments.find(
+    (entry) => entry.matchId === match.id,
+  );
+  const otherAssignment = result.proposal.assignments.find(
+    (entry) => entry.matchId === other.id,
+  );
+  const otherSlot = result.slots.find(
+    (item) => item.id === otherAssignment.slotId,
+  );
+  assert.throws(
+    () => changeLabAssignment(result, match.id, otherSlot.id),
+    /hors tournoi/,
+  );
+  const overlapping = labCommonSlots(result, match.id).find(
+    (item) => item.startsAt === otherSlot.startsAt,
+  );
+  assert.throws(
+    () => changeLabAssignment(result, match.id, overlapping.id),
+    /conflit/,
+  );
+  const removed = changeLabAssignment(result, match.id, null);
+  assert.equal(removed.proposal.assignments.length, 5);
+  assert.equal(removed.proposal.unscheduledMatchIds.includes(match.id), true);
+  assert.equal(removed.proposal.quality.scheduledMatches, 5);
+  assert.throws(
+    () => assertLabPublicationReady(removed, result.poolsByTournament),
+    /complet/,
+  );
+  assert.equal(result.proposal.assignments.length, 6);
+  const restored = changeLabAssignment(removed, match.id, original.slotId);
+  assert.equal(restored.validation.valid, true);
+  assert.equal(restored.proposal.quality.scheduledMatches, 6);
+  assert.deepEqual(restored.poolsByTournament, result.poolsByTournament);
+  assert.doesNotThrow(() =>
+    assertLabPublicationReady(restored, result.poolsByTournament),
+  );
 });
