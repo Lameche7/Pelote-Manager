@@ -118,18 +118,43 @@ const clubMetricLabel = (
     ? "Clubs parfaitement répartis"
     : `Max ${maxTeamsPerClub} équipes d’un même club · ${duplicatePairCount} rapprochement${duplicatePairCount > 1 ? "s" : ""}`;
 
+export type PoolWorkspaceSource = {
+  list: () => Promise<TournamentSummary[]>;
+  get: (id: string) => Promise<TournamentPoolWorkspace>;
+  save: (id: string, pools: PoolDraft[]) => Promise<unknown>;
+  validate: (id: string) => Promise<unknown>;
+  reopen: (id: string) => Promise<unknown>;
+};
+
 export function AdminTournamentPoolsPage({
   scopedClubId,
 }: {
   scopedClubId?: string;
 } = {}) {
-  const tournamentService = useMemo(
-    () =>
-      scopedClubId
-        ? createPlatformTournamentAdminService(scopedClubId)
-        : tournamentAdminService,
-    [scopedClubId],
-  );
+  const source = useMemo<PoolWorkspaceSource>(() => {
+    const tournamentService = scopedClubId
+      ? createPlatformTournamentAdminService(scopedClubId)
+      : tournamentAdminService;
+    return {
+      list: () => tournamentService.list(),
+      get: (id) => adminTournamentPoolService.get(id, scopedClubId),
+      save: (id, pools) =>
+        adminTournamentPoolService.save(id, pools, scopedClubId),
+      validate: (id) => adminTournamentPoolService.validate(id, scopedClubId),
+      reopen: (id) => adminTournamentPoolService.reopen(id, scopedClubId),
+    };
+  }, [scopedClubId]);
+
+  return <TournamentPoolsWorkspace source={source} />;
+}
+
+export function TournamentPoolsWorkspace({
+  source,
+  simulation = false,
+}: {
+  source: PoolWorkspaceSource;
+  simulation?: boolean;
+}) {
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [workspace, setWorkspace] = useState<TournamentPoolWorkspace | null>(
@@ -180,8 +205,8 @@ export function AdminTournamentPoolsPage({
 
   const refresh = async (tournamentId: string) => {
     const [items, loaded] = await Promise.all([
-      tournamentService.list(),
-      adminTournamentPoolService.get(tournamentId, scopedClubId),
+      source.list(),
+      source.get(tournamentId),
     ]);
     setTournaments(items);
     hydrate(loaded);
@@ -189,7 +214,7 @@ export function AdminTournamentPoolsPage({
 
   useEffect(() => {
     let active = true;
-    tournamentService
+    source
       .list()
       .then(async (items) => {
         if (!active) return;
@@ -204,10 +229,7 @@ export function AdminTournamentPoolsPage({
           ) ?? items[0];
         if (!preferred) return;
         setSelectedId(preferred.id);
-        const loaded = await adminTournamentPoolService.get(
-          preferred.id,
-          scopedClubId,
-        );
+        const loaded = await source.get(preferred.id);
         if (active) hydrate(loaded);
       })
       .catch((loadError: unknown) => {
@@ -225,7 +247,7 @@ export function AdminTournamentPoolsPage({
     return () => {
       active = false;
     };
-  }, [tournamentService, scopedClubId]);
+  }, [source]);
 
   const teamById = useMemo(
     () => new Map((workspace?.teams ?? []).map((team) => [team.id, team])),
@@ -323,7 +345,7 @@ export function AdminTournamentPoolsPage({
       return;
     }
     const doc = printWindow.document;
-    doc.title = `Pilotoki - Poules - ${workspace.tournament.name}`;
+    doc.title = `Pilotoki - ${simulation ? "SIMULATION - " : ""}Poules - ${workspace.tournament.name}`;
     const style = doc.createElement("style");
     style.textContent = `
       @page { size: A4 portrait; margin: 12mm; }
@@ -339,7 +361,7 @@ export function AdminTournamentPoolsPage({
     `;
     doc.head.appendChild(style);
     const heading = doc.createElement("h1");
-    heading.textContent = workspace.tournament.name;
+    heading.textContent = `${simulation ? "SIMULATION — " : ""}${workspace.tournament.name}`;
     doc.body.appendChild(heading);
     const status = doc.createElement("p");
     status.textContent = dirty
@@ -406,7 +428,7 @@ export function AdminTournamentPoolsPage({
     setError("");
     setMessage("");
     try {
-      const loaded = await adminTournamentPoolService.get(id, scopedClubId);
+      const loaded = await source.get(id);
       hydrate(loaded);
     } catch (loadError) {
       setError(
@@ -541,11 +563,7 @@ export function AdminTournamentPoolsPage({
     setError("");
     setMessage("");
     try {
-      await adminTournamentPoolService.save(
-        workspace.tournament.id,
-        pools,
-        scopedClubId,
-      );
+      await source.save(workspace.tournament.id, pools);
       await refresh(workspace.tournament.id);
       setMessage("Composition des poules enregistrée.");
     } catch (saveError) {
@@ -579,10 +597,7 @@ export function AdminTournamentPoolsPage({
     setError("");
     setMessage("");
     try {
-      await adminTournamentPoolService.validate(
-        workspace.tournament.id,
-        scopedClubId,
-      );
+      await source.validate(workspace.tournament.id);
       await refresh(workspace.tournament.id);
       setMessage(
         "Poules validées. Elles restent réouvrables avant le planning.",
@@ -604,10 +619,7 @@ export function AdminTournamentPoolsPage({
     setError("");
     setMessage("");
     try {
-      await adminTournamentPoolService.reopen(
-        workspace.tournament.id,
-        scopedClubId,
-      );
+      await source.reopen(workspace.tournament.id);
       await refresh(workspace.tournament.id);
       setMessage(
         "Poules rouvertes : vous pouvez les modifier ou les régénérer.",
@@ -667,7 +679,7 @@ export function AdminTournamentPoolsPage({
       <header className="admin-page__header admin-tournament-pools__heading">
         <div>
           <p className="admin-page__eyebrow">Tournois</p>
-          <h1>Poules</h1>
+          <h1>{simulation ? "Poules simulées" : "Poules"}</h1>
           <p className="admin-page__lead">
             Le moteur privilégie les poules de 4, puis répartit au mieux les
             clubs et optimise les disponibilités. L’administrateur peut imposer

@@ -1,4 +1,8 @@
 import {
+  buildFinalStagePlan,
+  type FinalStageSeedSource,
+} from "./finalStageEngine.js";
+import {
   generateOptimizedPools,
   type GeneratePoolOptions,
   type PoolDraft,
@@ -7,6 +11,7 @@ import {
   buildRoundRobinMatches,
   generatePlanningProposal,
   validatePlanning,
+  type PlanningAssignment,
   type PlanningMatch,
   type PlanningSlot,
   type TeamPlanningAvailability,
@@ -23,7 +28,12 @@ export type PlanningLabTournament = {
 
 export function simulatePlanningLab(
   tournaments: readonly PlanningLabTournament[],
-  options: { rounds?: number; iterations?: number; random?: () => number } = {},
+  options: {
+    rounds?: number;
+    iterations?: number;
+    random?: () => number;
+    fixedPoolsByTournament?: ReadonlyMap<string, readonly PoolDraft[]>;
+  } = {},
 ) {
   if (
     tournaments.length === 0 ||
@@ -73,10 +83,37 @@ export function simulatePlanningLab(
     const allowedSlotIdsByMatch = new Map<string, ReadonlySet<string>>();
     const matches: PlanningMatch[] = [];
     for (const tournament of tournaments) {
-      const pools = generateOptimizedPools({
-        ...tournament.pools,
-        ...(options.random ? { random: options.random } : {}),
-      });
+      const fixedPools = options.fixedPoolsByTournament?.get(tournament.id);
+      if (options.fixedPoolsByTournament && !fixedPools) {
+        throw new Error("Composition simulée manquante pour un tournoi.");
+      }
+      const pools = fixedPools
+        ? fixedPools.map((pool) => ({
+            ...pool,
+            teams: pool.teams.map((team) => ({ ...team })),
+          }))
+        : generateOptimizedPools({
+            ...tournament.pools,
+            ...(options.random ? { random: options.random } : {}),
+          });
+      const seriesByTeam = new Map(
+        tournament.pools.series.flatMap((series) =>
+          series.teams.map((team) => [team.id, series.id] as const),
+        ),
+      );
+      if (
+        new Set(pools.map((pool) => pool.key)).size !== pools.length ||
+        pools.some(
+          (pool) =>
+            pool.teams.length < 3 ||
+            pool.teams.length > 6 ||
+            pool.teams.some(
+              (team) => seriesByTeam.get(team.teamId) !== pool.seriesId,
+            ),
+        )
+      ) {
+        throw new Error("Composition simulée incohérente.");
+      }
       const expected = tournament.pools.series.flatMap((series) =>
         series.teams.map((team) => team.id),
       );
@@ -145,4 +182,739 @@ export function simulatePlanningLab(
     }
   }
   return best;
+}
+
+export function assertLabPublicationReady(
+  result: ReturnType<typeof simulatePlanningLab>,
+  validatedPools: ReadonlyMap<string, readonly PoolDraft[]>,
+) {
+  const matchIds = new Set(result.matches.map((match) => match.id));
+  const scheduled = new Set(
+    result.proposal.assignments.map((entry) => entry.matchId),
+  );
+  if (
+    !result.validation.valid ||
+    matchIds.size === 0 ||
+    matchIds.size !== result.matches.length ||
+    result.proposal.unscheduledMatchIds.length > 0 ||
+    result.proposal.assignments.length !== matchIds.size ||
+    scheduled.size !== matchIds.size ||
+    [...matchIds].some((id) => !scheduled.has(id))
+  ) {
+    throw new Error("Le planning simulé doit être complet et cohérent.");
+  }
+  if (
+    validatedPools.size !== result.poolsByTournament.size ||
+    [...validatedPools].some(
+      ([id, pools]) =>
+        JSON.stringify(pools) !==
+        JSON.stringify(result.poolsByTournament.get(id)),
+    )
+  ) {
+    throw new Error("Les poules validées ont changé. Recalculez le planning.");
+  }
+}
+
+export type LabScoreRules = {
+  matchFormat: "single_game" | "best_of_three_sets";
+  singleGamePoints: number;
+  mainSetPoints: number;
+  decidingSetPoints: number;
+  baseWinPoints: number;
+  baseLossPoints: number;
+  offensiveBonusPoints: number;
+  defensiveBonusPoints: number;
+  offensiveBonusMargin: number;
+  defensiveBonusMargin: number;
+};
+
+export type LabScore = { sets: { teamA: number; teamB: number }[] };
+
+export function calculateLabScore(rules: LabScoreRules, score: LabScore) {
+  const count = score.sets.length;
+  const single = rules.matchFormat === "single_game";
+  if ((single && count !== 1) || (!single && (count < 2 || count > 3))) {
+    throw new Error("Nombre de manches incompatible avec le règlement.");
+  }
+  let teamASets = 0;
+  let teamBSets = 0;
+  let teamAPoints = 0;
+  let teamBPoints = 0;
+  for (const [index, set] of score.sets.entries()) {
+    const target = single
+      ? rules.singleGamePoints
+      : index < 2
+        ? rules.mainSetPoints
+        : rules.decidingSetPoints;
+    if (
+      !Number.isInteger(target) ||
+      target <= 0 ||
+      !Number.isInteger(set.teamA) ||
+      !Number.isInteger(set.teamB) ||
+      Math.min(set.teamA, set.teamB) < 0 ||
+      Math.max(set.teamA, set.teamB) !== target ||
+      set.teamA === set.teamB
+    ) {
+      throw new Error(
+        "Le vainqueur de chaque manche doit atteindre exactement la cible.",
+      );
+    }
+    if (set.teamA > set.teamB) teamASets++;
+    else teamBSets++;
+    teamAPoints += set.teamA;
+    teamBPoints += set.teamB;
+  }
+  if (
+    !single &&
+    (Math.max(teamASets, teamBSets) !== 2 ||
+      (count === 3 &&
+        score.sets[0].teamA > score.sets[0].teamB ===
+          score.sets[1].teamA > score.sets[1].teamB))
+  ) {
+    throw new Error(
+      "La troisième manche n’est autorisée qu’après une manche gagnée de chaque côté.",
+    );
+  }
+  const winner = teamASets > teamBSets ? "a" : "b";
+  const margin = Math.abs(teamAPoints - teamBPoints);
+  const winPoints =
+    rules.baseWinPoints +
+    ((single ? margin >= rules.offensiveBonusMargin : count === 2)
+      ? rules.offensiveBonusPoints
+      : 0);
+  const lossPoints =
+    rules.baseLossPoints +
+    ((single ? margin <= rules.defensiveBonusMargin : count === 3)
+      ? rules.defensiveBonusPoints
+      : 0);
+  return {
+    score: structuredClone(score),
+    winner,
+    teamASets,
+    teamBSets,
+    teamAPoints,
+    teamBPoints,
+    teamARankingPoints: winner === "a" ? winPoints : lossPoints,
+    teamBRankingPoints: winner === "b" ? winPoints : lossPoints,
+  };
+}
+
+export function generateLabScore(
+  rules: LabScoreRules,
+  random = Math.random,
+): LabScore {
+  const setFor = (target: number, aWins: boolean) => {
+    if (!Number.isInteger(target) || target <= 0)
+      throw new Error("Cible de points invalide.");
+    const losing = Math.min(
+      target - 1,
+      Math.max(0, Math.floor(random() * target)),
+    );
+    return aWins
+      ? { teamA: target, teamB: losing }
+      : { teamA: losing, teamB: target };
+  };
+  const aWins = random() < 0.5;
+  if (rules.matchFormat === "single_game") {
+    return { sets: [setFor(rules.singleGamePoints, aWins)] };
+  }
+  const first = random() < 0.5;
+  const deciding = random() < 0.5;
+  return {
+    sets: [
+      setFor(rules.mainSetPoints, first),
+      setFor(rules.mainSetPoints, deciding ? !first : first),
+      ...(deciding ? [setFor(rules.decidingSetPoints, aWins)] : []),
+    ],
+  };
+}
+
+type LabRankingRules = {
+  rankingMode: "total_points" | "points_per_match";
+  goalAverageMode: "point_difference" | "point_difference_per_match";
+};
+
+export function rankLabPools(
+  pools: readonly PoolDraft[],
+  matches: readonly PlanningMatch[],
+  scores: Readonly<Record<string, ReturnType<typeof calculateLabScore>>>,
+  tournamentId: string,
+  labels: ReadonlyMap<string, string>,
+  rules: LabRankingRules,
+) {
+  const ratio = (value: number, count: number) => (count ? value / count : 0);
+  const compare = (a: readonly number[], b: readonly number[]) => {
+    for (let index = 0; index < a.length; index++) {
+      if (a[index] !== b[index]) return b[index] - a[index];
+    }
+    return 0;
+  };
+  const rankedPools = pools.map((pool) => {
+    const id = JSON.stringify([tournamentId, pool.key]);
+    const poolMatches = matches.filter((match) => match.poolId === id);
+    const played = poolMatches.filter((match) => scores[match.id]);
+    const teams = pool.teams.map(({ teamId }, displayOrder) => {
+      let wins = 0,
+        losses = 0,
+        rankingPoints = 0,
+        pointsFor = 0,
+        pointsAgainst = 0;
+      for (const match of played) {
+        if (match.teamAId !== teamId && match.teamBId !== teamId) continue;
+        const score = scores[match.id];
+        const a = match.teamAId === teamId;
+        if (score.winner === (a ? "a" : "b")) wins++;
+        else losses++;
+        rankingPoints += a
+          ? score.teamARankingPoints
+          : score.teamBRankingPoints;
+        pointsFor += a ? score.teamAPoints : score.teamBPoints;
+        pointsAgainst += a ? score.teamBPoints : score.teamAPoints;
+      }
+      const matchesPlayed = wins + losses;
+      return {
+        teamId,
+        teamLabel: labels.get(teamId) ?? "Équipe",
+        displayOrder,
+        matchesPlayed,
+        wins,
+        losses,
+        rankingPoints,
+        pointsFor,
+        pointsAgainst,
+        pointDifference: pointsFor - pointsAgainst,
+        rankingValue: rankingPoints,
+        goalAverageValue: pointsFor - pointsAgainst,
+        headToHeadWins: 0,
+        pointsForPerMatch: ratio(pointsFor, matchesPlayed),
+        winPercentage: ratio(wins * 100, matchesPlayed),
+        position: 0,
+        isTied: false,
+        totalMatches: poolMatches.filter(
+          (match) => match.teamAId === teamId || match.teamBId === teamId,
+        ).length,
+        poolNumber: pool.displayOrder + 1,
+      };
+    });
+    for (const team of teams) {
+      team.headToHeadWins = played.filter((match) => {
+        if (match.teamAId !== team.teamId && match.teamBId !== team.teamId)
+          return false;
+        const a = match.teamAId === team.teamId;
+        const opponent = teams.find(
+          (item) => item.teamId === (a ? match.teamBId : match.teamAId),
+        );
+        return (
+          opponent?.rankingPoints === team.rankingPoints &&
+          opponent.pointDifference === team.pointDifference &&
+          scores[match.id].winner === (a ? "a" : "b")
+        );
+      }).length;
+    }
+    const criteria = (team: (typeof teams)[number]) => [
+      team.rankingPoints,
+      team.pointDifference,
+      team.headToHeadWins,
+      team.pointsForPerMatch,
+      team.winPercentage,
+    ];
+    teams.sort(
+      (a, b) =>
+        compare(criteria(a), criteria(b)) ||
+        a.displayOrder - b.displayOrder ||
+        a.teamId.localeCompare(b.teamId),
+    );
+    let position = 0;
+    for (const [index, team] of teams.entries()) {
+      if (
+        index === 0 ||
+        compare(criteria(teams[index - 1]), criteria(team)) !== 0
+      )
+        position++;
+      team.position = position;
+      team.isTied =
+        teams.filter((other) => compare(criteria(team), criteria(other)) === 0)
+          .length > 1;
+    }
+    return {
+      id,
+      seriesId: pool.seriesId,
+      number: pool.displayOrder + 1,
+      totalMatches: poolMatches.length,
+      validatedMatches: played.length,
+      teams,
+    };
+  });
+  const seriesIds = [...new Set(rankedPools.map((pool) => pool.seriesId))];
+  const generalSeries = seriesIds.map((id) => {
+    const seriesPools = rankedPools.filter((pool) => pool.seriesId === id);
+    const teams = seriesPools.flatMap((pool) =>
+      pool.teams.map((team) => ({
+        ...team,
+        poolRank: team.position,
+        rankingValue:
+          rules.rankingMode === "points_per_match"
+            ? ratio(team.rankingPoints, team.matchesPlayed)
+            : team.rankingPoints,
+        goalAverageValue:
+          rules.goalAverageMode === "point_difference_per_match"
+            ? ratio(team.pointDifference, team.matchesPlayed)
+            : team.pointDifference,
+        qualificationStatus: "not_configured" as const,
+      })),
+    );
+    const criteria = (team: (typeof teams)[number]) => [
+      -team.poolRank,
+      team.rankingValue,
+      team.goalAverageValue,
+      team.pointsForPerMatch,
+      team.winPercentage,
+    ];
+    teams.sort(
+      (a, b) =>
+        compare(criteria(a), criteria(b)) ||
+        a.teamLabel.localeCompare(b.teamLabel, "fr") ||
+        a.teamId.localeCompare(b.teamId),
+    );
+    for (const [index, team] of teams.entries()) {
+      team.position = index + 1;
+      team.isTied =
+        teams.filter((other) => compare(criteria(team), criteria(other)) === 0)
+          .length > 1;
+    }
+    return {
+      id,
+      name: "",
+      qualifierCount: 0,
+      totalTeams: teams.length,
+      cutoffTie: false,
+      totalMatches: seriesPools.reduce(
+        (sum, pool) => sum + pool.totalMatches,
+        0,
+      ),
+      validatedMatches: seriesPools.reduce(
+        (sum, pool) => sum + pool.validatedMatches,
+        0,
+      ),
+      teams,
+    };
+  });
+  return { rankedPools, generalSeries };
+}
+
+export function qualifyLabSeries(
+  ranking: ReturnType<typeof rankLabPools>,
+  seriesId: string,
+  count: number,
+  crossPools: boolean,
+) {
+  const series = ranking.generalSeries.find((item) => item.id === seriesId);
+  if (
+    !series ||
+    !series.totalMatches ||
+    series.validatedMatches !== series.totalMatches
+  ) {
+    throw new Error(
+      "Tous les scores de poules de cette série doivent être saisis.",
+    );
+  }
+  if (!Number.isInteger(count) || count < 2 || count > series.teams.length) {
+    throw new Error("Nombre de qualifiés invalide.");
+  }
+  const boundary = series.teams[count - 1];
+  const next = series.teams[count];
+  if (
+    next &&
+    boundary.poolRank === next.poolRank &&
+    boundary.rankingValue === next.rankingValue &&
+    boundary.goalAverageValue === next.goalAverageValue &&
+    boundary.pointsForPerMatch === next.pointsForPerMatch &&
+    boundary.winPercentage === next.winPercentage
+  ) {
+    throw new Error(
+      "Égalité absolue à la limite de qualification : départage requis.",
+    );
+  }
+  if (!crossPools)
+    return series.teams.slice(0, count).map((team, index) => ({
+      seed: index + 1,
+      teamId: team.teamId,
+      teamLabel: team.teamLabel,
+    }));
+  const pools = ranking.rankedPools
+    .filter((pool) => pool.seriesId === seriesId)
+    .sort((a, b) => a.number - b.number);
+  if (
+    ![6, 8].includes(count) ||
+    pools.length !== 2 ||
+    pools.some(
+      (pool, index) =>
+        pool.number !== index + 1 ||
+        pool.teams.length !== count / 2 ||
+        pool.teams.some((team) => team.isTied),
+    )
+  ) {
+    throw new Error(
+      "Le croisement exige deux poules égales, entièrement départagées, de trois ou quatre équipes.",
+    );
+  }
+  return pools
+    .flatMap((pool, index) =>
+      pool.teams.map((team) => ({
+        seed:
+          count === 8
+            ? 2 * team.position - (index === 0 ? 1 : 0)
+            : (index === 0 ? [1, 4, 6] : [2, 3, 5])[team.position - 1],
+        teamId: team.teamId,
+        teamLabel: team.teamLabel,
+      })),
+    )
+    .sort((a, b) => a.seed - b.seed);
+}
+
+export type LabFinalSeed = { seed: number; teamId: string; teamLabel: string };
+export type LabFinalScore = {
+  teamAId: string;
+  teamBId: string;
+  calculated: ReturnType<typeof calculateLabScore>;
+};
+
+export function projectLabFinals(
+  seeds: readonly LabFinalSeed[],
+  crossPools: boolean,
+  scores: Readonly<Record<string, LabFinalScore>>,
+) {
+  const plan = buildFinalStagePlan(seeds.length, crossPools);
+  if (
+    new Set(seeds.map((seed) => seed.seed)).size !== seeds.length ||
+    new Set(seeds.map((seed) => seed.teamId)).size !== seeds.length ||
+    seeds.some(
+      (seed) =>
+        !Number.isInteger(seed.seed) ||
+        seed.seed < 1 ||
+        seed.seed > seeds.length,
+    )
+  ) {
+    throw new Error("Têtes de série incohérentes.");
+  }
+  type Match = {
+    id: string;
+    round: string;
+    dependencies: string[];
+    teamA: LabFinalSeed | null;
+    teamB: LabFinalSeed | null;
+    score: LabFinalScore | null;
+    winner: LabFinalSeed | null;
+  };
+  const matches: Match[] = [];
+  const seed = (number: number) =>
+    seeds.find((item) => item.seed === number) ?? null;
+  const winnerOf = (id: string) =>
+    matches.find((match) => match.id === id)?.winner ?? null;
+  const add = (
+    id: string,
+    round: string,
+    teamA: LabFinalSeed | null,
+    teamB: LabFinalSeed | null,
+    dependencies: string[] = [],
+  ) => {
+    const saved = scores[id];
+    const score =
+      teamA &&
+      teamB &&
+      saved?.teamAId === teamA.teamId &&
+      saved.teamBId === teamB.teamId
+        ? saved
+        : null;
+    const winner = score
+      ? score.calculated.winner === "a"
+        ? teamA
+        : teamB
+      : null;
+    matches.push({ id, round, dependencies, teamA, teamB, score, winner });
+    return id;
+  };
+  for (const match of plan.preliminaryMatches) {
+    add(
+      "0:" + match.matchIndex,
+      "Barrage",
+      seed(match.seedA),
+      seed(match.seedB),
+    );
+  }
+  const resolve = (source: FinalStageSeedSource) =>
+    source.kind === "seed"
+      ? seed(source.seed)
+      : winnerOf("0:" + source.preliminaryMatchIndex);
+  const title = (size: number) =>
+    size === 2
+      ? "Finale"
+      : size === 4
+        ? "Demi-finale"
+        : size === 8
+          ? "Quart de finale"
+          : "1/" + size / 2 + " de finale";
+  let previous = plan.firstRoundMatches.map((match) =>
+    add(
+      "1:" + match.matchIndex,
+      title(plan.mainBracketSize),
+      resolve(match.sideA),
+      resolve(match.sideB),
+      [match.sideA, match.sideB].flatMap((side) =>
+        side.kind === "preliminary_winner"
+          ? ["0:" + side.preliminaryMatchIndex]
+          : [],
+      ),
+    ),
+  );
+  let size = plan.mainBracketSize / 2;
+  let round = 2;
+  while (size >= 2) {
+    const next: string[] = [];
+    for (let index = 0; index < previous.length; index += 2) {
+      next.push(
+        add(
+          round + ":" + (index / 2 + 1),
+          title(size),
+          winnerOf(previous[index]),
+          winnerOf(previous[index + 1]),
+          [previous[index], previous[index + 1]],
+        ),
+      );
+    }
+    previous = next;
+    size /= 2;
+    round++;
+  }
+  return { matches, champion: winnerOf(previous[0]) };
+}
+
+export type LabFinalAvailability = {
+  tournamentId: string;
+  slots: PlanningSlot[];
+  availability: TeamPlanningAvailability[];
+  playerIdsByTeam: ReadonlyMap<string, readonly string[]>;
+  minimumRestMinutes?: number;
+};
+
+export type LabFinalBracket = {
+  tournamentId: string;
+  seriesId: string;
+  seeds: readonly LabFinalSeed[];
+  crossPools: boolean;
+  scores: Readonly<Record<string, LabFinalScore>>;
+};
+
+export function scheduleLabFinals(
+  sources: readonly LabFinalAvailability[],
+  brackets: readonly LabFinalBracket[],
+  existing: readonly PlanningAssignment[] = [],
+  poolSchedule?: Pick<
+    ReturnType<typeof simulatePlanningLab>,
+    "matches" | "slots" | "proposal"
+  >,
+) {
+  const matchKey = (seriesId: string, matchId: string) =>
+    JSON.stringify([seriesId, matchId]);
+  const slots = sources.flatMap((source) =>
+    source.slots.map((slot) => ({
+      ...slot,
+      id: JSON.stringify([source.tournamentId, slot.id]),
+    })),
+  );
+  const slotById = new Map(slots.map((slot) => [slot.id, slot]));
+  const availability = sources.flatMap((source) => source.availability);
+  const playerIdsByTeam = new Map(
+    sources.flatMap((source) => [...source.playerIdsByTeam]),
+  );
+  const minimumRestMinutes = Math.max(
+    0,
+    ...sources.map((source) => source.minimumRestMinutes ?? 0),
+  );
+  const allowedSlotIdsByMatch = new Map<string, ReadonlySet<string>>();
+  const dependencies = new Map<string, string[]>();
+  const matches: PlanningMatch[] = [];
+  for (const bracket of brackets) {
+    const source = sources.find(
+      (item) => item.tournamentId === bracket.tournamentId,
+    );
+    if (!source)
+      throw new Error("Disponibilités de phase finale indisponibles.");
+    const allowed = new Set(
+      source.slots.map((slot) =>
+        JSON.stringify([source.tournamentId, slot.id]),
+      ),
+    );
+    for (const match of projectLabFinals(
+      bracket.seeds,
+      bracket.crossPools,
+      bracket.scores,
+    ).matches) {
+      if (!match.teamA || !match.teamB) continue;
+      const id = matchKey(bracket.seriesId, match.id);
+      matches.push({
+        id,
+        seriesId: bracket.seriesId,
+        poolId: bracket.seriesId,
+        teamAId: match.teamA.teamId,
+        teamBId: match.teamB.teamId,
+        displayOrder: Number(match.id.split(":")[0]),
+      });
+      allowedSlotIdsByMatch.set(id, allowed);
+      dependencies.set(
+        id,
+        match.dependencies.map((dependency) =>
+          matchKey(bracket.seriesId, dependency),
+        ),
+      );
+    }
+  }
+  if (new Set(matches.map((match) => match.id)).size !== matches.length)
+    throw new Error("Tableaux simulés dupliqués.");
+  const constraints = {
+    matches,
+    slots,
+    availability,
+    playerIdsByTeam,
+    minimumRestMinutes,
+    allowedSlotIdsByMatch,
+  };
+  const time = (date: string, clock: string) =>
+    Date.parse(date + "T" + clock.slice(0, 5) + ":00Z") / 60000;
+  const start = (slot: PlanningSlot) => time(slot.date, slot.startsAt);
+  const end = (slot: PlanningSlot) => time(slot.date, slot.endsAt);
+  const assignments = existing.map((entry) => ({ ...entry }));
+  if (!validatePlanning({ ...constraints, assignments }).valid)
+    throw new Error("Créneaux existants devenus incohérents.");
+  const assignmentByMatch = new Map(
+    assignments.map((entry) => [entry.matchId, entry]),
+  );
+  const afterDependencies = (matchId: string, slot: PlanningSlot) =>
+    (dependencies.get(matchId) ?? []).every((dependency) => {
+      const prior = slotById.get(
+        assignmentByMatch.get(dependency)?.slotId ?? "",
+      );
+      return prior && start(slot) >= end(prior) + minimumRestMinutes;
+    });
+  for (const entry of assignments) {
+    if (!afterDependencies(entry.matchId, slotById.get(entry.slotId)!))
+      throw new Error("Ordre des tours existants incohérent.");
+  }
+  const availableByTeam = new Map(
+    availability.map((team) => [
+      team.teamId,
+      new Set(
+        team.slots.map((slot) =>
+          JSON.stringify([slot.date, slot.startsAt, slot.endsAt]),
+        ),
+      ),
+    ]),
+  );
+  const candidates = new Map(
+    matches.map((match) => [
+      match.id,
+      slots
+        .filter((slot) => {
+          const key = JSON.stringify([slot.date, slot.startsAt, slot.endsAt]);
+          return (
+            allowedSlotIdsByMatch.get(match.id)?.has(slot.id) &&
+            availableByTeam.get(match.teamAId)?.has(key) &&
+            availableByTeam.get(match.teamBId)?.has(key)
+          );
+        })
+        .sort((a, b) => start(a) - start(b)),
+    ]),
+  );
+  const ordered = [...matches].sort(
+    (a, b) =>
+      a.displayOrder - b.displayOrder ||
+      (candidates.get(a.id)?.length ?? 0) - (candidates.get(b.id)?.length ?? 0),
+  );
+  const matchById = new Map(matches.map((match) => [match.id, match]));
+  const pairIsValid = (
+    match: PlanningMatch,
+    slot: PlanningSlot,
+    otherMatch: PlanningMatch,
+    otherSlot: PlanningSlot,
+  ) => {
+    const left = [match.teamAId, match.teamBId];
+    const right = [otherMatch.teamAId, otherMatch.teamBId];
+    const rightPlayers = new Set(
+      right.flatMap((team) => [...(playerIdsByTeam.get(team) ?? [])]),
+    );
+    const shared = left.some(
+      (team) =>
+        right.includes(team) ||
+        (playerIdsByTeam.get(team) ?? []).some((player) =>
+          rightPlayers.has(player),
+        ),
+    );
+    const gap = Math.max(
+      start(slot) - end(otherSlot),
+      start(otherSlot) - end(slot),
+    );
+    return (
+      !(slot.resourceId === otherSlot.resourceId && gap < 0) &&
+      !(shared && gap < minimumRestMinutes)
+    );
+  };
+  const poolMatchById = new Map(
+    poolSchedule?.matches.map((match) => [match.id, match]) ?? [],
+  );
+  const poolSlotById = new Map(
+    poolSchedule?.slots.map((slot) => [slot.id, slot]) ?? [],
+  );
+  const againstPoolSchedule = (match: PlanningMatch, slot: PlanningSlot) =>
+    (poolSchedule?.proposal.assignments ?? []).every((entry) => {
+      const otherMatch = poolMatchById.get(entry.matchId);
+      const otherSlot = poolSlotById.get(entry.slotId);
+      if (!otherMatch || !otherSlot)
+        throw new Error("Planning des poules simulées incohérent.");
+      return pairIsValid(match, slot, otherMatch, otherSlot);
+    });
+  for (const entry of assignments) {
+    if (
+      !againstPoolSchedule(
+        matchById.get(entry.matchId)!,
+        slotById.get(entry.slotId)!,
+      )
+    ) {
+      throw new Error(
+        "Un créneau de phase finale est en conflit avec le planning des poules.",
+      );
+    }
+  }
+  for (const match of ordered) {
+    if (assignmentByMatch.has(match.id)) continue;
+    const slot = candidates
+      .get(match.id)
+      ?.find(
+        (candidate) =>
+          afterDependencies(match.id, candidate) &&
+          againstPoolSchedule(match, candidate) &&
+          assignments.every((other) =>
+            pairIsValid(
+              match,
+              candidate,
+              matchById.get(other.matchId)!,
+              slotById.get(other.slotId)!,
+            ),
+          ),
+      );
+    if (!slot) continue;
+    const entry = { matchId: match.id, slotId: slot.id };
+    assignments.push(entry);
+    assignmentByMatch.set(match.id, entry);
+  }
+  if (!validatePlanning({ ...constraints, assignments }).valid)
+    throw new Error(
+      "La programmation des phases finales simulées est incohérente.",
+    );
+  return {
+    assignments,
+    slots,
+    unscheduledMatchIds: matches
+      .filter((match) => !assignmentByMatch.has(match.id))
+      .map((match) => match.id),
+  };
 }

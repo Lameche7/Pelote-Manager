@@ -5,7 +5,16 @@ import {
   generatePlanningProposal,
   validatePlanning,
 } from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
-import { simulatePlanningLab } from "../.test-dist/src/features/tournaments/domain/planningLab.js";
+import {
+  assertLabPublicationReady,
+  calculateLabScore,
+  generateLabScore,
+  rankLabPools,
+  qualifyLabSeries,
+  projectLabFinals,
+  scheduleLabFinals,
+  simulatePlanningLab,
+} from "../.test-dist/src/features/tournaments/domain/planningLab.js";
 
 const slot = (id, resourceId, startsAt, endsAt) => ({
   id,
@@ -163,4 +172,408 @@ test("le laboratoire conserve toutes les equipes et ne modifie pas les entrees",
 test("le laboratoire refuse une selection dupliquee", () => {
   const input = tournament("a", "trinquet", []);
   assert.throws(() => simulatePlanningLab([input, input]), /invalide/);
+});
+
+test("la programmation des poules validées conserve leur composition exacte", () => {
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+  ];
+  const input = tournament("a", "trinquet", slots);
+  const fixed = [
+    {
+      key: "manual-pool",
+      seriesId: "a-series",
+      displayOrder: 0,
+      targetSize: 3,
+      teams: ["ac", "aa", "ab"].map((teamId) => ({ teamId })),
+    },
+  ];
+  const original = JSON.stringify(fixed);
+  const result = simulatePlanningLab([input], {
+    fixedPoolsByTournament: new Map([["a", fixed]]),
+    rounds: 2,
+    iterations: 3,
+  });
+  assert.deepEqual(result.poolsByTournament.get("a"), fixed);
+  assert.notEqual(result.poolsByTournament.get("a"), fixed);
+  assert.equal(JSON.stringify(fixed), original);
+  assert.equal(result.matches.length, 3);
+  assert.equal(result.validation.valid, true);
+});
+
+test("la programmation fixe refuse une composition incomplète ou étrangère", () => {
+  const input = tournament("a", "trinquet", []);
+  assert.throws(
+    () => simulatePlanningLab([input], { fixedPoolsByTournament: new Map() }),
+    /manquante/,
+  );
+  const invalid = [
+    {
+      key: "bad",
+      seriesId: "a-series",
+      displayOrder: 0,
+      targetSize: 3,
+      teams: ["aa", "ab", "outside"].map((teamId) => ({ teamId })),
+    },
+  ];
+  assert.throws(
+    () =>
+      simulatePlanningLab([input], {
+        fixedPoolsByTournament: new Map([["a", invalid]]),
+      }),
+    /incohérente/,
+  );
+});
+
+test("la publication fictive exige le planning complet des poules validées", () => {
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+  ];
+  const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
+    rounds: 2,
+    iterations: 3,
+  });
+  assert.equal(result.proposal.assignments.length, 3);
+  assert.doesNotThrow(() =>
+    assertLabPublicationReady(
+      result,
+      structuredClone(result.poolsByTournament),
+    ),
+  );
+  const stale = structuredClone(result.poolsByTournament);
+  stale.get("a")[0].teams.reverse();
+  assert.throws(() => assertLabPublicationReady(result, stale), /changé/);
+  const incomplete = structuredClone(result);
+  incomplete.proposal.assignments.pop();
+  assert.throws(
+    () => assertLabPublicationReady(incomplete, result.poolsByTournament),
+    /complet/,
+  );
+  const duplicate = structuredClone(result);
+  duplicate.proposal.assignments[1] = duplicate.proposal.assignments[0];
+  assert.throws(
+    () => assertLabPublicationReady(duplicate, result.poolsByTournament),
+    /complet/,
+  );
+});
+
+const scoreRules = {
+  matchFormat: "single_game",
+  singleGamePoints: 35,
+  mainSetPoints: 20,
+  decidingSetPoints: 10,
+  baseWinPoints: 3,
+  baseLossPoints: 1,
+  offensiveBonusPoints: 1,
+  defensiveBonusPoints: 1,
+  offensiveBonusMargin: 10,
+  defensiveBonusMargin: 5,
+};
+
+test("les scores fictifs suivent la cible et les bonus du règlement", () => {
+  const close = calculateLabScore(scoreRules, {
+    sets: [{ teamA: 35, teamB: 34 }],
+  });
+  assert.equal(close.winner, "a");
+  assert.equal(close.teamARankingPoints, 3);
+  assert.equal(close.teamBRankingPoints, 2);
+  const wide = calculateLabScore(scoreRules, {
+    sets: [{ teamA: 12, teamB: 35 }],
+  });
+  assert.equal(wide.teamARankingPoints, 1);
+  assert.equal(wide.teamBRankingPoints, 4);
+  assert.throws(() =>
+    calculateLabScore(scoreRules, { sets: [{ teamA: 34, teamB: 32 }] }),
+  );
+  assert.throws(() =>
+    calculateLabScore(scoreRules, { sets: [{ teamA: 35, teamB: 35 }] }),
+  );
+});
+
+test("les manches fictives respectent la victoire en deux manches", () => {
+  const rules = { ...scoreRules, matchFormat: "best_of_three_sets" };
+  const straight = calculateLabScore(rules, {
+    sets: [
+      { teamA: 20, teamB: 19 },
+      { teamA: 20, teamB: 7 },
+    ],
+  });
+  assert.equal(straight.teamARankingPoints, 4);
+  const deciding = calculateLabScore(rules, {
+    sets: [
+      { teamA: 20, teamB: 19 },
+      { teamA: 6, teamB: 20 },
+      { teamA: 9, teamB: 10 },
+    ],
+  });
+  assert.equal(deciding.winner, "b");
+  assert.equal(deciding.teamARankingPoints, 2);
+  assert.throws(() =>
+    calculateLabScore(rules, {
+      sets: [
+        { teamA: 20, teamB: 19 },
+        { teamA: 20, teamB: 7 },
+        { teamA: 9, teamB: 10 },
+      ],
+    }),
+  );
+  assert.throws(() =>
+    calculateLabScore(rules, {
+      sets: [
+        { teamA: 20, teamB: 19 },
+        { teamA: 6, teamB: 20 },
+      ],
+    }),
+  );
+});
+
+test("le remplissage automatique produit des scores valides dans les deux formats", () => {
+  for (const matchFormat of ["single_game", "best_of_three_sets"]) {
+    const rules = { ...scoreRules, matchFormat };
+    for (let index = 0; index < 100; index++) {
+      assert.doesNotThrow(() =>
+        calculateLabScore(rules, generateLabScore(rules)),
+      );
+    }
+  }
+});
+
+test("les classements simulés distinguent les totaux de poule des moyennes générales", () => {
+  const pools = [
+    {
+      key: "p1",
+      seriesId: "s",
+      displayOrder: 0,
+      targetSize: 3,
+      teams: ["a", "b", "c"].map((teamId) => ({ teamId })),
+    },
+    {
+      key: "p2",
+      seriesId: "s",
+      displayOrder: 1,
+      targetSize: 4,
+      teams: ["d", "e", "f", "g"].map((teamId) => ({ teamId })),
+    },
+  ];
+  const matches = pools.flatMap((pool) =>
+    pool.teams.flatMap((a, i) =>
+      pool.teams.slice(i + 1).map((b, j) => ({
+        id: pool.key + i + j,
+        poolId: JSON.stringify(["t", pool.key]),
+        seriesId: "s",
+        teamAId: a.teamId,
+        teamBId: b.teamId,
+        displayOrder: 0,
+      })),
+    ),
+  );
+  const scores = Object.fromEntries(
+    matches.map((match) => [
+      match.id,
+      calculateLabScore(scoreRules, {
+        sets: [{ teamA: 35, teamB: match.teamAId === "a" ? 5 : 20 }],
+      }),
+    ]),
+  );
+  const rules = {
+    rankingMode: "points_per_match",
+    goalAverageMode: "point_difference_per_match",
+  };
+  const ranking = rankLabPools(pools, matches, scores, "t", new Map(), rules);
+  assert.equal(ranking.rankedPools[0].teams[0].teamId, "a");
+  assert.equal(ranking.rankedPools[0].teams[0].rankingValue, 8);
+  assert.equal(ranking.generalSeries[0].teams[0].teamId, "a");
+  assert.equal(ranking.generalSeries[0].teams[0].rankingValue, 4);
+  assert.equal(ranking.generalSeries[0].teams[1].teamId, "d");
+  const empty = rankLabPools(pools, matches, {}, "t", new Map(), rules);
+  assert.ok(
+    empty.rankedPools.every((pool) =>
+      pool.teams.every((team) => team.position === 1 && team.isTied),
+    ),
+  );
+});
+
+test("les barrages simulés croisés alimentent les bonnes demi-finales", () => {
+  const pools = ["p1", "p2"].map((key, index) => ({
+    key,
+    seriesId: "s",
+    displayOrder: index,
+    targetSize: 3,
+    teams: [1, 2, 3].map((number) => ({ teamId: key + "-" + number })),
+  }));
+  const matches = pools.flatMap((pool) =>
+    pool.teams.flatMap((a, i) =>
+      pool.teams.slice(i + 1).map((b, j) => ({
+        id: pool.key + i + j,
+        poolId: JSON.stringify(["t", pool.key]),
+        seriesId: "s",
+        teamAId: a.teamId,
+        teamBId: b.teamId,
+        displayOrder: 0,
+      })),
+    ),
+  );
+  const scores = Object.fromEntries(
+    matches.map((match) => [
+      match.id,
+      calculateLabScore(scoreRules, {
+        sets: [{ teamA: 35, teamB: 20 }],
+      }),
+    ]),
+  );
+  const rules = {
+    rankingMode: "points_per_match",
+    goalAverageMode: "point_difference_per_match",
+  };
+  const ranking = rankLabPools(pools, matches, scores, "t", new Map(), rules);
+  const seeds = qualifyLabSeries(ranking, "s", 6, true);
+  assert.deepEqual(
+    seeds.map((seed) => seed.teamId),
+    ["p1-1", "p2-1", "p2-2", "p1-2", "p2-3", "p1-3"],
+  );
+  let projection = projectLabFinals(seeds, true, {});
+  assert.equal(projection.matches.length, 5);
+  assert.equal(projection.matches[0].teamA.teamId, "p2-2");
+  assert.equal(projection.matches[0].teamB.teamId, "p1-3");
+  assert.equal(projection.matches[2].teamB, null);
+  const finalScores = {};
+  for (let index = 0; index < 5; index++) {
+    projection = projectLabFinals(seeds, true, finalScores);
+    const match = projection.matches.find(
+      (match) => match.teamA && match.teamB && !match.score,
+    );
+    finalScores[match.id] = {
+      teamAId: match.teamA.teamId,
+      teamBId: match.teamB.teamId,
+      calculated: calculateLabScore(scoreRules, {
+        sets: [{ teamA: 35, teamB: 20 }],
+      }),
+    };
+  }
+  projection = projectLabFinals(seeds, true, finalScores);
+  assert.equal(projection.matches[2].teamB.teamId, "p2-2");
+  assert.equal(projection.champion.teamId, "p1-1");
+  const incomplete = rankLabPools(pools, matches, {}, "t", new Map(), rules);
+  assert.throws(() => qualifyLabSeries(incomplete, "s", 6, true), /scores/);
+});
+
+test("une égalité absolue au seuil bloque la qualification simulée", () => {
+  const pool = {
+    key: "p",
+    seriesId: "s",
+    displayOrder: 0,
+    targetSize: 3,
+    teams: ["a", "b", "c"].map((teamId) => ({ teamId })),
+  };
+  const matches = [
+    ["a", "b"],
+    ["b", "c"],
+    ["c", "a"],
+  ].map(([teamAId, teamBId], index) => ({
+    id: String(index),
+    poolId: JSON.stringify(["t", "p"]),
+    seriesId: "s",
+    teamAId,
+    teamBId,
+    displayOrder: index,
+  }));
+  const scores = Object.fromEntries(
+    matches.map((match) => [
+      match.id,
+      calculateLabScore(scoreRules, { sets: [{ teamA: 35, teamB: 20 }] }),
+    ]),
+  );
+  const ranking = rankLabPools([pool], matches, scores, "t", new Map(), {
+    rankingMode: "points_per_match",
+    goalAverageMode: "point_difference_per_match",
+  });
+  assert.throws(() => qualifyLabSeries(ranking, "s", 2, false), /Égalité/);
+});
+
+test("la programmation finale simulée respecte les dépendances et les terrains", () => {
+  const seeds = [1, 2, 3, 4].map((seed) => ({
+    seed,
+    teamId: "team" + seed,
+    teamLabel: "Équipe " + seed,
+  }));
+  const scores = {};
+  const initial = projectLabFinals(seeds, false, scores);
+  for (const match of initial.matches.filter(
+    (match) => match.teamA && match.teamB,
+  )) {
+    scores[match.id] = {
+      teamAId: match.teamA.teamId,
+      teamBId: match.teamB.teamId,
+      calculated: calculateLabScore(scoreRules, {
+        sets: [{ teamA: 35, teamB: 20 }],
+      }),
+    };
+  }
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+  ];
+  const source = {
+    tournamentId: "t",
+    slots,
+    availability: seeds.map((seed) => ({ teamId: seed.teamId, slots })),
+    playerIdsByTeam: new Map(),
+  };
+  const bracket = {
+    tournamentId: "t",
+    seriesId: "s",
+    seeds,
+    crossPools: false,
+    scores,
+  };
+  const planning = scheduleLabFinals([source], [bracket]);
+  assert.equal(planning.assignments.length, 3);
+  assert.equal(planning.unscheduledMatchIds.length, 0);
+  assert.equal(
+    planning.slots.find(
+      (slot) =>
+        slot.id ===
+        planning.assignments.find(
+          (entry) => entry.matchId === JSON.stringify(["s", "2:1"]),
+        ).slotId,
+    ).startsAt,
+    "19:00",
+  );
+  assert.deepEqual(
+    scheduleLabFinals([source], [bracket], planning.assignments).assignments,
+    planning.assignments,
+  );
+});
+
+test("la programmation finale simultanée interdit deux parties au même joueur", () => {
+  const slots1 = [slot("x", "trinquet", "17:00", "18:00")];
+  const slots2 = [slot("y", "mur", "17:00", "18:00")];
+  const sources = [
+    ["t1", slots1],
+    ["t2", slots2],
+  ].map(([tournamentId, slots]) => ({
+    tournamentId,
+    slots,
+    availability: [1, 2].map((n) => ({ teamId: tournamentId + n, slots })),
+    playerIdsByTeam: new Map([[tournamentId + "1", ["joueur-commun"]]]),
+  }));
+  const brackets = sources.map(({ tournamentId }) => ({
+    tournamentId,
+    seriesId: tournamentId + "s",
+    seeds: [1, 2].map((seed) => ({
+      seed,
+      teamId: tournamentId + seed,
+      teamLabel: tournamentId + seed,
+    })),
+    crossPools: false,
+    scores: {},
+  }));
+  const result = scheduleLabFinals(sources, brackets);
+  assert.equal(result.assignments.length, 1);
+  assert.equal(result.unscheduledMatchIds.length, 1);
 });

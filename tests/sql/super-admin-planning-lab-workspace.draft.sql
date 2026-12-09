@@ -265,3 +265,158 @@ end;
 $$;
 revoke all on function public.super_admin_get_planning_lab_workspace(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.super_admin_get_planning_lab_workspace(uuid,uuid) to authenticated;
+
+-- Read-only finals snapshot, using the same club lease and sporting identities.
+create or replace function public.super_admin_get_planning_lab_finals(
+  target_club_id uuid,
+  target_tournament_id uuid
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  target_tournament public.tournaments;
+begin
+  if auth.uid() is null or target_club_id is null or not coalesce(pilotoki_private.has_active_platform_lease(auth.uid(), target_club_id), false) then
+    raise exception 'Forbidden' using errcode = '42501';
+  end if;
+
+  select tournament.*
+  into target_tournament
+  from public.tournaments as tournament
+  where tournament.id = target_tournament_id
+    and tournament.club_id = target_club_id;
+
+  if target_tournament.id is null then
+    raise exception 'Tournament not found' using errcode = 'P0002';
+  end if;
+
+  if target_tournament.status not in ('registrations_open', 'registrations_closed', 'pools_generated', 'pools_validated', 'planning_generated') then
+    raise exception 'Tournament planning is not available at this stage'
+      using errcode = 'P0001';
+  end if;
+
+  return jsonb_build_object(
+    'tournament_id', target_tournament.id,
+    'slots', (
+      select coalesce(
+        jsonb_agg(
+          jsonb_build_object(
+            'id', concat(
+              selected.resource_id,
+              '|', generated.play_date,
+              '|', generated.starts_at,
+              '|', generated.ends_at
+            ),
+            'resource_id', selected.resource_id,
+            'resource_name', resource.name,
+            'date', generated.play_date,
+            'starts_at', generated.starts_at,
+            'ends_at', generated.ends_at
+          )
+          order by generated.play_date, generated.starts_at, selected.display_order
+        ),
+        '[]'::jsonb
+      )
+      from public.tournament_generated_slots(target_tournament.id) as generated
+      cross join public.tournament_resources as selected
+      join public.reservable_resources as resource
+        on resource.id = selected.resource_id
+       and resource.club_id = target_club_id
+      where selected.tournament_id = target_tournament.id
+        and generated.phase = 'finals'
+        and not exists (
+          select 1
+          from public.reservations r
+          where r.resource_id = selected.resource_id
+            and r.status::text in ('pending','confirmed','completed')
+            and r.starts_at < timezone(coalesce(target_tournament.timezone, 'Europe/Paris'), generated.play_date + generated.ends_at)
+            and r.ends_at > timezone(coalesce(target_tournament.timezone, 'Europe/Paris'), generated.play_date + generated.starts_at)
+        )
+        and not exists (
+          select 1
+          from public.tournament_match_planning as occupied
+          join public.tournaments as other_tournament on other_tournament.id = occupied.tournament_id
+          where other_tournament.club_id = target_club_id
+            and other_tournament.status not in ('cancelled', 'archived')
+            and occupied.resource_id = selected.resource_id
+            and occupied.play_date = generated.play_date
+            and occupied.starts_at < generated.ends_at
+            and occupied.ends_at > generated.starts_at
+        )
+    ),
+    'availability', (
+      select coalesce(
+        jsonb_agg(
+          jsonb_build_object(
+            'team_id', team.id,
+            'slots', (
+              select coalesce(
+                jsonb_agg(
+                  jsonb_build_object(
+                    'date', availability.play_date,
+                    'starts_at', availability.starts_at,
+                    'ends_at', availability.ends_at
+                  )
+                  order by availability.play_date, availability.starts_at
+                ),
+                '[]'::jsonb
+              )
+              from public.tournament_team_availability_slots as availability
+              join public.tournament_generated_slots(target_tournament.id) as generated
+                on generated.play_date = availability.play_date
+               and generated.starts_at = availability.starts_at
+               and generated.ends_at = availability.ends_at
+               and generated.phase = 'finals'
+              where availability.tournament_id = target_tournament.id
+                and availability.team_id = team.id
+                and not exists (
+                  select 1
+                  from public.tournament_match_planning as occupied
+                  join public.tournaments as other_tournament on other_tournament.id = occupied.tournament_id
+                  join public.tournament_matches as other_match on other_match.id = occupied.match_id
+                    and other_match.tournament_id = other_tournament.id
+                  join public.tournament_team_players as other_player
+                    on other_player.tournament_id = other_tournament.id
+                   and other_player.team_id in (other_match.team_a_id, other_match.team_b_id)
+                  join public.tournament_team_players as current_player
+                    on current_player.tournament_id = target_tournament.id
+                   and current_player.team_id = team.id
+                  left join public.tournament_external_player_identities as current_identity
+                    on current_identity.id = current_player.external_identity_id
+                   and current_identity.status = 'verified'
+                  left join public.tournament_external_player_identities as other_identity
+                    on other_identity.id = other_player.external_identity_id
+                   and other_identity.status = 'verified'
+                  where other_tournament.club_id = target_club_id
+                    and other_tournament.id <> target_tournament.id
+                    and other_tournament.status not in ('cancelled', 'archived')
+                    and occupied.play_date = availability.play_date
+                    and occupied.starts_at < availability.ends_at
+                    and occupied.ends_at > availability.starts_at
+                    and (
+                      current_player.member_id = other_player.member_id
+                      or current_player.external_identity_id = other_player.external_identity_id
+                      or current_identity.profile_id = other_identity.profile_id
+                      or pilotoki_private.planning_registration_player_key(target_club_id,current_player.first_name,current_player.last_name,current_player.phone)
+                        = pilotoki_private.planning_registration_player_key(target_club_id,other_player.first_name,other_player.last_name,other_player.phone)
+                    )
+                )
+            )
+          )
+          order by team.id
+        ),
+        '[]'::jsonb
+      )
+      from public.tournament_teams as team
+      where team.tournament_id = target_tournament.id
+        and team.status = 'accepted'
+    )
+  );
+end;
+$$;
+revoke all on function public.super_admin_get_planning_lab_finals(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.super_admin_get_planning_lab_finals(uuid,uuid) to authenticated;

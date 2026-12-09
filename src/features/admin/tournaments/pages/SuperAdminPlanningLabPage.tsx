@@ -1,8 +1,30 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  TournamentPoolsWorkspace,
+  type PoolWorkspaceSource,
+} from "./AdminTournamentPoolsPage";
+import { createPlanningLabPoolSource } from "../services/planningLabPoolSource";
+import "./SuperAdminPlanningLabPage.css";
 import { createPlatformTournamentAdminService } from "../services/tournamentAdminService";
-import type { TournamentSummary } from "../services/tournamentAdminService";
-import { loadPlanningLabTournament } from "../services/planningLabService";
-import { simulatePlanningLab } from "@/features/tournaments/domain/planningLab";
+import type {
+  TournamentSummary,
+  TournamentSportingRules,
+} from "../services/tournamentAdminService";
+import { PlanningLabResults } from "../components/PlanningLabResults";
+import type { LabFinalConfig } from "../components/PlanningLabFinals";
+import { tournamentQualificationAdminService } from "../services/tournamentQualificationAdminService";
+import { tournamentFinalStageAdminService } from "../services/tournamentFinalStageAdminService";
+import {
+  loadPlanningLabTournament,
+  loadPlanningLabFinals,
+} from "../services/planningLabService";
+import {
+  assertLabPublicationReady,
+  type simulatePlanningLab,
+  type PlanningLabTournament,
+  type LabFinalAvailability,
+} from "@/features/tournaments/domain/planningLab";
+import type { PoolDraft } from "@/features/tournaments/domain/poolEngine";
 import {
   buildClubAffiliationMap,
   displayPoolClubName,
@@ -33,7 +55,39 @@ export function SuperAdminPlanningLabPage({
   const [selected, setSelected] = useState<string[]>([]);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [result, setResult] = useState<Simulation | null>(null);
+  const [publishedResult, setPublishedResult] = useState<Simulation | null>(
+    null,
+  );
+  const [publicationDate, setPublicationDate] = useState("");
+  const [publicationResource, setPublicationResource] = useState("");
+  const published = result !== null && publishedResult === result;
   const [busy, setBusy] = useState(false);
+  const [sportingRules, setSportingRules] = useState<
+    ReadonlyMap<string, TournamentSportingRules>
+  >(new Map());
+  const [finalAvailability, setFinalAvailability] = useState<
+    LabFinalAvailability[]
+  >([]);
+  const [finalAvailabilityError, setFinalAvailabilityError] = useState("");
+  const [finalConfigs, setFinalConfigs] = useState<
+    ReadonlyMap<string, LabFinalConfig>
+  >(new Map());
+  const [view, setView] = useState<
+    | "dashboard"
+    | "teams"
+    | "pools"
+    | "planning"
+    | "publication"
+    | "results"
+    | "rankings"
+    | "finals"
+  >("dashboard");
+  const [poolSource, setPoolSource] = useState<PoolWorkspaceSource | null>(
+    null,
+  );
+  const [stage, setStage] = useState("");
+  const [calculating, setCalculating] = useState(false);
+  const cancelCalculation = useRef<(() => void) | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -61,27 +115,240 @@ export function SuperAdminPlanningLabPage({
     };
   }, [clubId, leaseRevision]);
 
+  useEffect(() => () => cancelCalculation.current?.(), []);
+
+  const calculateInWorker = (
+    inputs: PlanningLabTournament[],
+    fixedPoolsByTournament?: Map<string, PoolDraft[]>,
+  ) =>
+    new Promise<Simulation>((resolve, reject) => {
+      const worker = new Worker(
+        new URL("../services/planningLab.worker.ts", import.meta.url),
+        {
+          type: "module",
+        },
+      );
+      const finish = () => {
+        worker.terminate();
+        cancelCalculation.current = null;
+        setCalculating(false);
+      };
+      cancelCalculation.current = () => {
+        finish();
+        reject(new Error("Simulation annulée."));
+      };
+      setCalculating(true);
+      worker.onmessage = (
+        event: MessageEvent<{ result?: Simulation; error?: string }>,
+      ) => {
+        finish();
+        if (event.data.result) resolve(event.data.result);
+        else reject(new Error(event.data.error || "Calcul impossible."));
+      };
+      worker.onerror = () => {
+        finish();
+        reject(new Error("Le moteur de simulation a rencontré une erreur."));
+      };
+      worker.onmessageerror = () => {
+        finish();
+        reject(new Error("Résultat de simulation illisible."));
+      };
+      try {
+        worker.postMessage({ tournaments: inputs, fixedPoolsByTournament });
+      } catch (reason) {
+        finish();
+        reject(reason);
+      }
+    });
+
   const reset = () => {
     setSnapshots([]);
+    setSportingRules(new Map());
+    setFinalConfigs(new Map());
+    setFinalAvailability([]);
+    setFinalAvailabilityError("");
     setResult(null);
+    setPublishedResult(null);
+    setPublicationDate("");
+    setPublicationResource("");
+    setPoolSource(null);
+    setView("dashboard");
     setError("");
   };
 
-  const run = async () => {
+  const run = async (calculate: boolean) => {
     if (busy || selected.length === 0) return;
     reset();
     setBusy(true);
     try {
+      setStage("Vérification de votre autorisation…");
       await ensureAuthorization();
+      setStage("Chargement des équipes et disponibilités…");
       const loaded = await Promise.all(
         selected.map((id) => loadPlanningLabTournament(clubId, id)),
       );
-      const simulation = simulatePlanningLab(loaded.map((item) => item.input));
+      const readService = createPlatformTournamentAdminService(clubId);
+      const rulesEntries = await Promise.allSettled(
+        loaded.map(
+          async (item) =>
+            [
+              item.input.id,
+              await readService.getSportingRules(item.input.id),
+            ] as const,
+        ),
+      );
+      setSportingRules(
+        new Map(
+          rulesEntries.flatMap((entry) =>
+            entry.status === "fulfilled" ? [entry.value] : [],
+          ),
+        ),
+      );
+      const configs = await Promise.all(
+        loaded.map(async (item) => {
+          const [shape, state] = await Promise.allSettled([
+            tournamentQualificationAdminService.getShape(item.input.id),
+            tournamentFinalStageAdminService.getState(item.input.id),
+          ]);
+          return item.pools.series.map(
+            (series) =>
+              [
+                series.id,
+                {
+                  count:
+                    shape.status === "fulfilled"
+                      ? (shape.value.find((row) => row.seriesId === series.id)
+                          ?.qualifierCount ?? 0)
+                      : 0,
+                  crossPools:
+                    state.status === "fulfilled"
+                      ? (state.value.series.find(
+                          (row) => row.seriesId === series.id,
+                        )?.crossPools ?? null)
+                      : null,
+                },
+              ] as const,
+          );
+        }),
+      );
+      setFinalConfigs(new Map(configs.flat()));
+      setStage("Chargement des disponibilités de phase finale…");
+      const finalsEntries = await Promise.allSettled(
+        loaded.map((item) => loadPlanningLabFinals(clubId, item)),
+      );
+      setFinalAvailability(
+        finalsEntries.flatMap((entry) =>
+          entry.status === "fulfilled" ? [entry.value] : [],
+        ),
+      );
+      if (finalsEntries.some((entry) => entry.status === "rejected")) {
+        setFinalAvailabilityError(
+          "Les disponibilités de phase finale ne sont pas toutes accessibles. Le calcul des créneaux est désactivé pour cette session.",
+        );
+      }
+      let simulation: Simulation | null = null;
+      if (calculate) {
+        setStage("Calcul expérimental des poules et du planning…");
+        simulation = await calculateInWorker(loaded.map((item) => item.input));
+      }
+      const simulatedWorkspaces = loaded.map((item) => ({
+        ...item.pools,
+        pools: simulation?.poolsByTournament.get(item.input.id) ?? [],
+      }));
+      setPoolSource(
+        createPlanningLabPoolSource(tournaments, simulatedWorkspaces, () => {
+          setResult(null);
+          setPublishedResult(null);
+        }),
+      );
       setSnapshots(loaded);
       setResult(simulation);
+      setView(calculate ? "planning" : "pools");
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Simulation impossible.",
+      );
+    } finally {
+      setBusy(false);
+      setStage("");
+    }
+  };
+
+  const runSavedPools = async () => {
+    if (!poolSource || busy || snapshots.length === 0) return;
+    setBusy(true);
+    setError("");
+    setResult(null);
+    setPublishedResult(null);
+    try {
+      setStage("Vérification des poules simulées enregistrées…");
+      const workspaces = await Promise.all(
+        snapshots.map((snapshot) => poolSource.get(snapshot.input.id)),
+      );
+      if (
+        workspaces.some(
+          (workspace) => workspace.tournament.status !== "pools_validated",
+        )
+      ) {
+        throw new Error(
+          "Validez les poules simulées de chaque tournoi avant de programmer.",
+        );
+      }
+      const fixedPools = new Map(
+        workspaces.map((workspace) => [
+          workspace.tournament.id,
+          workspace.pools,
+        ]),
+      );
+      setStage("Programmation des poules validées, sans les régénérer…");
+      const simulation = await calculateInWorker(
+        snapshots.map((snapshot) => snapshot.input),
+        fixedPools,
+      );
+      setResult(simulation);
+      setPublicationDate("");
+      setPublicationResource("");
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Simulation impossible.",
+      );
+    } finally {
+      setBusy(false);
+      setStage("");
+    }
+  };
+
+  const publishSimulation = async () => {
+    if (!result || !poolSource || busy || published) return;
+    setBusy(true);
+    setError("");
+    try {
+      const workspaces = await Promise.all(
+        snapshots.map((snapshot) => poolSource.get(snapshot.input.id)),
+      );
+      if (
+        workspaces.some(
+          (workspace) => workspace.tournament.status !== "pools_validated",
+        )
+      ) {
+        throw new Error("Validez les poules de chaque tournoi simulé.");
+      }
+      assertLabPublicationReady(
+        result,
+        new Map(
+          workspaces.map((workspace) => [
+            workspace.tournament.id,
+            workspace.pools,
+          ]),
+        ),
+      );
+      setPublishedResult(result);
+      setView("publication");
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Publication fictive impossible.",
       );
     } finally {
       setBusy(false);
@@ -100,6 +367,27 @@ export function SuperAdminPlanningLabPage({
   const assignmentByMatch = new Map(
     result?.proposal.assignments.map((entry) => [entry.matchId, entry.slotId]),
   );
+  const chronological = (published ? result.proposal.assignments : [])
+    .flatMap((assignment) => {
+      const match = result?.matches.find(
+        (item) => item.id === assignment.matchId,
+      );
+      const slot = slotById.get(assignment.slotId);
+      if (!match || !slot) return [];
+      return [{ match, slot }];
+    })
+    .sort(
+      (left, right) =>
+        left.slot.date.localeCompare(right.slot.date) ||
+        left.slot.startsAt.localeCompare(right.slot.startsAt) ||
+        left.slot.resourceName.localeCompare(right.slot.resourceName),
+    );
+  const publicationDates = [
+    ...new Set(chronological.map(({ slot }) => slot.date)),
+  ];
+  const publicationResources = [
+    ...new Set(chronological.map(({ slot }) => slot.resourceName)),
+  ];
   const unidentified = snapshots.reduce(
     (sum, item) => sum + item.unidentifiedTeamCount,
     0,
@@ -110,7 +398,7 @@ export function SuperAdminPlanningLabPage({
   );
 
   return (
-    <section className="admin-page">
+    <section className="admin-page planning-lab">
       <header className="admin-page__header">
         <div>
           <p className="admin-page__eyebrow">Super Admin · Simulation</p>
@@ -121,6 +409,13 @@ export function SuperAdminPlanningLabPage({
           </p>
         </div>
       </header>
+      <div className="planning-lab__banner" role="status">
+        <strong>MODE SIMULATION — Super Admin</strong>
+        <span>
+          Les modifications restent dans cette page. Aucun enregistrement
+          officiel, aucun paiement ni notification.
+        </span>
+      </div>
       {error && <p role="alert">{error}</p>}
       <div className="admin-card">
         <fieldset disabled={busy}>
@@ -148,15 +443,276 @@ export function SuperAdminPlanningLabPage({
         <button
           type="button"
           disabled={busy || selected.length === 0}
-          onClick={() => void run()}
+          onClick={() => void run(true)}
         >
-          {busy ? "Simulation en cours…" : "Lancer la simulation"}
+          {busy ? "Traitement en cours…" : "Lancer la simulation automatique"}
+        </button>{" "}
+        <button
+          type="button"
+          disabled={busy || selected.length === 0}
+          onClick={() => void run(false)}
+        >
+          Préparer l’espace de test (sans calcul)
         </button>{" "}
         <button type="button" disabled={busy} onClick={reset}>
           Réinitialiser la simulation
         </button>
       </div>
-      {result && (
+      {busy && <p role="status">{stage}</p>}
+      {calculating && (
+        <button type="button" onClick={() => cancelCalculation.current?.()}>
+          Annuler le calcul
+        </button>
+      )}
+      {poolSource && (
+        <>
+          <nav
+            className="planning-lab__tabs"
+            aria-label="Onglets de simulation"
+          >
+            {(
+              [
+                ["dashboard", "Tableau de bord"],
+                ["teams", "Équipes"],
+                ["pools", "Poules"],
+                ["planning", "Programmation"],
+                ["publication", "Publication"],
+                ["results", "Résultats"],
+                ["rankings", "Classements"],
+                ["finals", "Phases finales"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                disabled={busy}
+                onClick={() => setView(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          {view === "dashboard" && (
+            <div className="admin-card">
+              <h2>Session de test</h2>
+              <p>
+                {snapshots.length} tournoi(s) · {poolTeams.length} équipes
+                acceptées
+              </p>
+              <p>
+                {pending} équipe(s) en attente exclues de la copie de travail.
+              </p>
+              <p>
+                Les inscriptions sont considérées fermées uniquement dans cette
+                simulation.
+              </p>
+            </div>
+          )}
+          {view === "teams" && (
+            <div className="admin-card">
+              <h2>Équipes acceptées — consultation</h2>
+              {snapshots.map((snapshot) => (
+                <section key={snapshot.input.id}>
+                  <h3>{snapshot.pools.tournament.name}</h3>
+                  {snapshot.pools.series.map((series) => (
+                    <details key={series.id}>
+                      <summary>
+                        {series.name} · {series.acceptedCount} équipes
+                      </summary>
+                      <ul>
+                        {snapshot.pools.teams
+                          .filter((team) => team.seriesId === series.id)
+                          .map((team) => (
+                            <li key={team.id}>
+                              {team.players
+                                .map(
+                                  (player) =>
+                                    `${player.firstName} ${player.lastName} (${displayPoolClubName(player.clubName) || "Club non renseigné"})`,
+                                )
+                                .join(" / ")}
+                            </li>
+                          ))}
+                      </ul>
+                    </details>
+                  ))}
+                </section>
+              ))}
+            </div>
+          )}
+          <div hidden={view !== "pools"}>
+            <TournamentPoolsWorkspace source={poolSource} simulation />
+          </div>
+          {view === "publication" && (
+            <div className="admin-card planning-lab__publication">
+              <h2>Publication fictive du planning</h2>
+              <p>
+                Cette action change uniquement l’état de la simulation. Aucune
+                partie officielle, réservation ou notification n’est créée.
+              </p>
+              <p role="status">
+                {published
+                  ? "Planning publié dans le laboratoire"
+                  : "Planning non publié dans le laboratoire"}
+              </p>
+              {!published && (
+                <button
+                  type="button"
+                  disabled={busy || !result}
+                  onClick={() => void publishSimulation()}
+                >
+                  Simuler la publication
+                </button>
+              )}
+              {published && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setPublishedResult(null)}
+                  >
+                    Annuler la publication fictive
+                  </button>
+                  <div className="planning-lab__publication-filters">
+                    <label>
+                      Date
+                      <select
+                        value={publicationDate}
+                        onChange={(event) =>
+                          setPublicationDate(event.target.value)
+                        }
+                      >
+                        <option value="">Toutes les dates</option>
+                        {publicationDates.map((date) => (
+                          <option key={date} value={date}>
+                            {date}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Installation
+                      <select
+                        value={publicationResource}
+                        onChange={(event) =>
+                          setPublicationResource(event.target.value)
+                        }
+                      >
+                        <option value="">Toutes les installations</option>
+                        {publicationResources.map((resource) => (
+                          <option key={resource} value={resource}>
+                            {resource}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="planning-lab__published-matches">
+                    {chronological
+                      .filter(
+                        ({ slot }) =>
+                          (!publicationDate || slot.date === publicationDate) &&
+                          (!publicationResource ||
+                            slot.resourceName === publicationResource),
+                      )
+                      .map(({ match, slot }) => (
+                        <article key={match.id}>
+                          <strong>
+                            {slot.date} · {slot.startsAt.slice(0, 5)} ·{" "}
+                            {slot.resourceName}
+                          </strong>
+                          <span>
+                            {teamLabels.get(match.teamAId)} /{" "}
+                            {teamLabels.get(match.teamBId)}
+                          </span>
+                          <small>
+                            {
+                              snapshots
+                                .flatMap((snapshot) => snapshot.pools.series)
+                                .find((series) => series.id === match.seriesId)
+                                ?.name
+                            }
+                          </small>
+                        </article>
+                      ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          {(view === "results" || view === "rankings" || view === "finals") &&
+            !published && (
+              <div className="admin-card">
+                <h2>Résultats simulés</h2>
+                <p>
+                  Publiez d’abord le planning dans le laboratoire pour saisir
+                  des scores fictifs.
+                </p>
+              </div>
+            )}
+          {published && result && (
+            <div
+              hidden={
+                view !== "results" && view !== "rankings" && view !== "finals"
+              }
+            >
+              <PlanningLabResults
+                result={result}
+                view={
+                  view === "finals"
+                    ? "finals"
+                    : view === "rankings"
+                      ? "rankings"
+                      : "results"
+                }
+                finalConfigs={finalConfigs}
+                finalAvailability={finalAvailability}
+                finalAvailabilityError={finalAvailabilityError}
+                seriesNames={
+                  new Map(
+                    snapshots.flatMap((snapshot) =>
+                      snapshot.pools.series.map(
+                        (series) => [series.id, series.name] as const,
+                      ),
+                    ),
+                  )
+                }
+                rulesByTournament={sportingRules}
+                tournamentNames={
+                  new Map(
+                    snapshots.map((snapshot) => [
+                      snapshot.input.id,
+                      snapshot.pools.tournament.name,
+                    ]),
+                  )
+                }
+                teamLabels={teamLabels}
+              />
+            </div>
+          )}
+          {view === "planning" && (
+            <div className="admin-card">
+              <h2>Programmation expérimentale</h2>
+              <p>
+                Le calcul utilise les compositions enregistrées et validées dans
+                le laboratoire, sans les régénérer. Les modifications non
+                enregistrées ne sont pas prises en compte.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void runSavedPools()}
+              >
+                Programmer les poules simulées validées
+              </button>
+              {!result && !busy && (
+                <p>Aucun planning calculé pour la composition actuelle.</p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {view === "planning" && result && (
         <div className="admin-card">
           <h2>Résultat expérimental</h2>
           <p>
