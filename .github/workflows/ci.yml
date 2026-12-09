@@ -336,6 +336,8 @@ jobs:
           for file in tests/sql/scoped-tournament-planning-fixture.sql tests/sql/scoped-tournament-planning-workspace.draft.sql tests/sql/scoped-tournament-planning-mutations.draft.sql tests/sql/scoped-tournament-planning-grants.sql tests/sql/super-admin-planning-lab-workspace.draft.sql tests/sql/scoped-tournament-planning-authorized.sql; do
             psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$file" || exit 1
           done
+      - name: Vérifier la limite quotidienne des équipes et les échanges atomiques
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-daily-team-limit.sql
       - name: Vérifier les droits d’exécution du moteur de programmation
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres <<'SQL'
