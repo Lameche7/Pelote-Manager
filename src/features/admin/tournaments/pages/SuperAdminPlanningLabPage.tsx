@@ -107,7 +107,9 @@ export function SuperAdminPlanningLabPage({
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   const [targetSlotId, setTargetSlotId] = useState("");
   const [editError, setEditError] = useState("");
-  const [lateDiagnosticTeam, setLateDiagnosticTeam] = useState<string | null>(null);
+  const [lateDiagnosticTeam, setLateDiagnosticTeam] = useState<string | null>(
+    null,
+  );
   const [editMessage, setEditMessage] = useState("");
   const [planningPanel, setPlanningPanel] = useState<
     "calendar" | "missing" | "diagnostics" | "pools"
@@ -1217,17 +1219,22 @@ export function SuperAdminPlanningLabPage({
                         <ul>
                           {earlyOptions.map((option) => (
                             <li key={option.matchId}>
-                              {teamLabels.get(option.opponentId) ?? "Adversaire"} :{" "}
+                              {teamLabels.get(option.opponentId) ??
+                                "Adversaire"}{" "}
+                              :{" "}
                               {option.commonCount === 0
                                 ? "Aucun créneau commun avant 21 h."
                                 : `${option.commonCount} créneau(x) commun(s) avant 21 h ; ${option.directCount} déplacement(s), ${option.swapCount} échange(s) autorisé(s).`}
                               {option.commonCount > 0 && !option.bestOption && (
                                 <span>
-                                  {" "}Aucune solution simple respectant toutes les
-                                  contraintes actuelles ({option.conflictCount}{" "}
-                                  conflit(s), {option.fairnessCount} refus liés à
-                                  l’équité). Une réorganisation plus large peut
-                                  rester possible.
+                                  {" "}
+                                  Aucune solution simple respectant toutes les
+                                  contraintes actuelles ({
+                                    option.conflictCount
+                                  }{" "}
+                                  conflit(s), {option.fairnessCount} refus liés
+                                  à l’équité). Une réorganisation plus large
+                                  peut rester possible.
                                 </span>
                               )}
                               {option.bestOption && (
