@@ -323,3 +323,114 @@ test("des horaires tardifs imposés ne rendent pas un planning incomplet", () =>
     true,
   );
 });
+
+test("comparaison des deux moteurs sur 216 équipes et deux installations", () => {
+  const pools = [];
+  const slots = [];
+  const availability = [];
+  const slotIdsByPool = new Map();
+  const capacities = [
+    { resource: "mur", series: [12, 12, 28, 28, 12] },
+    { resource: "trinquet", series: [12, 32, 40, 40] },
+  ];
+  for (const { resource, series } of capacities) {
+    let poolIndex = 0;
+    for (const [seriesIndex, capacity] of series.entries()) {
+      for (let index = 0; index < capacity / 4; index++, poolIndex++) {
+        const id = resource + "-" + poolIndex;
+        const seriesId = resource + "-s" + seriesIndex;
+        const teamIds = Array.from({ length: 4 }, (_, n) => id + "-t" + n);
+        const block = Math.floor(poolIndex / 2);
+        const blockSlots = [];
+        for (let day = 0; day < 3; day++) {
+          const date = new Date(Date.UTC(2027, 1, 1 + block * 3 + day))
+            .toISOString()
+            .slice(0, 10);
+          for (let hour = 19; hour <= 22; hour++) {
+            const slotId = resource + "-" + date + "-" + hour;
+            const slot = makeSlot(
+              slotId,
+              date,
+              hour + ":00:00",
+              hour + 1 + ":00:00",
+              resource,
+            );
+            blockSlots.push(slot);
+            if (poolIndex % 2 === 0) slots.push(slot);
+          }
+        }
+        pools.push({ id, seriesId, displayOrder: poolIndex, teamIds });
+        availability.push(...availabilityFor(teamIds, blockSlots));
+        slotIdsByPool.set(id, new Set(blockSlots.map((slot) => slot.id)));
+      }
+    }
+  }
+  const matches = buildRoundRobinMatches(pools);
+  const allowedSlotIdsByMatch = new Map(
+    matches.map((match) => [match.id, slotIdsByPool.get(match.poolId)]),
+  );
+  const options = {
+    matches,
+    slots,
+    availability,
+    allowedSlotIdsByMatch,
+    minimumRestMinutes: 60,
+    iterations: 3,
+    repairUnscheduled: true,
+  };
+  const seededRandom = () => {
+    let seed = 42;
+    return () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+  };
+  const before = generatePlanningProposal({
+    ...options,
+    random: seededRandom(),
+    optimizeLateHours: false,
+  });
+  const start = performance.now();
+  const after = generatePlanningProposal({
+    ...options,
+    random: seededRandom(),
+  });
+  const elapsed = Math.round(performance.now() - start);
+  const matchById = new Map(matches.map((match) => [match.id, match]));
+  const slotById = new Map(slots.map((slot) => [slot.id, slot]));
+  const lateCounts = (proposal) => {
+    const counts = new Map(availability.map(({ teamId }) => [teamId, 0]));
+    for (const { matchId, slotId } of proposal.assignments) {
+      if (slotById.get(slotId).startsAt < "21:00:00") continue;
+      const { teamAId, teamBId } = matchById.get(matchId);
+      for (const id of [teamAId, teamBId]) counts.set(id, counts.get(id) + 1);
+    }
+    return counts;
+  };
+  const previous = lateCounts(before);
+  const next = lateCounts(after);
+  const allLate = (counts) =>
+    [...counts.values()].filter((count) => count === 3).length;
+  assert.equal(availability.length, 216);
+  assert.equal(matches.length, 324);
+  assert.deepEqual(after.unscheduledMatchIds, before.unscheduledMatchIds);
+  assert.equal(after.assignments.length, before.assignments.length);
+  for (const [id, count] of next) {
+    assert.ok(Math.max(0, count - 1) <= Math.max(0, previous.get(id) - 1));
+  }
+  assert.ok(allLate(next) <= allLate(previous));
+  assert.equal(
+    validatePlanning({ ...options, assignments: after.assignments }).valid,
+    true,
+  );
+  console.log(
+    "Synthetic Morlaas scale:",
+    JSON.stringify({
+      matches: matches.length,
+      scheduled: after.assignments.length,
+      allLateBefore: allLate(previous),
+      allLateAfter: allLate(next),
+      elapsedMs: elapsed,
+    }),
+  );
+});
