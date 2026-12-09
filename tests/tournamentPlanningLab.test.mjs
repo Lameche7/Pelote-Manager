@@ -398,20 +398,42 @@ test("les classements simulés distinguent les totaux de poule des moyennes gén
 
 test("les barrages simulés croisés alimentent les bonnes demi-finales", () => {
   const pools = ["p1", "p2"].map((key, index) => ({
-    key, seriesId: "s", displayOrder: index, targetSize: 3,
-    teams: [1,2,3].map((number) => ({teamId: key + "-" + number})),
+    key,
+    seriesId: "s",
+    displayOrder: index,
+    targetSize: 3,
+    teams: [1, 2, 3].map((number) => ({ teamId: key + "-" + number })),
   }));
-  const matches = pools.flatMap((pool) => pool.teams.flatMap((a, i) => pool.teams.slice(i+1).map((b,j) => ({
-    id: pool.key + i + j, poolId: JSON.stringify(["t",pool.key]), seriesId: "s",
-    teamAId: a.teamId, teamBId: b.teamId, displayOrder: 0,
-  }))));
-  const scores = Object.fromEntries(matches.map((match) => [match.id, calculateLabScore(scoreRules, {
-    sets: [{teamA: 35, teamB: 20}],
-  })]));
-  const rules = { rankingMode: "points_per_match", goalAverageMode: "point_difference_per_match" };
-  const ranking = rankLabPools(pools,matches,scores,"t",new Map(),rules);
+  const matches = pools.flatMap((pool) =>
+    pool.teams.flatMap((a, i) =>
+      pool.teams.slice(i + 1).map((b, j) => ({
+        id: pool.key + i + j,
+        poolId: JSON.stringify(["t", pool.key]),
+        seriesId: "s",
+        teamAId: a.teamId,
+        teamBId: b.teamId,
+        displayOrder: 0,
+      })),
+    ),
+  );
+  const scores = Object.fromEntries(
+    matches.map((match) => [
+      match.id,
+      calculateLabScore(scoreRules, {
+        sets: [{ teamA: 35, teamB: 20 }],
+      }),
+    ]),
+  );
+  const rules = {
+    rankingMode: "points_per_match",
+    goalAverageMode: "point_difference_per_match",
+  };
+  const ranking = rankLabPools(pools, matches, scores, "t", new Map(), rules);
   const seeds = qualifyLabSeries(ranking, "s", 6, true);
-  assert.deepEqual(seeds.map((seed) => seed.teamId), ["p1-1","p2-1","p2-2","p1-2","p2-3","p1-3"]);
+  assert.deepEqual(
+    seeds.map((seed) => seed.teamId),
+    ["p1-1", "p2-1", "p2-2", "p1-2", "p2-3", "p1-3"],
+  );
   let projection = projectLabFinals(seeds, true, {});
   assert.equal(projection.matches.length, 5);
   assert.equal(projection.matches[0].teamA.teamId, "p2-2");
@@ -420,21 +442,53 @@ test("les barrages simulés croisés alimentent les bonnes demi-finales", () => 
   const finalScores = {};
   for (let index = 0; index < 5; index++) {
     projection = projectLabFinals(seeds, true, finalScores);
-    const match = projection.matches.find((match) => match.teamA && match.teamB && !match.score);
-    finalScores[match.id] = { teamAId: match.teamA.teamId, teamBId: match.teamB.teamId,
-      calculated: calculateLabScore(scoreRules, {sets:[{teamA:35,teamB:20}]}) };
+    const match = projection.matches.find(
+      (match) => match.teamA && match.teamB && !match.score,
+    );
+    finalScores[match.id] = {
+      teamAId: match.teamA.teamId,
+      teamBId: match.teamB.teamId,
+      calculated: calculateLabScore(scoreRules, {
+        sets: [{ teamA: 35, teamB: 20 }],
+      }),
+    };
   }
   projection = projectLabFinals(seeds, true, finalScores);
   assert.equal(projection.matches[2].teamB.teamId, "p2-2");
   assert.equal(projection.champion.teamId, "p1-1");
-  const incomplete = rankLabPools(pools,matches,{},"t",new Map(),rules);
-  assert.throws(() => qualifyLabSeries(incomplete,"s",6,true), /scores/);
+  const incomplete = rankLabPools(pools, matches, {}, "t", new Map(), rules);
+  assert.throws(() => qualifyLabSeries(incomplete, "s", 6, true), /scores/);
 });
 
 test("une égalité absolue au seuil bloque la qualification simulée", () => {
-  const pool = {key:"p",seriesId:"s",displayOrder:0,targetSize:3,teams:["a","b","c"].map((teamId)=>({teamId}))};
-  const matches = [["a","b"],["b","c"],["c","a"]].map(([teamAId,teamBId],index)=>({id:String(index),poolId:JSON.stringify(["t","p"]),seriesId:"s",teamAId,teamBId,displayOrder:index}));
-  const scores=Object.fromEntries(matches.map((match)=>[match.id,calculateLabScore(scoreRules,{sets:[{teamA:35,teamB:20}]})]));
-  const ranking=rankLabPools([pool],matches,scores,"t",new Map(),{rankingMode:"points_per_match",goalAverageMode:"point_difference_per_match"});
-  assert.throws(()=>qualifyLabSeries(ranking,"s",2,false),/Égalité/);
+  const pool = {
+    key: "p",
+    seriesId: "s",
+    displayOrder: 0,
+    targetSize: 3,
+    teams: ["a", "b", "c"].map((teamId) => ({ teamId })),
+  };
+  const matches = [
+    ["a", "b"],
+    ["b", "c"],
+    ["c", "a"],
+  ].map(([teamAId, teamBId], index) => ({
+    id: String(index),
+    poolId: JSON.stringify(["t", "p"]),
+    seriesId: "s",
+    teamAId,
+    teamBId,
+    displayOrder: index,
+  }));
+  const scores = Object.fromEntries(
+    matches.map((match) => [
+      match.id,
+      calculateLabScore(scoreRules, { sets: [{ teamA: 35, teamB: 20 }] }),
+    ]),
+  );
+  const ranking = rankLabPools([pool], matches, scores, "t", new Map(), {
+    rankingMode: "points_per_match",
+    goalAverageMode: "point_difference_per_match",
+  });
+  assert.throws(() => qualifyLabSeries(ranking, "s", 2, false), /Égalité/);
 });
