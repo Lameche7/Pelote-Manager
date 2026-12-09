@@ -629,11 +629,7 @@
 .admin-tournament-pool > header {
   padding: 0.55rem 0.6rem;
   border-radius: 0.6rem;
-  background: color-mix(
-    in srgb,
-    var(--pool-series-color, #275e9b) 9%,
-    white
-  );
+  background: color-mix(in srgb, var(--pool-series-color, #275e9b) 9%, white);
 }
 
 .admin-tournament-pool-team > header small {
@@ -702,11 +698,13 @@
 }
 
 .admin-tournament-pool-team[data-availability-risk="warning"]
-  .admin-tournament-pool-team__details summary {
+  .admin-tournament-pool-team__details
+  summary {
   color: #784700;
 }
 
 .admin-tournament-pool-team[data-availability-risk="danger"]
-  .admin-tournament-pool-team__details summary {
+  .admin-tournament-pool-team__details
+  summary {
   color: #8b1f1f;
 }
