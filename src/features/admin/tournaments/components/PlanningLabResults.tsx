@@ -11,6 +11,8 @@ import {
   calculateLabScore,
   generateLabScore,
   rankLabPools,
+  scheduleLabFinals,
+  type LabFinalAvailability,
   type simulatePlanningLab,
 } from "@/features/tournaments/domain/planningLab";
 
@@ -24,6 +26,8 @@ export function PlanningLabResults({
   teamLabels,
   seriesNames,
   finalConfigs,
+  finalAvailability,
+  finalAvailabilityError,
   view,
 }: {
   result: Simulation;
@@ -32,12 +36,16 @@ export function PlanningLabResults({
   teamLabels: ReadonlyMap<string, string>;
   seriesNames: ReadonlyMap<string, string>;
   finalConfigs: ReadonlyMap<string, LabFinalConfig>;
+  finalAvailability: LabFinalAvailability[];
+  finalAvailabilityError: string;
   view: "results" | "rankings" | "finals";
 }) {
   const [scores, setScores] = useState<Record<string, Score>>({});
   const [finalSessions, setFinalSessions] = useState<
     Record<string, LabFinalSession>
   >({});
+  const [finalSchedule, setFinalSchedule] = useState<ReturnType<typeof scheduleLabFinals> | null>(null);
+  const [finalScheduleError, setFinalScheduleError] = useState("");
   const [editing, setEditing] = useState("");
   const [tournamentId, setTournamentId] = useState("");
   const [remainingOnly, setRemainingOnly] = useState(true);
@@ -73,6 +81,8 @@ export function PlanningLabResults({
       }
       setScores(next);
       setFinalSessions({});
+      setFinalSchedule(null);
+      setFinalScheduleError("");
       setEditing("");
       setRemainingOnly(false);
     } catch (reason) {
@@ -84,6 +94,31 @@ export function PlanningLabResults({
     }
   };
 
+  const programFinals = () => {
+    setFinalScheduleError("");
+    try {
+      if (finalAvailabilityError || finalAvailability.length !== result.poolsByTournament.size) {
+        throw new Error("Les disponibilités de phase finale sont incomplètes.");
+      }
+      const brackets = [...result.poolsByTournament].flatMap(([id, pools]) =>
+        [...new Set(pools.map((pool) => pool.seriesId))].flatMap((seriesId) => {
+          const session = finalSessions[seriesId];
+          return session ? [{ tournamentId: id, seriesId, ...session }] : [];
+        }),
+      );
+      setFinalSchedule(scheduleLabFinals(finalAvailability, brackets, finalSchedule?.assignments ?? [], result));
+    } catch (reason) {
+      setFinalScheduleError(reason instanceof Error ? reason.message : "Programmation fictive impossible.");
+    }
+  };
+
+  const finalSlotByMatch = new Map(
+    finalSchedule?.assignments.flatMap((entry) => {
+      const slot = finalSchedule.slots.find((item) => item.id === entry.slotId);
+      return slot ? [[entry.matchId, slot] as const] : [];
+    }) ?? [],
+  );
+
   if (view === "finals") {
     return (
       <section className="admin-card planning-lab__publication">
@@ -92,6 +127,12 @@ export function PlanningLabResults({
           Les tableaux et les résultats sont fictifs. Toute modification d’un
           score de poule réinitialise les tableaux finaux du laboratoire.
         </p>
+        {finalAvailabilityError && <p role="alert">{finalAvailabilityError}</p>}
+        {finalScheduleError && <p role="alert">{finalScheduleError}</p>}
+        <button type="button" disabled={Boolean(finalAvailabilityError) || !Object.keys(finalSessions).length} onClick={programFinals}>
+          Programmer les parties de phase finale connues
+        </button>
+        {finalSchedule && <p role="status">{finalSchedule.assignments.length} parties placées lors du dernier calcul · {finalSchedule.unscheduledMatchIds.length} non placées. Relancez le calcul lorsque les adversaires du tour suivant sont connus.</p>}
         {[...result.poolsByTournament].map(([id, pools]) => {
           const rules = rulesByTournament.get(id);
           if (!rules)
@@ -121,14 +162,17 @@ export function PlanningLabResults({
                     rules={rules}
                     config={finalConfigs.get(series.id)}
                     session={finalSessions[series.id]}
-                    onChange={(session) =>
+                    scheduledSlots={finalSlotByMatch}
+                    onChange={(session) => {
+                      if (!session) setFinalSchedule(null);
+                      setFinalScheduleError("");
                       setFinalSessions((current) => {
                         const next = { ...current };
                         if (session) next[series.id] = session;
                         else delete next[series.id];
                         return next;
-                      })
-                    }
+                      });
+                    }}
                   />
                 </details>
               ))}
@@ -272,6 +316,8 @@ export function PlanningLabResults({
               return;
             setScores({});
             setFinalSessions({});
+      setFinalSchedule(null);
+      setFinalScheduleError("");
             setEditing("");
             setRemainingOnly(true);
           }}
@@ -314,6 +360,8 @@ export function PlanningLabResults({
                   onSubmit={(value) => {
                     const calculated = calculateLabScore(rules, value);
                     setFinalSessions({});
+      setFinalSchedule(null);
+      setFinalScheduleError("");
                     setScores((current) => ({
                       ...current,
                       [match.id]: calculated,
