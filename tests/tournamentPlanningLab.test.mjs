@@ -12,6 +12,7 @@ import {
   listLabMoveOptions,
   applyLabMoveOption,
   inspectLabHours,
+  inspectLabEarlyOptions,
   inspectLabPublication,
   selectLabTestPools,
   calculateLabScore,
@@ -940,4 +941,71 @@ test("une proposition écarte les horaires qui feraient jouer toutes les parties
   assert.ok(!options.options.some((item) => item.slotId === last.id));
   const forced = changeLabAssignment(baseline, second.id, last.id);
   assert.equal(inspectLabHours(forced).get(firstMatch.teamAId).allLate, true);
+});
+
+test("le diagnostic avant 21 h distingue les disponibilités communes et les solutions réelles", () => {
+  const slots = [
+    { ...slot("1", "court", "21:00", "22:00"), date: "2027-01-04" },
+    { ...slot("2", "court", "21:00", "22:00"), date: "2027-01-11" },
+    { ...slot("3", "court", "18:00", "19:00"), date: "2027-01-25" },
+    { ...slot("4", "court", "18:00", "19:00"), date: "2027-01-18" },
+  ];
+  const input = tournament("a", "trinquet", slots);
+  const fixed = [
+    {
+      key: "manual-pool",
+      seriesId: "a-series",
+      displayOrder: 0,
+      targetSize: 3,
+      teams: ["aa", "ab", "ac"].map((teamId) => ({ teamId })),
+    },
+  ];
+  input.availability = [
+    { teamId: "aa", slots },
+    { teamId: "ab", slots: [slots[0], slots[3]] },
+    { teamId: "ac", slots: [slots[1], slots[2], slots[3]] },
+  ];
+  const result = simulatePlanningLab([input], {
+    fixedPoolsByTournament: new Map([["a", fixed]]),
+    iterations: 3,
+  });
+  const byPair = (x, y) =>
+    result.matches.find(
+      (m) =>
+        [m.teamAId, m.teamBId].includes(x) &&
+        [m.teamAId, m.teamBId].includes(y),
+    );
+  const bySlot = (id) => result.slots.find((s) => JSON.parse(s.id)[1] === id);
+  const assignments = [
+    { matchId: byPair("aa", "ab").id, slotId: bySlot("1").id },
+    { matchId: byPair("aa", "ac").id, slotId: bySlot("2").id },
+    { matchId: byPair("ab", "ac").id, slotId: bySlot("4").id },
+  ];
+  const baseline = {
+    ...result,
+    proposal: { ...result.proposal, assignments, unscheduledMatchIds: [] },
+  };
+  assert.equal(
+    validatePlanning({ ...baseline.constraints, assignments }).valid,
+    true,
+  );
+  assert.equal(inspectLabHours(baseline).get("aa").allLate, true);
+  const original = JSON.stringify(baseline.proposal);
+  const diagnostics = inspectLabEarlyOptions(baseline, "aa");
+  const blocked = diagnostics.find((d) => d.opponentId === "ab");
+  const available = diagnostics.find((d) => d.opponentId === "ac");
+  assert.equal(blocked.commonCount, 1);
+  assert.equal(blocked.bestOption, null);
+  assert.ok(blocked.conflictCount > 0);
+  assert.equal(available.commonCount, 2);
+  assert.ok(available.directCount > 0);
+  const next = applyLabMoveOption(
+    baseline,
+    available.matchId,
+    available.bestOption,
+  );
+  assert.equal(next.validation.valid, true);
+  assert.equal(next.proposal.assignments.length, 3);
+  assert.equal(inspectLabHours(next).get("aa").allLate, false);
+  assert.equal(JSON.stringify(baseline.proposal), original);
 });

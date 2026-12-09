@@ -389,7 +389,11 @@ function labMoveImpact(
 // A swap changes exactly two existing fixtures and must preserve every other
 // assignment. Do not silently displace a third fixture or move across courts
 // not configured for that tournament.
-export function listLabMoveOptions(result: LabSimulation, matchId: string) {
+export function listLabMoveOptions(
+  result: LabSimulation,
+  matchId: string,
+  filters: { earlyOnly?: boolean } = {},
+) {
   const current = result.proposal.assignments.find(
     (entry) => entry.matchId === matchId,
   );
@@ -402,7 +406,8 @@ export function listLabMoveOptions(result: LabSimulation, matchId: string) {
   let conflictCount = 0;
   let fairnessCount = 0;
   const common = labCommonSlots(result, matchId).filter(
-    (slot) => slot.id !== current?.slotId,
+    (slot) =>
+      slot.id !== current?.slotId && (!filters.earlyOnly || !isLateSlot(slot)),
   );
   const currentRemoved = new Set([matchId]);
   const tryOption = (
@@ -472,6 +477,31 @@ export function listLabMoveOptions(result: LabSimulation, matchId: string) {
         .startsAt.localeCompare(slotById.get(b.slotId)!.startsAt),
   );
   return { options, commonCount: common.length, conflictCount, fairnessCount };
+}
+
+// Inspect the exact simulated pool composition, not all potential opponents.
+// No changes are made to the snapshot. Each option uses the same checks as
+// the existing manual editor, including individual weekly fairness.
+export function inspectLabEarlyOptions(result: LabSimulation, teamId: string) {
+  if (!inspectLabHours(result).get(teamId)?.allLate) return [];
+  return result.matches
+    .filter((match) => match.teamAId === teamId || match.teamBId === teamId)
+    .map((match) => {
+      const choices = listLabMoveOptions(result, match.id, { earlyOnly: true });
+      const directCount = choices.options.filter(
+        (option) => !option.swapMatchId,
+      ).length;
+      return {
+        matchId: match.id,
+        opponentId: match.teamAId === teamId ? match.teamBId : match.teamAId,
+        commonCount: choices.commonCount,
+        conflictCount: choices.conflictCount,
+        fairnessCount: choices.fairnessCount,
+        directCount,
+        swapCount: choices.options.length - directCount,
+        bestOption: choices.options[0] ?? null,
+      };
+    });
 }
 
 export function applyLabMoveOption(
