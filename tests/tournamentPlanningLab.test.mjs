@@ -164,3 +164,56 @@ test("le laboratoire refuse une selection dupliquee", () => {
   const input = tournament("a", "trinquet", []);
   assert.throws(() => simulatePlanningLab([input, input]), /invalide/);
 });
+
+test("la programmation des poules validées conserve leur composition exacte", () => {
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+  ];
+  const input = tournament("a", "trinquet", slots);
+  const fixed = [
+    {
+      key: "manual-pool",
+      seriesId: "a-series",
+      displayOrder: 0,
+      targetSize: 3,
+      teams: ["ac", "aa", "ab"].map((teamId) => ({ teamId })),
+    },
+  ];
+  const original = JSON.stringify(fixed);
+  const result = simulatePlanningLab([input], {
+    fixedPoolsByTournament: new Map([["a", fixed]]),
+    rounds: 2,
+    iterations: 3,
+  });
+  assert.deepEqual(result.poolsByTournament.get("a"), fixed);
+  assert.notEqual(result.poolsByTournament.get("a"), fixed);
+  assert.equal(JSON.stringify(fixed), original);
+  assert.equal(result.matches.length, 3);
+  assert.equal(result.validation.valid, true);
+});
+
+test("la programmation fixe refuse une composition incomplète ou étrangère", () => {
+  const input = tournament("a", "trinquet", []);
+  assert.throws(
+    () => simulatePlanningLab([input], { fixedPoolsByTournament: new Map() }),
+    /manquante/,
+  );
+  const invalid = [
+    {
+      key: "bad",
+      seriesId: "a-series",
+      displayOrder: 0,
+      targetSize: 3,
+      teams: ["aa", "ab", "outside"].map((teamId) => ({ teamId })),
+    },
+  ];
+  assert.throws(
+    () =>
+      simulatePlanningLab([input], {
+        fixedPoolsByTournament: new Map([["a", invalid]]),
+      }),
+    /incohérente/,
+  );
+});
