@@ -12,6 +12,7 @@ import {
   rankLabPools,
   qualifyLabSeries,
   projectLabFinals,
+  scheduleLabFinals,
   simulatePlanningLab,
 } from "../.test-dist/src/features/tournaments/domain/planningLab.js";
 
@@ -491,4 +492,34 @@ test("une égalité absolue au seuil bloque la qualification simulée", () => {
     goalAverageMode: "point_difference_per_match",
   });
   assert.throws(() => qualifyLabSeries(ranking, "s", 2, false), /Égalité/);
+});
+
+test("la programmation finale simulée respecte les dépendances et les terrains", () => {
+  const seeds = [1,2,3,4].map((seed) => ({seed,teamId:"team"+seed,teamLabel:"Équipe "+seed}));
+  const scores = {};
+  const initial = projectLabFinals(seeds,false,scores);
+  for (const match of initial.matches.filter((match)=>match.teamA && match.teamB)) {
+    scores[match.id] = {teamAId:match.teamA.teamId,teamBId:match.teamB.teamId,calculated:calculateLabScore(scoreRules,{sets:[{teamA:35,teamB:20}]})};
+  }
+  const slots=[slot("1","court","17:00","18:00"),slot("2","court","18:00","19:00"),slot("3","court","19:00","20:00")];
+  const source={tournamentId:"t",slots,availability:seeds.map((seed)=>({teamId:seed.teamId,slots})),playerIdsByTeam:new Map()};
+  const bracket={tournamentId:"t",seriesId:"s",seeds,crossPools:false,scores};
+  const planning=scheduleLabFinals([source],[bracket]);
+  assert.equal(planning.assignments.length,3);
+  assert.equal(planning.unscheduledMatchIds.length,0);
+  assert.equal(planning.slots.find((slot)=>slot.id===planning.assignments.find((entry)=>entry.matchId===JSON.stringify(["s","2:1"])).slotId).startsAt,"19:00");
+  assert.deepEqual(scheduleLabFinals([source],[bracket],planning.assignments).assignments,planning.assignments);
+});
+
+test("la programmation finale simultanée interdit deux parties au même joueur", () => {
+  const slots1=[slot("x","trinquet","17:00","18:00")];
+  const slots2=[slot("y","mur","17:00","18:00")];
+  const sources=[["t1",slots1],["t2",slots2]].map(([tournamentId,slots])=>({
+    tournamentId,slots,availability:[1,2].map((n)=>({teamId:tournamentId+n,slots})),
+    playerIdsByTeam:new Map([[tournamentId+"1",["joueur-commun"]]]),
+  }));
+  const brackets=sources.map(({tournamentId})=>({tournamentId,seriesId:tournamentId+"s",seeds:[1,2].map((seed)=>({seed,teamId:tournamentId+seed,teamLabel:tournamentId+seed})),crossPools:false,scores:{}}));
+  const result=scheduleLabFinals(sources,brackets);
+  assert.equal(result.assignments.length,1);
+  assert.equal(result.unscheduledMatchIds.length,1);
 });
