@@ -7,6 +7,8 @@ import {
 } from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
 import {
   assertLabPublicationReady,
+  calculateLabScore,
+  generateLabScore,
   simulatePlanningLab,
 } from "../.test-dist/src/features/tournaments/domain/planningLab.js";
 
@@ -253,4 +255,49 @@ test("la publication fictive exige le planning complet des poules validées", ()
     () => assertLabPublicationReady(duplicate, result.poolsByTournament),
     /complet/,
   );
+});
+
+const scoreRules = {
+  matchFormat: "single_game",
+  singleGamePoints: 35,
+  mainSetPoints: 20,
+  decidingSetPoints: 10,
+  baseWinPoints: 3,
+  baseLossPoints: 1,
+  offensiveBonusPoints: 1,
+  defensiveBonusPoints: 1,
+  offensiveBonusMargin: 10,
+  defensiveBonusMargin: 5,
+};
+
+test("les scores fictifs suivent la cible et les bonus du règlement", () => {
+  const close = calculateLabScore(scoreRules, { sets: [{ teamA: 35, teamB: 34 }] });
+  assert.equal(close.winner, "a");
+  assert.equal(close.teamARankingPoints, 3);
+  assert.equal(close.teamBRankingPoints, 2);
+  const wide = calculateLabScore(scoreRules, { sets: [{ teamA: 12, teamB: 35 }] });
+  assert.equal(wide.teamARankingPoints, 1);
+  assert.equal(wide.teamBRankingPoints, 4);
+  assert.throws(() => calculateLabScore(scoreRules, { sets: [{ teamA: 34, teamB: 32 }] }));
+  assert.throws(() => calculateLabScore(scoreRules, { sets: [{ teamA: 35, teamB: 35 }] }));
+});
+
+test("les manches fictives respectent la victoire en deux manches", () => {
+  const rules = { ...scoreRules, matchFormat: "best_of_three_sets" };
+  const straight = calculateLabScore(rules, { sets: [{ teamA: 20, teamB: 19 }, { teamA: 20, teamB: 7 }] });
+  assert.equal(straight.teamARankingPoints, 4);
+  const deciding = calculateLabScore(rules, { sets: [{ teamA: 20, teamB: 19 }, { teamA: 6, teamB: 20 }, { teamA: 9, teamB: 10 }] });
+  assert.equal(deciding.winner, "b");
+  assert.equal(deciding.teamARankingPoints, 2);
+  assert.throws(() => calculateLabScore(rules, { sets: [{ teamA: 20, teamB: 19 }, { teamA: 20, teamB: 7 }, { teamA: 9, teamB: 10 }] }));
+  assert.throws(() => calculateLabScore(rules, { sets: [{ teamA: 20, teamB: 19 }, { teamA: 6, teamB: 20 }] }));
+});
+
+test("le remplissage automatique produit des scores valides dans les deux formats", () => {
+  for (const matchFormat of ["single_game", "best_of_three_sets"]) {
+    const rules = { ...scoreRules, matchFormat };
+    for (let index = 0; index < 100; index++) {
+      assert.doesNotThrow(() => calculateLabScore(rules, generateLabScore(rules)));
+    }
+  }
 });
