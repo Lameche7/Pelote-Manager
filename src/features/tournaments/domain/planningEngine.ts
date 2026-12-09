@@ -410,6 +410,34 @@ export const validatePlanning = ({
   return { valid: diagnostics.length === 0, diagnostics };
 };
 
+// Preview edits against a known-valid baseline. Only the affected assignments
+// need pairwise checks; the complete plan is validated again when applied.
+export const createPlanningEditCheck = (
+  options: Omit<GeneratePlanningOptions, "iterations" | "random"> & {
+    assignments: PlanningAssignment[];
+  },
+) => {
+  const matchById = new Map(options.matches.map((match) => [match.id, match]));
+  const slotById = new Map(options.slots.map((slot) => [slot.id, slot]));
+  const availability = buildAvailabilityMap(options.availability);
+  const baseline = options.assignments;
+  return (removed: ReadonlySet<string>, replacements: PlanningAssignment[]) => {
+    const accepted = baseline.filter((entry) => !removed.has(entry.matchId));
+    for (const entry of replacements) {
+      const match = matchById.get(entry.matchId);
+      const slot = slotById.get(entry.slotId);
+      if (!match || !slot ||
+          accepted.some((other) => other.matchId === entry.matchId || other.slotId === entry.slotId) ||
+          !availability.get(match.teamAId)?.has(availabilityKey(slot)) ||
+          !availability.get(match.teamBId)?.has(availabilityKey(slot)) ||
+          (options.allowedSlotIdsByMatch && !options.allowedSlotIdsByMatch.get(match.id)?.has(slot.id)) ||
+          !hasSufficientRest(match, slot, accepted, matchById, slotById, options.minimumRestMinutes ?? 0, options.playerIdsByTeam)) return false;
+      accepted.push(entry);
+    }
+    return true;
+  };
+};
+
 // Evaluate a manually edited proposal with exactly the same validation and
 // quality functions as automatic generation, without running the optimizer.
 export const evaluatePlanningAssignments = (
