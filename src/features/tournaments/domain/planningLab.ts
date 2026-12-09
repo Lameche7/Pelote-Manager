@@ -275,17 +275,38 @@ export type LabMoveOption = {
 
 const isLateSlot = (slot: PlanningSlot) => slot.startsAt.slice(0, 5) >= "21:00";
 const physicalSlotKey = (slot: PlanningSlot) =>
-  JSON.stringify([slot.resourceId, slot.date, slot.startsAt.slice(0, 5), slot.endsAt.slice(0, 5)]);
+  JSON.stringify([
+    slot.resourceId,
+    slot.date,
+    slot.startsAt.slice(0, 5),
+    slot.endsAt.slice(0, 5),
+  ]);
 
 // Quality of each team, not just the global average: a better overall plan
 // must not disguise a worse distribution for one of the affected teams.
-export function inspectLabHours(result: LabSimulation, assignments = result.proposal.assignments) {
+export function inspectLabHours(
+  result: LabSimulation,
+  assignments = result.proposal.assignments,
+) {
   const matchById = new Map(result.matches.map((match) => [match.id, match]));
   const slotById = new Map(result.slots.map((slot) => [slot.id, slot]));
-  const stats = new Map<string, { total: number; scheduled: number; late: number; days: Map<string, number> }>();
+  const stats = new Map<
+    string,
+    {
+      total: number;
+      scheduled: number;
+      late: number;
+      days: Map<string, number>;
+    }
+  >();
   for (const match of result.matches) {
     for (const id of [match.teamAId, match.teamBId]) {
-      const current = stats.get(id) ?? { total: 0, scheduled: 0, late: 0, days: new Map<string, number>() };
+      const current = stats.get(id) ?? {
+        total: 0,
+        scheduled: 0,
+        late: 0,
+        days: new Map<string, number>(),
+      };
       current.total++;
       stats.set(id, current);
     }
@@ -301,18 +322,33 @@ export function inspectLabHours(result: LabSimulation, assignments = result.prop
       current.days.set(slot.date, (current.days.get(slot.date) ?? 0) + 1);
     }
   }
-  return new Map([...stats].map(([id, value]) => [id, {
-    total: value.total,
-    scheduled: value.scheduled,
-    late: value.late,
-    allLate: value.total >= 2 && value.scheduled === value.total && value.late === value.total,
-    lateExcess: Math.max(0, value.late - Math.floor(value.total / 2)),
-    dayPenalty: [...value.days.values()].reduce((sum, count) => sum + count * (count - 1) / 2, 0),
-    maximumDaily: Math.max(0, ...value.days.values()),
-  }]));
+  return new Map(
+    [...stats].map(([id, value]) => [
+      id,
+      {
+        total: value.total,
+        scheduled: value.scheduled,
+        late: value.late,
+        allLate:
+          value.total >= 2 &&
+          value.scheduled === value.total &&
+          value.late === value.total,
+        lateExcess: Math.max(0, value.late - Math.floor(value.total / 2)),
+        dayPenalty: [...value.days.values()].reduce(
+          (sum, count) => sum + (count * (count - 1)) / 2,
+          0,
+        ),
+        maximumDaily: Math.max(0, ...value.days.values()),
+      },
+    ]),
+  );
 }
 
-function labMoveImpact(result: LabSimulation, assignments: PlanningAssignment[], before = inspectLabHours(result)) {
+function labMoveImpact(
+  result: LabSimulation,
+  assignments: PlanningAssignment[],
+  before = inspectLabHours(result),
+) {
   const after = inspectLabHours(result, assignments);
   const warnings: string[] = [];
   let lateDelta = 0;
@@ -321,8 +357,13 @@ function labMoveImpact(result: LabSimulation, assignments: PlanningAssignment[],
     const previous = before.get(id)!;
     lateDelta += next.lateExcess - previous.lateExcess;
     dayDelta += next.dayPenalty - previous.dayPenalty;
-    if ((!previous.allLate && next.allLate) || next.lateExcess > previous.lateExcess ||
-        next.dayPenalty > previous.dayPenalty || next.maximumDaily > Math.max(1, previous.maximumDaily)) warnings.push(id);
+    if (
+      (!previous.allLate && next.allLate) ||
+      next.lateExcess > previous.lateExcess ||
+      next.dayPenalty > previous.dayPenalty ||
+      next.maximumDaily > Math.max(1, previous.maximumDaily)
+    )
+      warnings.push(id);
   }
   return { lateDelta, dayDelta, fairnessWarnings: warnings };
 }
@@ -332,7 +373,9 @@ function labMoveImpact(result: LabSimulation, assignments: PlanningAssignment[],
 // assignment. Do not silently displace a third fixture or move across courts
 // not configured for that tournament.
 export function listLabMoveOptions(result: LabSimulation, matchId: string) {
-  const current = result.proposal.assignments.find((entry) => entry.matchId === matchId);
+  const current = result.proposal.assignments.find(
+    (entry) => entry.matchId === matchId,
+  );
   const slotById = new Map(result.slots.map((slot) => [slot.id, slot]));
   const source = current && slotById.get(current.slotId);
   const assignments = result.proposal.assignments;
@@ -341,21 +384,41 @@ export function listLabMoveOptions(result: LabSimulation, matchId: string) {
   const options: LabMoveOption[] = [];
   let conflictCount = 0;
   let fairnessCount = 0;
-  const common = labCommonSlots(result, matchId).filter((slot) => slot.id !== current?.slotId);
+  const common = labCommonSlots(result, matchId).filter(
+    (slot) => slot.id !== current?.slotId,
+  );
   const currentRemoved = new Set([matchId]);
-  const tryOption = (slot: PlanningSlot, other?: PlanningAssignment, back?: PlanningSlot) => {
+  const tryOption = (
+    slot: PlanningSlot,
+    other?: PlanningAssignment,
+    back?: PlanningSlot,
+  ) => {
     const removed = new Set([matchId, ...(other ? [other.matchId] : [])]);
-    const replacements = [{ matchId, slotId: slot.id }, ...(other && back ? [{matchId: other.matchId, slotId: back.id}] : [])];
+    const replacements = [
+      { matchId, slotId: slot.id },
+      ...(other && back ? [{ matchId: other.matchId, slotId: back.id }] : []),
+    ];
     if (!check(removed, replacements)) return false;
-    const next = [...assignments.filter((entry) => !removed.has(entry.matchId)), ...replacements];
+    const next = [
+      ...assignments.filter((entry) => !removed.has(entry.matchId)),
+      ...replacements,
+    ];
     const impact = labMoveImpact(result, next, before);
     // Filling an unplaced fixture has priority; flag its sporting tradeoffs.
-    if (current && impact.fairnessWarnings.length) { fairnessCount++; return true; }
-    options.push({ slotId: slot.id, swapMatchId: other?.matchId ?? null, returnSlotId: back?.id ?? null, ...impact });
+    if (current && impact.fairnessWarnings.length) {
+      fairnessCount++;
+      return true;
+    }
+    options.push({
+      slotId: slot.id,
+      swapMatchId: other?.matchId ?? null,
+      returnSlotId: back?.id ?? null,
+      ...impact,
+    });
     return true;
   };
   for (const slot of common) {
-    if (check(currentRemoved, [{matchId, slotId: slot.id}])) {
+    if (check(currentRemoved, [{ matchId, slotId: slot.id }])) {
       tryOption(slot);
       continue;
     }
@@ -363,27 +426,71 @@ export function listLabMoveOptions(result: LabSimulation, matchId: string) {
     // The counterpart must have its own permitted representation of the old slot.
     const occupants = assignments.filter((entry) => {
       const occupied = slotById.get(entry.slotId);
-      return entry.matchId !== matchId && occupied && physicalSlotKey(occupied) === physicalSlotKey(slot);
+      return (
+        entry.matchId !== matchId &&
+        occupied &&
+        physicalSlotKey(occupied) === physicalSlotKey(slot)
+      );
     });
     const other = occupants.length === 1 ? occupants[0] : undefined;
-    const back = source && other && labCommonSlots(result, other.matchId).find((candidate) => physicalSlotKey(candidate) === physicalSlotKey(source));
+    const back =
+      source &&
+      other &&
+      labCommonSlots(result, other.matchId).find(
+        (candidate) => physicalSlotKey(candidate) === physicalSlotKey(source),
+      );
     if (!other || !back || !tryOption(slot, other, back)) conflictCount++;
   }
-  options.sort((a,b) => a.lateDelta - b.lateDelta || a.dayDelta - b.dayDelta || Number(!!a.swapMatchId) - Number(!!b.swapMatchId) ||
-    slotById.get(a.slotId)!.date.localeCompare(slotById.get(b.slotId)!.date) ||
-    slotById.get(a.slotId)!.startsAt.localeCompare(slotById.get(b.slotId)!.startsAt));
+  options.sort(
+    (a, b) =>
+      a.lateDelta - b.lateDelta ||
+      a.dayDelta - b.dayDelta ||
+      Number(!!a.swapMatchId) - Number(!!b.swapMatchId) ||
+      slotById
+        .get(a.slotId)!
+        .date.localeCompare(slotById.get(b.slotId)!.date) ||
+      slotById
+        .get(a.slotId)!
+        .startsAt.localeCompare(slotById.get(b.slotId)!.startsAt),
+  );
   return { options, commonCount: common.length, conflictCount, fairnessCount };
 }
 
-export function applyLabMoveOption(result: LabSimulation, matchId: string, option: LabMoveOption) {
+export function applyLabMoveOption(
+  result: LabSimulation,
+  matchId: string,
+  option: LabMoveOption,
+) {
   // Recheck the requested option on the current snapshot before committing.
-  const allowed = listLabMoveOptions(result, matchId).options.find((candidate) =>
-    candidate.slotId === option.slotId && candidate.swapMatchId === option.swapMatchId && candidate.returnSlotId === option.returnSlotId);
-  if (!allowed) throw new Error("Cette solution n’est plus compatible avec le planning actuel.");
-  const removed = new Set([matchId, ...(allowed.swapMatchId ? [allowed.swapMatchId] : [])]);
-  const assignments = [...result.proposal.assignments.filter((entry) => !removed.has(entry.matchId)), {matchId, slotId: allowed.slotId}];
-  if (allowed.swapMatchId && allowed.returnSlotId) assignments.push({matchId: allowed.swapMatchId, slotId: allowed.returnSlotId});
-  return { ...result, ...evaluatePlanningAssignments({ ...result.constraints, assignments }) };
+  const allowed = listLabMoveOptions(result, matchId).options.find(
+    (candidate) =>
+      candidate.slotId === option.slotId &&
+      candidate.swapMatchId === option.swapMatchId &&
+      candidate.returnSlotId === option.returnSlotId,
+  );
+  if (!allowed)
+    throw new Error(
+      "Cette solution n’est plus compatible avec le planning actuel.",
+    );
+  const removed = new Set([
+    matchId,
+    ...(allowed.swapMatchId ? [allowed.swapMatchId] : []),
+  ]);
+  const assignments = [
+    ...result.proposal.assignments.filter(
+      (entry) => !removed.has(entry.matchId),
+    ),
+    { matchId, slotId: allowed.slotId },
+  ];
+  if (allowed.swapMatchId && allowed.returnSlotId)
+    assignments.push({
+      matchId: allowed.swapMatchId,
+      slotId: allowed.returnSlotId,
+    });
+  return {
+    ...result,
+    ...evaluatePlanningAssignments({ ...result.constraints, assignments }),
+  };
 }
 
 export type LabPublicationWorkspace = {
