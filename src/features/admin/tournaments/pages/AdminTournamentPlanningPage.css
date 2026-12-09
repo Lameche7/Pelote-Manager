@@ -1178,3 +1178,123 @@
   font-weight: 700;
   padding: 0.5rem 0.75rem;
 }
+
+/* Tournament header and series background are independent, including in the lab. */
+.planning-global__match.planning-global__match--coded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid color-mix(in srgb, var(--planning-global-series) 58%, white);
+  border-left: 5px solid var(--planning-global-series);
+  background: color-mix(in srgb, var(--planning-global-series) 26%, white);
+  color: #17283b;
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.planning-global__match--coded[data-selected="true"] {
+  outline: 3px solid #6d28d9;
+  outline-offset: 2px;
+}
+
+.planning-global__match--coded .planning-global__card-body,
+.planning-global .planning-global__match--coded .planning-global__card-button {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 0.3rem;
+  justify-content: stretch;
+  align-items: start;
+  border: 0;
+  border-radius: 0;
+  padding: 0.5rem;
+  text-align: left;
+  background: transparent;
+  color: #17283b;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.planning-global__card-button:hover,
+.planning-global__card-button:focus-visible {
+  outline: 2px solid #6d28d9;
+  outline-offset: -2px;
+}
+
+.planning-global__tournament {
+  display: block;
+  background: var(--planning-global-tournament);
+  color: white;
+  padding: 0.35rem 0.4rem;
+  border-radius: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.planning-global__series,
+.planning-global__legend > div > span,
+.planning-global__legend > div > span > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.planning-global__series {
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.planning-global__series i,
+.planning-global__legend i {
+  display: inline-block;
+  flex: 0 0 0.75rem;
+  height: 0.75rem;
+  border-radius: 0.2rem;
+  background: var(--planning-global-series);
+}
+
+.planning-global__legend {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.planning-global__legend > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.planning-global__legend strong {
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.4rem;
+  color: white;
+}
+
+.planning-global__edit-hint {
+  font-size: 0.68rem;
+  font-weight: 750;
+  color: #40336e;
+  text-decoration: underline;
+}
+
+.planning-global__match--coded .planning-global__match-actions {
+  padding: 0.4rem;
+}
+
+.planning-edit-apply {
+  padding: 0.65rem 0.8rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--club-primary, #0f3d2e);
+  color: white;
+  font-weight: 750;
+}
+
+.planning-edit-success {
+  color: #236b48;
+  font-weight: 700;
+}
