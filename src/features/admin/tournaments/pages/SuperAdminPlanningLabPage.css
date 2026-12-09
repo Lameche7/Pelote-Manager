@@ -83,3 +83,120 @@
 .planning-lab__published-matches article small {
   color: #526371;
 }
+
+.planning-lab__publication-checks {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.planning-lab__publication-checks h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.planning-lab__check {
+  display: grid;
+  grid-template-columns: 1.8rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem;
+  border: 1px solid var(--admin-border, #e0e6eb);
+  border-radius: 0.7rem;
+  background: #fff;
+  color: #17283b;
+}
+
+.planning-lab__check > div {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.planning-lab__check small {
+  color: #526371;
+  overflow-wrap: anywhere;
+}
+
+.planning-lab__check-icon {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  font-weight: 850;
+  color: #8b1f1f;
+  background: #fce4e4;
+}
+
+.planning-lab__check[data-ready="true"] .planning-lab__check-icon {
+  background: #e4f2e9;
+  color: #236742;
+}
+
+.planning-lab__check button,
+.planning-lab__publish-button {
+  min-height: 2.5rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--admin-border, #d5dfe9);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.planning-lab__check button {
+  background: #eef3f8;
+  color: #17283b;
+}
+
+.planning-lab__publish-button {
+  justify-self: start;
+  background: var(--club-primary, #45408c);
+  color: #fff;
+  border-color: transparent;
+}
+
+.planning-lab__publish-button:disabled,
+.planning-lab__check button:disabled {
+  color: #526371;
+  background: #e8edf0;
+  cursor: not-allowed;
+}
+
+.planning-lab__publication-status {
+  font-weight: 750;
+  color: #8b1f1f;
+}
+
+.planning-lab__publication-status[data-ready="true"] {
+  color: #236742;
+}
+
+.planning-lab__publication-warning {
+  color: #805100;
+  background: #fff3dc;
+  border-radius: 0.55rem;
+  padding: 0.65rem;
+}
+
+.planning-lab__publication-error {
+  color: #8b1f1f;
+  background: #ffeded;
+  border-radius: 0.55rem;
+  padding: 0.65rem;
+}
+
+@media (max-width: 600px) {
+  .planning-lab__check {
+    grid-template-columns: 1.8rem minmax(0, 1fr);
+  }
+
+  .planning-lab__check button {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .planning-lab__publish-button {
+    justify-self: stretch;
+  }
+}
