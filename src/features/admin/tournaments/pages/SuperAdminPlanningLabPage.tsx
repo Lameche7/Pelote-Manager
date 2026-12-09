@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { TournamentPoolsWorkspace, type PoolWorkspaceSource } from "./AdminTournamentPoolsPage";
+import { createPlanningLabPoolSource } from "../services/planningLabPoolSource";
+import "./SuperAdminPlanningLabPage.css";
 import { createPlatformTournamentAdminService } from "../services/tournamentAdminService";
 import type { TournamentSummary } from "../services/tournamentAdminService";
 import { loadPlanningLabTournament } from "../services/planningLabService";
@@ -34,6 +37,9 @@ export function SuperAdminPlanningLabPage({
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [result, setResult] = useState<Simulation | null>(null);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"dashboard" | "teams" | "pools" | "planning">("dashboard");
+  const [poolSource, setPoolSource] = useState<PoolWorkspaceSource | null>(null);
+  const [stage, setStage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -64,27 +70,47 @@ export function SuperAdminPlanningLabPage({
   const reset = () => {
     setSnapshots([]);
     setResult(null);
+    setPoolSource(null);
+    setView("dashboard");
     setError("");
   };
 
-  const run = async () => {
+  const run = async (calculate: boolean) => {
     if (busy || selected.length === 0) return;
     reset();
     setBusy(true);
     try {
+      setStage("Vérification de votre autorisation…");
       await ensureAuthorization();
+      setStage("Chargement des équipes et disponibilités…");
       const loaded = await Promise.all(
         selected.map((id) => loadPlanningLabTournament(clubId, id)),
       );
-      const simulation = simulatePlanningLab(loaded.map((item) => item.input));
+      let simulation: Simulation | null = null;
+      if (calculate) {
+        setStage("Calcul expérimental des poules et du planning…");
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 50));
+        simulation = simulatePlanningLab(loaded.map((item) => item.input));
+      }
+      const simulatedWorkspaces = loaded.map((item) => ({
+        ...item.pools,
+        pools: simulation?.poolsByTournament.get(item.input.id) ?? [],
+      }));
+      setPoolSource(createPlanningLabPoolSource(
+        tournaments,
+        simulatedWorkspaces,
+        () => setResult(null),
+      ));
       setSnapshots(loaded);
       setResult(simulation);
+      setView(calculate ? "planning" : "pools");
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Simulation impossible.",
       );
     } finally {
       setBusy(false);
+      setStage("");
     }
   };
 
@@ -110,7 +136,7 @@ export function SuperAdminPlanningLabPage({
   );
 
   return (
-    <section className="admin-page">
+    <section className="admin-page planning-lab">
       <header className="admin-page__header">
         <div>
           <p className="admin-page__eyebrow">Super Admin · Simulation</p>
@@ -121,6 +147,10 @@ export function SuperAdminPlanningLabPage({
           </p>
         </div>
       </header>
+      <div className="planning-lab__banner" role="status">
+        <strong>MODE SIMULATION — Super Admin</strong>
+        <span>Les modifications restent dans cette page. Aucun enregistrement officiel, aucun paiement ni notification.</span>
+      </div>
       {error && <p role="alert">{error}</p>}
       <div className="admin-card">
         <fieldset disabled={busy}>
@@ -148,15 +178,72 @@ export function SuperAdminPlanningLabPage({
         <button
           type="button"
           disabled={busy || selected.length === 0}
-          onClick={() => void run()}
+          onClick={() => void run(true)}
         >
-          {busy ? "Simulation en cours…" : "Lancer la simulation"}
+          {busy ? "Traitement en cours…" : "Lancer la simulation automatique"}
+        </button>{" "}
+        <button type="button" disabled={busy || selected.length === 0} onClick={() => void run(false)}>
+          Préparer l’espace de test (sans calcul)
         </button>{" "}
         <button type="button" disabled={busy} onClick={reset}>
           Réinitialiser la simulation
         </button>
       </div>
-      {result && (
+      {busy && <p role="status">{stage}</p>}
+      {poolSource && (
+        <>
+          <nav className="planning-lab__tabs" aria-label="Onglets de simulation">
+            {([
+              ["dashboard", "Tableau de bord"],
+              ["teams", "Équipes"],
+              ["pools", "Poules"],
+              ["planning", "Programmation"],
+            ] as const).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+          {view === "dashboard" && (
+            <div className="admin-card">
+              <h2>Session de test</h2>
+              <p>{snapshots.length} tournoi(s) · {poolTeams.length} équipes acceptées</p>
+              <p>{pending} équipe(s) en attente exclues de la copie de travail.</p>
+              <p>Les inscriptions sont considérées fermées uniquement dans cette simulation.</p>
+            </div>
+          )}
+          {view === "teams" && (
+            <div className="admin-card">
+              <h2>Équipes acceptées — consultation</h2>
+              {snapshots.map((snapshot) => (
+                <section key={snapshot.input.id}>
+                  <h3>{snapshot.pools.tournament.name}</h3>
+                  {snapshot.pools.series.map((series) => (
+                    <details key={series.id}>
+                      <summary>{series.name} · {series.acceptedCount} équipes</summary>
+                      <ul>
+                        {snapshot.pools.teams.filter((team) => team.seriesId === series.id).map((team) => (
+                          <li key={team.id}>{team.players.map((player) => `${player.firstName} ${player.lastName} (${displayPoolClubName(player.clubName) || "Club non renseigné"})`).join(" / ")}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  ))}
+                </section>
+              ))}
+            </div>
+          )}
+          <div hidden={view !== "pools"}>
+            <TournamentPoolsWorkspace source={poolSource} simulation />
+          </div>
+          {view === "planning" && !result && (
+            <div className="admin-card">
+              <h2>Programmation expérimentale</h2>
+              <p>Aucun résultat automatique disponible pour cette composition. La programmation à partir des poules modifiées sera intégrée à la prochaine étape.</p>
+            </div>
+          )}
+        </>
+      )}
+      {view === "planning" && result && (
         <div className="admin-card">
           <h2>Résultat expérimental</h2>
           <p>
