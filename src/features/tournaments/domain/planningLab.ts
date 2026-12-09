@@ -298,3 +298,105 @@ export function generateLabScore(rules: LabScoreRules, random = Math.random): La
     ...(deciding ? [setFor(rules.decidingSetPoints, aWins)] : []),
   ] };
 }
+
+type LabRankingRules = {
+  rankingMode: "total_points" | "points_per_match";
+  goalAverageMode: "point_difference" | "point_difference_per_match";
+};
+
+export function rankLabPools(
+  pools: readonly PoolDraft[],
+  matches: readonly PlanningMatch[],
+  scores: Readonly<Record<string, ReturnType<typeof calculateLabScore>>>,
+  tournamentId: string,
+  labels: ReadonlyMap<string, string>,
+  rules: LabRankingRules,
+) {
+  const ratio = (value: number, count: number) => count ? value / count : 0;
+  const compare = (a: readonly number[], b: readonly number[]) => {
+    for (let index = 0; index < a.length; index++) {
+      if (a[index] !== b[index]) return b[index] - a[index];
+    }
+    return 0;
+  };
+  const rankedPools = pools.map((pool) => {
+    const id = JSON.stringify([tournamentId, pool.key]);
+    const poolMatches = matches.filter((match) => match.poolId === id);
+    const played = poolMatches.filter((match) => scores[match.id]);
+    const teams = pool.teams.map(({ teamId }, displayOrder) => {
+      let wins = 0, losses = 0, rankingPoints = 0, pointsFor = 0, pointsAgainst = 0;
+      for (const match of played) {
+        if (match.teamAId !== teamId && match.teamBId !== teamId) continue;
+        const score = scores[match.id];
+        const a = match.teamAId === teamId;
+        if (score.winner === (a ? "a" : "b")) wins++;
+        else losses++;
+        rankingPoints += a ? score.teamARankingPoints : score.teamBRankingPoints;
+        pointsFor += a ? score.teamAPoints : score.teamBPoints;
+        pointsAgainst += a ? score.teamBPoints : score.teamAPoints;
+      }
+      const matchesPlayed = wins + losses;
+      return {
+        teamId, teamLabel: labels.get(teamId) ?? "Équipe",
+        displayOrder, matchesPlayed, wins, losses, rankingPoints,
+        pointsFor, pointsAgainst, pointDifference: pointsFor - pointsAgainst,
+        rankingValue: rankingPoints, goalAverageValue: pointsFor - pointsAgainst,
+        headToHeadWins: 0,
+        pointsForPerMatch: ratio(pointsFor, matchesPlayed),
+        winPercentage: ratio(wins * 100, matchesPlayed),
+        position: 0, isTied: false,
+        totalMatches: poolMatches.filter((match) => match.teamAId === teamId || match.teamBId === teamId).length,
+        poolNumber: pool.displayOrder + 1,
+      };
+    });
+    for (const team of teams) {
+      team.headToHeadWins = played.filter((match) => {
+        if (match.teamAId !== team.teamId && match.teamBId !== team.teamId) return false;
+        const a = match.teamAId === team.teamId;
+        const opponent = teams.find((item) => item.teamId === (a ? match.teamBId : match.teamAId));
+        return opponent?.rankingPoints === team.rankingPoints &&
+          opponent.pointDifference === team.pointDifference &&
+          scores[match.id].winner === (a ? "a" : "b");
+      }).length;
+    }
+    const criteria = (team: typeof teams[number]) => [
+      team.rankingPoints, team.pointDifference, team.headToHeadWins,
+      team.pointsForPerMatch, team.winPercentage,
+    ];
+    teams.sort((a, b) => compare(criteria(a), criteria(b)) || a.displayOrder - b.displayOrder || a.teamId.localeCompare(b.teamId));
+    let position = 0;
+    for (const [index, team] of teams.entries()) {
+      if (index === 0 || compare(criteria(teams[index - 1]), criteria(team)) !== 0) position++;
+      team.position = position;
+      team.isTied = teams.filter((other) => compare(criteria(team), criteria(other)) === 0).length > 1;
+    }
+    return { id, seriesId: pool.seriesId, number: pool.displayOrder + 1, totalMatches: poolMatches.length, validatedMatches: played.length, teams };
+  });
+  const seriesIds = [...new Set(rankedPools.map((pool) => pool.seriesId))];
+  const generalSeries = seriesIds.map((id) => {
+    const seriesPools = rankedPools.filter((pool) => pool.seriesId === id);
+    const teams = seriesPools.flatMap((pool) => pool.teams.map((team) => ({
+      ...team,
+      poolRank: team.position,
+      rankingValue: rules.rankingMode === "points_per_match" ? ratio(team.rankingPoints, team.matchesPlayed) : team.rankingPoints,
+      goalAverageValue: rules.goalAverageMode === "point_difference_per_match" ? ratio(team.pointDifference, team.matchesPlayed) : team.pointDifference,
+      qualificationStatus: "not_configured" as const,
+    })));
+    const criteria = (team: typeof teams[number]) => [
+      -team.poolRank, team.rankingValue, team.goalAverageValue,
+      team.pointsForPerMatch, team.winPercentage,
+    ];
+    teams.sort((a,b) => compare(criteria(a),criteria(b)) || a.teamLabel.localeCompare(b.teamLabel, "fr") || a.teamId.localeCompare(b.teamId));
+    for (const [index, team] of teams.entries()) {
+      team.position = index + 1;
+      team.isTied = teams.filter((other) => compare(criteria(team), criteria(other)) === 0).length > 1;
+    }
+    return {
+      id, name: "", qualifierCount: 0, totalTeams: teams.length, cutoffTie: false,
+      totalMatches: seriesPools.reduce((sum, pool) => sum + pool.totalMatches, 0),
+      validatedMatches: seriesPools.reduce((sum, pool) => sum + pool.validatedMatches, 0),
+      teams,
+    };
+  });
+  return { rankedPools, generalSeries };
+}
