@@ -197,7 +197,11 @@
   color: #365747;
 }
 
-.tournament-rankings--admin .tournament-ranking-pool tbody tr[data-qualification="cutoff_tie"] .ranking-qualification {
+.tournament-rankings--admin
+  .tournament-ranking-pool
+  tbody
+  tr[data-qualification="cutoff_tie"]
+  .ranking-qualification {
   color: #92400e;
 }
 
