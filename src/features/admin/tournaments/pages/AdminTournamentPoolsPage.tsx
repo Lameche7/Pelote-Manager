@@ -138,7 +138,8 @@ export function AdminTournamentPoolsPage({
     return {
       list: () => tournamentService.list(),
       get: (id) => adminTournamentPoolService.get(id, scopedClubId),
-      save: (id, pools) => adminTournamentPoolService.save(id, pools, scopedClubId),
+      save: (id, pools) =>
+        adminTournamentPoolService.save(id, pools, scopedClubId),
       validate: (id) => adminTournamentPoolService.validate(id, scopedClubId),
       reopen: (id) => adminTournamentPoolService.reopen(id, scopedClubId),
     };
