@@ -582,3 +582,41 @@ test("une chaîne de déplacements trouve une semaine libre sans perdre de parti
     true,
   );
 });
+
+test("la priorité hebdomadaire stricte corrige un planning complet mais déséquilibré", () => {
+  const matches = buildRoundRobinMatches([pool]).slice(0, 2);
+  const slots = [
+    makeSlot("s1", "2027-03-01", "18:00:00", "19:00:00"),
+    makeSlot("s2", "2027-03-02", "18:00:00", "19:00:00"),
+    makeSlot("s3", "2027-03-03", "18:00:00", "19:00:00"),
+    makeSlot("s4", "2027-03-04", "18:00:00", "19:00:00"),
+    makeSlot("s5", "2027-03-08", "18:00:00", "19:00:00"),
+  ];
+  const options = {
+    matches,
+    slots,
+    availability: [
+      ...availabilityFor(["a"], slots),
+      ...availabilityFor(["b"], slots.slice(0, 3)),
+      ...availabilityFor(["c"], slots.slice(3)),
+    ],
+    iterations: 1,
+    repairUnscheduled: true,
+    random: () => 0.5,
+    optimizeLateHours: false,
+  };
+  const previous = generatePlanningProposal({
+    ...options,
+    optimizeWeeklyRhythm: false,
+  });
+  const next = generatePlanningProposal(options);
+  assert.equal(previous.assignments.length, 2);
+  assert.equal(previous.quality.weeklyExcess, 1);
+  assert.equal(next.assignments.length, 2);
+  assert.equal(next.quality.weeklyExcess, 0);
+  assert.equal(next.weeklySearch.strictScheduled, 2);
+  assert.equal(
+    validatePlanning({ ...options, assignments: next.assignments }).valid,
+    true,
+  );
+});
