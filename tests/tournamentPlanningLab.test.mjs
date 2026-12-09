@@ -568,14 +568,16 @@ test("la programmation finale simulée respecte les dépendances et les terrains
     date: "2027-01-05",
   }));
   const sameDay = scheduleLabFinals(
-    [{
-      ...source,
-      slots: sameDaySlots,
-      availability: seeds.map((seed) => ({
-        teamId: seed.teamId,
+    [
+      {
+        ...source,
         slots: sameDaySlots,
-      })),
-    }],
+        availability: seeds.map((seed) => ({
+          teamId: seed.teamId,
+          slots: sameDaySlots,
+        })),
+      },
+    ],
     [bracket],
   );
   assert.equal(sameDay.assignments.length, 2);
