@@ -122,3 +122,93 @@
     flex-direction: column;
   }
 }
+
+/* Restricted to the admin presentation; public rankings retain their layout. */
+.tournament-rankings--admin .ranking-admin-filters,
+.tournament-rankings--admin .ranking-admin-views,
+.tournament-rankings--admin .ranking-admin-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.tournament-rankings--admin .ranking-admin-filters label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.tournament-rankings--admin .ranking-admin-filters select,
+.tournament-rankings--admin .ranking-admin-views button {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #d5dfe9;
+  border-radius: 0.5rem;
+  background: white;
+  color: #17283b;
+  font: inherit;
+}
+
+.tournament-rankings--admin .ranking-admin-views button[aria-pressed="true"] {
+  color: white;
+  background: var(--club-primary, #0f3d2e);
+}
+
+.tournament-rankings--admin .ranking-admin-views button:disabled {
+  opacity: 0.5;
+}
+
+.tournament-rankings--admin .ranking-admin-progress {
+  font-size: 0.8rem;
+  color: #46576a;
+}
+
+.tournament-rankings--admin .ranking-admin-progress progress {
+  flex: 1 1 8rem;
+}
+
+.tournament-rankings--admin .ranking-admin-progress strong {
+  color: #92400e;
+}
+
+.tournament-rankings--admin .tournament-ranking-series > h3 {
+  background: var(--club-primary, #0f3d2e);
+  color: white;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+}
+
+.tournament-rankings--admin .tournament-ranking-pool > header {
+  background: #edf2f7;
+  color: #17283b;
+}
+
+.tournament-rankings--admin tr[data-qualification="qualified"],
+.tournament-rankings--admin tr[data-qualification="provisional_qualifier"] {
+  background: #edf6f0;
+}
+
+.tournament-rankings--admin tr[data-qualification="cutoff_tie"] {
+  background: #fff3d8;
+}
+
+.tournament-rankings--admin .ranking-qualification {
+  display: block;
+  font-size: 0.7rem;
+  color: #365747;
+}
+
+.tournament-rankings--admin .tournament-ranking-pool tbody tr[data-qualification="cutoff_tie"] .ranking-qualification {
+  color: #92400e;
+}
+
+.tournament-rankings--admin .tournament-ranking-pool__scroll {
+  max-height: 65dvh;
+  overflow: auto;
+}
+
+.tournament-rankings--admin thead th {
+  position: sticky;
+  top: 0;
+  background: #f8fafc;
+  z-index: 1;
+}
