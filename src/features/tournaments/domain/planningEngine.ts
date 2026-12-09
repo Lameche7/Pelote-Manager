@@ -63,6 +63,7 @@ export type PlanningProposal = {
   unscheduledMatchIds: string[];
   diagnostics: PlanningDiagnostic[];
   quality: PlanningQuality;
+  lateHourComparison?: { before: number; after: number };
 };
 
 export type GeneratePlanningOptions = {
@@ -573,6 +574,10 @@ const improveLateHourEquity = (
       ]),
     );
   };
+  const countAllLate = (assignments: PlanningAssignment[]) =>
+    [...inspect(assignments).values()].filter((stats) => stats.allLate)
+      .length;
+  const before = countAllLate(initial);
   let assignments = initial;
   let checks = 0;
   // Bound the extra work even for large multi-tournament simulations.
@@ -647,7 +652,10 @@ const improveLateHourEquity = (
     if (!accepted) break;
     assignments = accepted;
   }
-  return assignments;
+  return {
+    assignments,
+    comparison: { before, after: countAllLate(assignments) },
+  };
 };
 
 export const generatePlanningProposal = ({
@@ -807,7 +815,7 @@ export const generatePlanningProposal = ({
     };
   }
   if (!optimizeLateHours) return best;
-  const equitableAssignments = improveLateHourEquity(
+  const optimized = improveLateHourEquity(
     {
       matches,
       slots,
@@ -819,14 +827,15 @@ export const generatePlanningProposal = ({
     best.assignments,
     compatibleSlots,
   );
-  if (equitableAssignments !== best.assignments) {
-    best = {
-      ...best,
-      assignments: equitableAssignments,
-      quality: qualityFor(matches, equitableAssignments, matchById, slotById),
-    };
-  }
-  return best;
+  return {
+    ...best,
+    assignments: optimized.assignments,
+    lateHourComparison: optimized.comparison,
+    quality:
+      optimized.assignments === best.assignments
+        ? best.quality
+        : qualityFor(matches, optimized.assignments, matchById, slotById),
+  };
 };
 
 export const planningMatchCountForPoolSize = (teamCount: number) =>
