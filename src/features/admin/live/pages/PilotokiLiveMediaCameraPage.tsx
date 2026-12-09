@@ -99,7 +99,9 @@ export function PilotokiLiveMediaCameraPage() {
       .then((result) => {
         if (!cancelled && result.reserved) {
           setPhase("uncertain");
-          setMessage("Une régie est déjà réservée. Vérifiez le direct avant toute nouvelle captation.");
+          setMessage(
+            "Une régie est déjà réservée. Vérifiez le direct avant toute nouvelle captation.",
+          );
         }
       })
       .catch(() => {
@@ -143,7 +145,11 @@ export function PilotokiLiveMediaCameraPage() {
         reserved = true;
         if (!active.current) return;
         const expected = new RegExp(
-          "^" + ORIGIN.replaceAll(".", "\\.") + "/pilotoki-" + videoId + "-[a-f0-9]{16}/whip$",
+          "^" +
+            ORIGIN.replaceAll(".", "\\.") +
+            "/pilotoki-" +
+            videoId +
+            "-[a-f0-9]{16}/whip$",
         );
         if (
           typeof access.whipUrl !== "string" ||
@@ -172,7 +178,11 @@ export function PilotokiLiveMediaCameraPage() {
         if (!video || !audio)
           throw new Error("La caméra et le microphone sont nécessaires.");
         const settings = video.getSettings();
-        if (settings.width && settings.height && settings.height > settings.width)
+        if (
+          settings.width &&
+          settings.height &&
+          settings.height > settings.width
+        )
           throw new Error("Placez le téléphone en paysage puis recommencez.");
         const peer = new RTCPeerConnection();
         connection.current = peer;
@@ -182,12 +192,22 @@ export function PilotokiLiveMediaCameraPage() {
           sendEncodings: [{ maxBitrate: 4_000_000, maxFramerate: 30 }],
         });
         const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
-        const h264 = codecs.filter((codec) => codec.mimeType.toLowerCase() === "video/h264");
+        const h264 = codecs.filter(
+          (codec) => codec.mimeType.toLowerCase() === "video/h264",
+        );
         if (h264.length) vt.setCodecPreferences(h264);
-        peer.addTransceiver(audio, { direction: "sendonly", streams: [stream] });
+        peer.addTransceiver(audio, {
+          direction: "sendonly",
+          streams: [stream],
+        });
         peer.onconnectionstatechange = () => {
-          if (active.current && ["failed", "disconnected"].includes(peer.connectionState))
-            setError("Connexion caméra interrompue. Vérifiez le réseau et la régie.");
+          if (
+            active.current &&
+            ["failed", "disconnected"].includes(peer.connectionState)
+          )
+            setError(
+              "Connexion caméra interrompue. Vérifiez le réseau et la régie.",
+            );
         };
         await peer.setLocalDescription(await peer.createOffer());
         await gatherIce(peer);
@@ -204,13 +224,18 @@ export function PilotokiLiveMediaCameraPage() {
         });
         if (response.status !== 201)
           throw new Error("MediaMTX a refusé la caméra.");
-        await peer.setRemoteDescription({ type: "answer", sdp: await response.text() });
+        await peer.setRemoteDescription({
+          type: "answer",
+          sdp: await response.text(),
+        });
         for (let attempt = 0; attempt < 12; attempt++) {
           if (!active.current) return;
           const state = await command(videoId, "mediamtx_status");
           if (state.cameraReady) {
             setPhase("camera");
-            setMessage("Caméra reçue par le serveur. Aucun envoi vers YouTube pour l'instant.");
+            setMessage(
+              "Caméra reçue par le serveur. Aucun envoi vers YouTube pour l'instant.",
+            );
             return;
           }
           await wait(1000);
@@ -243,12 +268,17 @@ export function PilotokiLiveMediaCameraPage() {
             return;
           }
         } catch (reason) {
-          if (!(reason instanceof Error) || !reason.message.includes("n'a pas encore reçu"))
+          if (
+            !(reason instanceof Error) ||
+            !reason.message.includes("n'a pas encore reçu")
+          )
             throw reason;
         }
         await wait(3500);
       }
-      throw new Error("YouTube ne confirme pas encore le direct. Vérifiez son état.");
+      throw new Error(
+        "YouTube ne confirme pas encore le direct. Vérifiez son état.",
+      );
     });
 
   const finish = () =>
@@ -271,26 +301,50 @@ export function PilotokiLiveMediaCameraPage() {
   return (
     <main className="admin-page" style={{ maxWidth: 700, margin: "0 auto" }}>
       <h1>Caméra Pilotoki — MediaMTX</h1>
-      <p>Mode expérimental. Gardez le téléphone en paysage, alimenté et le navigateur ouvert.</p>
+      <p>
+        Mode expérimental. Gardez le téléphone en paysage, alimenté et le
+        navigateur ouvert.
+      </p>
       {!ID.test(videoId) ? (
         <p role="alert">Sélectionnez une partie préparée.</p>
       ) : (
         <>
-          <video ref={preview} autoPlay playsInline muted aria-label="Aperçu caméra" style={{ width: "100%", background: "#111", borderRadius: 12 }} />
+          <video
+            ref={preview}
+            autoPlay
+            playsInline
+            muted
+            aria-label="Aperçu caméra"
+            style={{ width: "100%", background: "#111", borderRadius: 12 }}
+          />
           {phase === "idle" && (
             <>
               <label>
-                <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(event) => setConsent(event.target.checked)}
+                />
                 Je confirme les autorisations de captation et de diffusion.
               </label>
-              <button type="button" disabled={busy || !consent} onClick={() => void start()}>
+              <button
+                type="button"
+                disabled={busy || !consent}
+                onClick={() => void start()}
+              >
                 Connecter la caméra
               </button>
             </>
           )}
           {(phase === "camera" || phase === "feeding") && (
-            <button type="button" disabled={busy} onClick={() => void publish()}>
-              {phase === "camera" ? "Lancer le direct YouTube" : "Vérifier le direct YouTube"}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void publish()}
+            >
+              {phase === "camera"
+                ? "Lancer le direct YouTube"
+                : "Vérifier le direct YouTube"}
             </button>
           )}
           {["live", "feeding", "uncertain"].includes(phase) && (
@@ -308,7 +362,9 @@ export function PilotokiLiveMediaCameraPage() {
           {error && <p role="alert">{error}</p>}
         </>
       )}
-      <p><Link to="/admin/parametres/live">Retour à Pilotoki Live</Link></p>
+      <p>
+        <Link to="/admin/parametres/live">Retour à Pilotoki Live</Link>
+      </p>
     </main>
   );
 }
