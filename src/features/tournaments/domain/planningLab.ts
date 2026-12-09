@@ -1221,7 +1221,10 @@ export function scheduleLabFinals(
     const rightPlayers = new Set(
       right.flatMap((team) => [...(playerIdsByTeam.get(team) ?? [])]),
     );
-    if (slot.date === otherSlot.date && left.some((team) => right.includes(team)))
+    if (
+      slot.date === otherSlot.date &&
+      left.some((team) => right.includes(team))
+    )
       return false;
     const shared = left.some(
       (team) =>
