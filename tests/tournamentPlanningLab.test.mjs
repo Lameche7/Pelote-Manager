@@ -598,9 +598,7 @@ test("le test utilise le brouillon échangé sans modifier les compositions enre
   }));
   series.teams.push(...extra);
   first.pools.poolSizesBySeries = { [series.id]: [3, 3] };
-  first.availability.push(
-    ...extra.map((team) => ({ teamId: team.id, slots })),
-  );
+  first.availability.push(...extra.map((team) => ({ teamId: team.id, slots })));
   const initial = simulatePlanningLab([first, second], {
     rounds: 1,
     iterations: 3,
