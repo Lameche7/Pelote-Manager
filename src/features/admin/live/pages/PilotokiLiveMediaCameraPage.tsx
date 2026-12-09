@@ -1,0 +1,314 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { supabase } from "@/infrastructure/supabase/client";
+
+const ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ORIGIN = "https://media.pelotemanager.fr";
+
+type Relay = {
+  reserved?: boolean;
+  cameraReady?: boolean;
+  relayRunning?: boolean;
+  relayFailed?: boolean;
+  cameraToken?: string;
+  whipUrl?: string;
+  status?: string;
+  completed?: boolean;
+  error?: string;
+};
+
+async function command(videoId: string, action?: string): Promise<Relay> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Reconnectez-vous à Pilotoki.");
+  const response = await fetch("/api/live-youtube-ingest", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ videoId, action, confirmed: true }),
+    cache: "no-store",
+  });
+  const result = (await response.json()) as Relay;
+  if (!response.ok)
+    throw new Error(result.error ?? "Commande vidéo non confirmée.");
+  return result;
+}
+
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+function gatherIce(peer: RTCPeerConnection): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (peer.iceGatheringState === "complete") {
+      resolve();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      peer.removeEventListener("icegatheringstatechange", changed);
+      reject(new Error("Collecte des adresses réseau incomplète."));
+    }, 8000);
+    function changed() {
+      if (peer.iceGatheringState !== "complete") return;
+      window.clearTimeout(timer);
+      peer.removeEventListener("icegatheringstatechange", changed);
+      resolve();
+    }
+    peer.addEventListener("icegatheringstatechange", changed);
+  });
+}
+
+export function PilotokiLiveMediaCameraPage() {
+  const [params] = useSearchParams();
+  const videoId = params.get("videoId") ?? "";
+  const preview = useRef<HTMLVideoElement>(null);
+  const local = useRef<MediaStream | null>(null);
+  const connection = useRef<RTCPeerConnection | null>(null);
+  const active = useRef(true);
+  const lock = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [phase, setPhase] = useState<
+    "idle" | "camera" | "feeding" | "live" | "done" | "uncertain"
+  >("idle");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const closeCamera = () => {
+    connection.current?.close();
+    connection.current = null;
+    local.current?.getTracks().forEach((track) => track.stop());
+    local.current = null;
+    if (preview.current) preview.current.srcObject = null;
+  };
+
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      closeCamera();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ID.test(videoId)) return;
+    let cancelled = false;
+    void command(videoId, "mediamtx_status")
+      .then((result) => {
+        if (!cancelled && result.reserved) {
+          setPhase("uncertain");
+          setMessage("Une régie est déjà réservée. Vérifiez le direct avant toute nouvelle captation.");
+        }
+      })
+      .catch(() => {
+        // The start action still verifies the gateway and permissions.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [videoId]);
+
+  const perform = async (operation: () => Promise<void>) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await operation();
+    } catch (reason) {
+      if (active.current)
+        setError(
+          reason instanceof Error ? reason.message : "Commande non confirmée.",
+        );
+    } finally {
+      lock.current = false;
+      if (active.current) setBusy(false);
+    }
+  };
+
+  const start = () =>
+    perform(async () => {
+      if (!consent || phase !== "idle" || !ID.test(videoId)) return;
+      let reserved = false;
+      try {
+        if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
+          throw new Error("Caméra indisponible : ouvrez Pilotoki en HTTPS.");
+        setMessage("Préparation du flux YouTube…");
+        const prepared = await command(videoId);
+        if (prepared.status !== "configured")
+          throw new Error("Flux YouTube non confirmé.");
+        const access = await command(videoId, "mediamtx_reserve");
+        reserved = true;
+        if (!active.current) return;
+        const expected = new RegExp(
+          "^" + ORIGIN.replaceAll(".", "\\.") + "/pilotoki-" + videoId + "-[a-f0-9]{16}/whip$",
+        );
+        if (
+          typeof access.whipUrl !== "string" ||
+          !expected.test(access.whipUrl) ||
+          !/^[A-Za-z0-9_-]{43}$/.test(access.cameraToken ?? "")
+        )
+          throw new Error("Autorisation caméra invalide.");
+        setMessage("Connexion de la caméra et du microphone…");
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30 },
+          },
+          audio: { echoCancellation: false, noiseSuppression: false },
+        });
+        if (!active.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        local.current = stream;
+        if (preview.current) preview.current.srcObject = stream;
+        const video = stream.getVideoTracks()[0];
+        const audio = stream.getAudioTracks()[0];
+        if (!video || !audio)
+          throw new Error("La caméra et le microphone sont nécessaires.");
+        const settings = video.getSettings();
+        if (settings.width && settings.height && settings.height > settings.width)
+          throw new Error("Placez le téléphone en paysage puis recommencez.");
+        const peer = new RTCPeerConnection();
+        connection.current = peer;
+        const vt = peer.addTransceiver(video, {
+          direction: "sendonly",
+          streams: [stream],
+          sendEncodings: [{ maxBitrate: 4_000_000, maxFramerate: 30 }],
+        });
+        const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
+        const h264 = codecs.filter((codec) => codec.mimeType.toLowerCase() === "video/h264");
+        if (h264.length) vt.setCodecPreferences(h264);
+        peer.addTransceiver(audio, { direction: "sendonly", streams: [stream] });
+        peer.onconnectionstatechange = () => {
+          if (active.current && ["failed", "disconnected"].includes(peer.connectionState))
+            setError("Connexion caméra interrompue. Vérifiez le réseau et la régie.");
+        };
+        await peer.setLocalDescription(await peer.createOffer());
+        await gatherIce(peer);
+        if (!active.current) return;
+        const response = await fetch(access.whipUrl, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${access.cameraToken}`,
+            "content-type": "application/sdp",
+          },
+          body: peer.localDescription?.sdp,
+          redirect: "error",
+          signal: AbortSignal.timeout(15000),
+        });
+        if (response.status !== 201)
+          throw new Error("MediaMTX a refusé la caméra.");
+        await peer.setRemoteDescription({ type: "answer", sdp: await response.text() });
+        for (let attempt = 0; attempt < 12; attempt++) {
+          if (!active.current) return;
+          const state = await command(videoId, "mediamtx_status");
+          if (state.cameraReady) {
+            setPhase("camera");
+            setMessage("Caméra reçue par le serveur. Aucun envoi vers YouTube pour l'instant.");
+            return;
+          }
+          await wait(1000);
+        }
+        throw new Error("Le serveur ne confirme pas encore la caméra.");
+      } catch (reason) {
+        closeCamera();
+        if (reserved && active.current) setPhase("uncertain");
+        throw reason;
+      }
+    });
+
+  const publish = () =>
+    perform(async () => {
+      if (phase === "camera") {
+        setPhase("uncertain");
+        const result = await command(videoId, "mediamtx_start");
+        if (!result.relayRunning)
+          throw new Error("Relais YouTube non confirmé.");
+        setPhase("feeding");
+      }
+      setMessage("Vérification de la réception par YouTube…");
+      for (let attempt = 0; attempt < 10; attempt++) {
+        if (!active.current) return;
+        try {
+          const result = await command(videoId, "mediamtx_publish");
+          if (result.status === "live") {
+            setPhase("live");
+            setMessage("DIRECT YOUTUBE EN COURS");
+            return;
+          }
+        } catch (reason) {
+          if (!(reason instanceof Error) || !reason.message.includes("n'a pas encore reçu"))
+            throw reason;
+        }
+        await wait(3500);
+      }
+      throw new Error("YouTube ne confirme pas encore le direct. Vérifiez son état.");
+    });
+
+  const finish = () =>
+    perform(async () => {
+      const result = await command(videoId, "mediamtx_finish");
+      if (!result.completed) throw new Error("Fin du direct non confirmée.");
+      closeCamera();
+      setPhase("done");
+      setMessage("Direct terminé. Le replay sera synchronisé par Pilotoki.");
+    });
+
+  const abort = () =>
+    perform(async () => {
+      await command(videoId, "mediamtx_abort");
+      closeCamera();
+      setPhase("idle");
+      setMessage("Réservation libérée.");
+    });
+
+  return (
+    <main className="admin-page" style={{ maxWidth: 700, margin: "0 auto" }}>
+      <h1>Caméra Pilotoki — MediaMTX</h1>
+      <p>Mode expérimental. Gardez le téléphone en paysage, alimenté et le navigateur ouvert.</p>
+      {!ID.test(videoId) ? (
+        <p role="alert">Sélectionnez une partie préparée.</p>
+      ) : (
+        <>
+          <video ref={preview} autoPlay playsInline muted aria-label="Aperçu caméra" style={{ width: "100%", background: "#111", borderRadius: 12 }} />
+          {phase === "idle" && (
+            <>
+              <label>
+                <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+                Je confirme les autorisations de captation et de diffusion.
+              </label>
+              <button type="button" disabled={busy || !consent} onClick={() => void start()}>
+                Connecter la caméra
+              </button>
+            </>
+          )}
+          {(phase === "camera" || phase === "feeding") && (
+            <button type="button" disabled={busy} onClick={() => void publish()}>
+              {phase === "camera" ? "Lancer le direct YouTube" : "Vérifier le direct YouTube"}
+            </button>
+          )}
+          {["live", "feeding", "uncertain"].includes(phase) && (
+            <button type="button" disabled={busy} onClick={() => void finish()}>
+              Terminer le direct et préparer le replay
+            </button>
+          )}
+          {["camera", "uncertain", "feeding"].includes(phase) && (
+            <button type="button" disabled={busy} onClick={() => void abort()}>
+              Libérer la régie si YouTube n'est pas en direct
+            </button>
+          )}
+          {busy && <p role="status">Commande en cours…</p>}
+          {message && <p role="status">{message}</p>}
+          {error && <p role="alert">{error}</p>}
+        </>
+      )}
+      <p><Link to="/admin/parametres/live">Retour à Pilotoki Live</Link></p>
+    </main>
+  );
+}
