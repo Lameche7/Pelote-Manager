@@ -376,6 +376,7 @@ function labMoveImpact(
     if (
       (!previous.allLate && next.allLate) ||
       next.lateExcess > previous.lateExcess ||
+      next.weeklyExcess > previous.weeklyExcess ||
       next.dayPenalty > previous.dayPenalty ||
       next.maximumDaily > Math.max(1, previous.maximumDaily)
     )
@@ -1220,6 +1221,8 @@ export function scheduleLabFinals(
     const rightPlayers = new Set(
       right.flatMap((team) => [...(playerIdsByTeam.get(team) ?? [])]),
     );
+    if (slot.date === otherSlot.date && left.some((team) => right.includes(team)))
+      return false;
     const shared = left.some(
       (team) =>
         right.includes(team) ||
