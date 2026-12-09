@@ -106,7 +106,13 @@ export function PilotokiLiveMatchLaunchPage() {
   }, [clubId, resourceId, startsAt, endsAt, sourceType, hasCalendarSlot]);
 
   const launch = (videoId: string, media = false) => {
-    navigate(`/live/${media ? "media-camera" : "camera"}?videoId=${encodeURIComponent(videoId)}&launch=1`);
+    if (media) {
+      navigate(
+        `/live/media-camera?videoId=${encodeURIComponent(videoId)}&launch=1`,
+      );
+      return;
+    }
+    navigate(`/live/camera?videoId=${encodeURIComponent(videoId)}&launch=1`);
   };
 
   const start = async (media = false) => {
@@ -229,7 +235,11 @@ export function PilotokiLiveMatchLaunchPage() {
             {preparing ? "Préparation YouTube…" : "Diffuser la partie"}
           </button>
           {import.meta.env.VITE_PILOTOKI_MEDIA_ENABLED === "true" && (
-            <button type="button" disabled={preparing || !consent} onClick={() => void start(true)}>
+            <button
+              type="button"
+              disabled={preparing || !consent}
+              onClick={() => void start(true)}
+            >
               Diffuser avec MediaMTX (test)
             </button>
           )}
