@@ -5,7 +5,7 @@ import {
   generatePlanningProposal,
   validatePlanning,
 } from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
-import { simulatePlanningLab } from "../.test-dist/src/features/tournaments/domain/planningLab.js";
+import { assertLabPublicationReady, simulatePlanningLab } from "../.test-dist/src/features/tournaments/domain/planningLab.js";
 
 const slot = (id, resourceId, startsAt, endsAt) => ({
   id,
@@ -215,5 +215,36 @@ test("la programmation fixe refuse une composition incomplète ou étrangère", 
         fixedPoolsByTournament: new Map([["a", invalid]]),
       }),
     /incohérente/,
+  );
+});
+
+test("la publication fictive exige le planning complet des poules validées", () => {
+  const slots = [
+    slot("1", "court", "17:00", "18:00"),
+    slot("2", "court", "18:00", "19:00"),
+    slot("3", "court", "19:00", "20:00"),
+  ];
+  const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
+    rounds: 2,
+    iterations: 3,
+  });
+  assert.equal(result.proposal.assignments.length, 3);
+  assert.doesNotThrow(() =>
+    assertLabPublicationReady(result, structuredClone(result.poolsByTournament)),
+  );
+  const stale = structuredClone(result.poolsByTournament);
+  stale.get("a")[0].teams.reverse();
+  assert.throws(() => assertLabPublicationReady(result, stale), /changé/);
+  const incomplete = structuredClone(result);
+  incomplete.proposal.assignments.pop();
+  assert.throws(
+    () => assertLabPublicationReady(incomplete, result.poolsByTournament),
+    /complet/,
+  );
+  const duplicate = structuredClone(result);
+  duplicate.proposal.assignments[1] = duplicate.proposal.assignments[0];
+  assert.throws(
+    () => assertLabPublicationReady(duplicate, result.poolsByTournament),
+    /complet/,
   );
 });
