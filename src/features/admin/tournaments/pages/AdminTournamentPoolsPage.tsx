@@ -148,7 +148,12 @@ export function AdminTournamentPoolsPage({
   return <TournamentPoolsWorkspace source={source} />;
 }
 
-export type LabPoolDraft = { tournamentId: string; pools: PoolDraft[]; dirty: boolean; pending: boolean };
+export type LabPoolDraft = {
+  tournamentId: string;
+  pools: PoolDraft[];
+  dirty: boolean;
+  pending: boolean;
+};
 
 export function TournamentPoolsWorkspace({
   source,
@@ -270,7 +275,16 @@ export function TournamentPoolsWorkspace({
   const dirty = signature(pools) !== signature(persistedPools);
   const draftTournamentId = workspace?.tournament.id;
   useEffect(() => {
-    onDraftChange?.(draftTournamentId ? { tournamentId: draftTournamentId, pools, dirty, pending: saving || loading } : null);
+    onDraftChange?.(
+      draftTournamentId
+        ? {
+            tournamentId: draftTournamentId,
+            pools,
+            dirty,
+            pending: saving || loading,
+          }
+        : null,
+    );
   }, [onDraftChange, draftTournamentId, pools, dirty, saving, loading]);
   const editable =
     workspace?.tournament.status === "registrations_closed" ||
@@ -300,13 +314,26 @@ export function TournamentPoolsWorkspace({
         (team) => teamById.get(team.teamId)?.seriesId !== pool.seriesId,
       ),
   ).length;
-  const availabilityAlerts = useMemo(() => pools.flatMap((pool) =>
-    pool.teams.flatMap((left, index) => pool.teams.slice(index + 1).map((right) => ({
-      pool, left: left.teamId, right: right.teamId,
-      count: commonSlots(compatibility, left.teamId, right.teamId),
-    })).filter((pair) => pair.count <= 2)),
-  ), [pools, compatibility]);
-  const impossibleCount = availabilityAlerts.filter((pair) => pair.count === 0).length;
+  const availabilityAlerts = useMemo(
+    () =>
+      pools.flatMap((pool) =>
+        pool.teams.flatMap((left, index) =>
+          pool.teams
+            .slice(index + 1)
+            .map((right) => ({
+              pool,
+              left: left.teamId,
+              right: right.teamId,
+              count: commonSlots(compatibility, left.teamId, right.teamId),
+            }))
+            .filter((pair) => pair.count <= 2),
+        ),
+      ),
+    [pools, compatibility],
+  );
+  const impossibleCount = availabilityAlerts.filter(
+    (pair) => pair.count === 0,
+  ).length;
   const clubAlertCount = pools.filter(
     (pool) => getPoolClubMetric(pool, clubAffiliations).duplicatePairCount > 0,
   ).length;
@@ -432,7 +459,14 @@ export function TournamentPoolsWorkspace({
   };
 
   const chooseTournament = async (id: string) => {
-    if (simulation && dirty && !window.confirm("Les modifications non enregistrées de ce tournoi seront perdues. Continuer ?")) return;
+    if (
+      simulation &&
+      dirty &&
+      !window.confirm(
+        "Les modifications non enregistrées de ce tournoi seront perdues. Continuer ?",
+      )
+    )
+      return;
     setSelectedId(id);
     setWorkspace(null);
     setPools([]);
@@ -789,7 +823,18 @@ export function TournamentPoolsWorkspace({
                   </button>
                 )}
                 {simulation && onTestPlanning && pools.length > 0 && (
-                  <button className="admin-tournament-pools__primary" type="button" disabled={saving || loading || unassignedCount > 0 || duplicateCount > 0 || invalidPools > 0} onClick={onTestPlanning}>
+                  <button
+                    className="admin-tournament-pools__primary"
+                    type="button"
+                    disabled={
+                      saving ||
+                      loading ||
+                      unassignedCount > 0 ||
+                      duplicateCount > 0 ||
+                      invalidPools > 0
+                    }
+                    onClick={onTestPlanning}
+                  >
                     Tester le planning de cette composition
                   </button>
                 )}
@@ -816,16 +861,48 @@ export function TournamentPoolsWorkspace({
           </div>
 
           {workspace && pools.length > 0 && (
-            <div className="admin-card admin-tournament-pools__notice" role="status">
-              <strong>{impossibleCount > 0 ? "⚠ " + impossibleCount + " rencontre(s) sans créneau commun" : "Aucune rencontre sans disponibilité commune déclarée"} · {availabilityAlerts.length - impossibleCount} rencontre(s) avec seulement 1 ou 2 créneaux</strong>
-              <span>Contrôle indicatif des disponibilités déclarées, recalculé après chaque échange. Il ne garantit pas la faisabilité du planning global.</span>
+            <div
+              className="admin-card admin-tournament-pools__notice"
+              role="status"
+            >
+              <strong>
+                {impossibleCount > 0
+                  ? "⚠ " + impossibleCount + " rencontre(s) sans créneau commun"
+                  : "Aucune rencontre sans disponibilité commune déclarée"}{" "}
+                · {availabilityAlerts.length - impossibleCount} rencontre(s)
+                avec seulement 1 ou 2 créneaux
+              </strong>
+              <span>
+                Contrôle indicatif des disponibilités déclarées, recalculé après
+                chaque échange. Il ne garantit pas la faisabilité du planning
+                global.
+              </span>
               {availabilityAlerts.length > 0 && (
                 <details open={impossibleCount > 0}>
                   <summary>Voir les rencontres à risque</summary>
                   <ul>
                     {availabilityAlerts.map((pair) => (
-                      <li key={JSON.stringify([pair.pool.key, pair.left, pair.right])}>
-                        {workspace.series.find((series) => series.id === pair.pool.seriesId)?.name} · {poolName(pair.pool.displayOrder)} : {teamById.get(pair.left) ? teamName(teamById.get(pair.left)!) : pair.left} / {teamById.get(pair.right) ? teamName(teamById.get(pair.right)!) : pair.right} — <strong>{pair.count} créneau(x) commun(s)</strong>
+                      <li
+                        key={JSON.stringify([
+                          pair.pool.key,
+                          pair.left,
+                          pair.right,
+                        ])}
+                      >
+                        {
+                          workspace.series.find(
+                            (series) => series.id === pair.pool.seriesId,
+                          )?.name
+                        }{" "}
+                        · {poolName(pair.pool.displayOrder)} :{" "}
+                        {teamById.get(pair.left)
+                          ? teamName(teamById.get(pair.left)!)
+                          : pair.left}{" "}
+                        /{" "}
+                        {teamById.get(pair.right)
+                          ? teamName(teamById.get(pair.right)!)
+                          : pair.right}{" "}
+                        — <strong>{pair.count} créneau(x) commun(s)</strong>
                       </li>
                     ))}
                   </ul>
