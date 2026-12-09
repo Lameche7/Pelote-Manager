@@ -124,8 +124,8 @@ export function SuperAdminPlanningLabPage({
         JSON.stringify(draft?.pools) !== JSON.stringify(previous?.pools))
     ) {
       setEditingMatchId(null);
-    setEditMessage("");
-    setResult(null);
+      setEditMessage("");
+      setResult(null);
       setPublishedResult(null);
       setPlanningError("");
       setPublicationError("");
@@ -536,9 +536,14 @@ export function SuperAdminPlanningLabPage({
   const missingSimulationMatches = (result?.matches ?? []).filter(
     (match) => !assignmentByMatch.has(match.id),
   );
-  const editingMatch = result?.matches.find((match) => match.id === editingMatchId);
-  const currentSlotId = editingMatch ? assignmentByMatch.get(editingMatch.id) ?? "" : "";
-  const commonSlots = result && editingMatch ? labCommonSlots(result, editingMatch.id) : [];
+  const editingMatch = result?.matches.find(
+    (match) => match.id === editingMatchId,
+  );
+  const currentSlotId = editingMatch
+    ? (assignmentByMatch.get(editingMatch.id) ?? "")
+    : "";
+  const commonSlots =
+    result && editingMatch ? labCommonSlots(result, editingMatch.id) : [];
   const openMatch = (matchId: string) => {
     if (busy) return;
     setEditingMatchId(matchId);
@@ -547,18 +552,33 @@ export function SuperAdminPlanningLabPage({
     setEditMessage("");
   };
   const applyManualAssignment = () => {
-    if (!result || !editingMatch || busy || targetSlotId === currentSlotId) return;
+    if (!result || !editingMatch || busy || targetSlotId === currentSlotId)
+      return;
     setEditError("");
     try {
-      const updated = changeLabAssignment(result, editingMatch.id, targetSlotId || null);
-      if (published && !window.confirm("Ce déplacement annule la publication fictive ainsi que les résultats et phases finales simulés. Continuer ?")) return;
+      const updated = changeLabAssignment(
+        result,
+        editingMatch.id,
+        targetSlotId || null,
+      );
+      if (
+        published &&
+        !window.confirm(
+          "Ce déplacement annule la publication fictive ainsi que les résultats et phases finales simulés. Continuer ?",
+        )
+      )
+        return;
       setPublishedResult(null);
       setResult(updated);
       setPublicationError("");
-      setEditMessage("Modification fictive enregistrée. Le planning global a été contrôlé.");
+      setEditMessage(
+        "Modification fictive enregistrée. Le planning global a été contrôlé.",
+      );
       setEditingMatchId(null);
     } catch (reason) {
-      setEditError(reason instanceof Error ? reason.message : "Déplacement impossible.");
+      setEditError(
+        reason instanceof Error ? reason.message : "Déplacement impossible.",
+      );
     }
   };
   const unidentified = snapshots.reduce(
@@ -1123,9 +1143,16 @@ export function SuperAdminPlanningLabPage({
           {planningPanel === "calendar" && (
             <section className="planning-global">
               <p>
-                Cliquez sur une carte pour déplacer la rencontre dans la simulation. Les créneaux communs et les conflits des deux tournois sont contrôlés avant modification.
+                Cliquez sur une carte pour déplacer la rencontre dans la
+                simulation. Les créneaux communs et les conflits des deux
+                tournois sont contrôlés avant modification.
               </p>
-              <PlanningOverviewCalendar rows={simulationRows} simulation selectedMatchId={editingMatchId} onSelectMatch={(row) => openMatch(row.id)} />
+              <PlanningOverviewCalendar
+                rows={simulationRows}
+                simulation
+                selectedMatchId={editingMatchId}
+                onSelectMatch={(row) => openMatch(row.id)}
+              />
             </section>
           )}
           {planningPanel === "missing" && (
@@ -1163,27 +1190,87 @@ export function SuperAdminPlanningLabPage({
               ))}
             </section>
           )}
-          {editMessage && <p role="status" className="planning-edit-success">{editMessage}</p>}
+          {editMessage && (
+            <p role="status" className="planning-edit-success">
+              {editMessage}
+            </p>
+          )}
           {editingMatch && (
             <aside className="admin-card planning-match-editor">
               <header>
                 <div>
-                  <p>Déplacement fictif · {poolOwner.get(editingMatch.poolId)?.planning.tournament.name}</p>
-                  <h2>{teamLabels.get(editingMatch.teamAId)} — {teamLabels.get(editingMatch.teamBId)}</h2>
-                  <p>{currentSlotId ? (() => { const slot = slotById.get(currentSlotId); return slot ? `${slot.date} · ${slot.startsAt.slice(0,5)} · ${slot.resourceName}` : "Créneau actuel inconnu"; })() : "Rencontre non programmée"}</p>
+                  <p>
+                    Déplacement fictif ·{" "}
+                    {
+                      poolOwner.get(editingMatch.poolId)?.planning.tournament
+                        .name
+                    }
+                  </p>
+                  <h2>
+                    {teamLabels.get(editingMatch.teamAId)} —{" "}
+                    {teamLabels.get(editingMatch.teamBId)}
+                  </h2>
+                  <p>
+                    {currentSlotId
+                      ? (() => {
+                          const slot = slotById.get(currentSlotId);
+                          return slot
+                            ? `${slot.date} · ${slot.startsAt.slice(0, 5)} · ${slot.resourceName}`
+                            : "Créneau actuel inconnu";
+                        })()
+                      : "Rencontre non programmée"}
+                  </p>
                 </div>
-                <button type="button" aria-label="Fermer l’éditeur" onClick={() => setEditingMatchId(null)}>×</button>
+                <button
+                  type="button"
+                  aria-label="Fermer l’éditeur"
+                  onClick={() => setEditingMatchId(null)}
+                >
+                  ×
+                </button>
               </header>
-              <label>Choisir un créneau commun ({commonSlots.length})
-                <select value={targetSlotId} onChange={(event) => {setTargetSlotId(event.target.value);setEditError("");}} disabled={busy}>
+              <label>
+                Choisir un créneau commun ({commonSlots.length})
+                <select
+                  value={targetSlotId}
+                  onChange={(event) => {
+                    setTargetSlotId(event.target.value);
+                    setEditError("");
+                  }}
+                  disabled={busy}
+                >
                   <option value="">Non programmée</option>
-                  {commonSlots.map((slot) => <option key={slot.id} value={slot.id}>{slot.date} · {slot.startsAt.slice(0,5)} – {slot.endsAt.slice(0,5)} · {slot.resourceName}</option>)}
+                  {commonSlots.map((slot) => (
+                    <option key={slot.id} value={slot.id}>
+                      {slot.date} · {slot.startsAt.slice(0, 5)} –{" "}
+                      {slot.endsAt.slice(0, 5)} · {slot.resourceName}
+                    </option>
+                  ))}
                 </select>
               </label>
-              <p>Le contrôle prend en compte les terrains, les équipes, les joueurs communs aux tournois, les disponibilités déclarées et le repos minimum. Un créneau commun peut être déjà occupé.</p>
-              {editError && <p role="alert" className="planning-editor-error">{editError}</p>}
-              {published && <p>Un déplacement annule la publication et les résultats fictifs.</p>}
-              <button type="button" className="planning-edit-apply" disabled={busy || currentSlotId === targetSlotId} onClick={applyManualAssignment}>Appliquer dans la simulation</button>
+              <p>
+                Le contrôle prend en compte les terrains, les équipes, les
+                joueurs communs aux tournois, les disponibilités déclarées et le
+                repos minimum. Un créneau commun peut être déjà occupé.
+              </p>
+              {editError && (
+                <p role="alert" className="planning-editor-error">
+                  {editError}
+                </p>
+              )}
+              {published && (
+                <p>
+                  Un déplacement annule la publication et les résultats fictifs.
+                </p>
+              )}
+              <button
+                type="button"
+                className="planning-edit-apply"
+                disabled={busy || currentSlotId === targetSlotId}
+                onClick={applyManualAssignment}
+              >
+                Appliquer dans la simulation
+              </button>
             </aside>
           )}
           {planningPanel === "diagnostics" && (
