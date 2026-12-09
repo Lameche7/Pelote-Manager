@@ -9,6 +9,7 @@ import {
   assertLabPublicationReady,
   calculateLabScore,
   generateLabScore,
+  rankLabPools,
   simulatePlanningLab,
 } from "../.test-dist/src/features/tournaments/domain/planningLab.js";
 
@@ -300,4 +301,27 @@ test("le remplissage automatique produit des scores valides dans les deux format
       assert.doesNotThrow(() => calculateLabScore(rules, generateLabScore(rules)));
     }
   }
+});
+
+test("les classements simulés distinguent les totaux de poule des moyennes générales", () => {
+  const pools = [
+    { key: "p1", seriesId: "s", displayOrder: 0, targetSize: 3, teams: ["a","b","c"].map((teamId) => ({teamId})) },
+    { key: "p2", seriesId: "s", displayOrder: 1, targetSize: 4, teams: ["d","e","f","g"].map((teamId) => ({teamId})) },
+  ];
+  const matches = pools.flatMap((pool) => pool.teams.flatMap((a, i) => pool.teams.slice(i+1).map((b,j) => ({
+    id: pool.key + i + j, poolId: JSON.stringify(["t",pool.key]), seriesId: "s",
+    teamAId: a.teamId, teamBId: b.teamId, displayOrder: 0,
+  }))));
+  const scores = Object.fromEntries(matches.map((match) => [match.id, calculateLabScore(scoreRules, {
+    sets: [{teamA: 35, teamB: match.teamAId === "a" ? 5 : 20}],
+  })]));
+  const rules = { rankingMode: "points_per_match", goalAverageMode: "point_difference_per_match" };
+  const ranking = rankLabPools(pools,matches,scores,"t",new Map(),rules);
+  assert.equal(ranking.rankedPools[0].teams[0].teamId,"a");
+  assert.equal(ranking.rankedPools[0].teams[0].rankingValue,8);
+  assert.equal(ranking.generalSeries[0].teams[0].teamId,"a");
+  assert.equal(ranking.generalSeries[0].teams[0].rankingValue,4);
+  assert.equal(ranking.generalSeries[0].teams[1].teamId,"d");
+  const empty = rankLabPools(pools,matches,{},"t",new Map(),rules);
+  assert.ok(empty.rankedPools.every((pool) => pool.teams.every((team) => team.position === 1 && team.isTied)));
 });
