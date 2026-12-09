@@ -1060,10 +1060,10 @@
   align-items: center;
   gap: 0.65rem;
   border: 1px solid #d5dfe9;
-  border-left: 4px solid #537da9;
+  border-left: 4px solid var(--planning-global-series, #537da9);
   border-radius: 0.65rem;
   padding: 0.75rem;
-  background: #eef3f8;
+  background: color-mix(in srgb, var(--planning-global-series, #537da9) 12%, white);
   color: #17283b;
 }
 
