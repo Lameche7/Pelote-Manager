@@ -22,8 +22,11 @@ jobs:
           umask 077
           mkdir -p runtime
           openssl rand -hex 32 > runtime/control_token
+          sudo chown 0:0 runtime/control_token
           sed -i 's/webrtcAdditionalHosts: \[57.130.54.29\]/webrtcAdditionalHosts: [127.0.0.1]/' integrated.mediamtx.yml
           docker compose -f integrated.compose.yaml up -d --build mediamtx controller
+          sleep 3
+          docker compose -f integrated.compose.yaml ps
           docker compose -f integrated.compose.yaml exec -T controller python3 - < smoke_relay.py
       - name: Validate installer and reverse proxy configuration
         working-directory: infra/mediamtx-pilot
@@ -45,6 +48,10 @@ jobs:
             infra/mediamtx-pilot/integrated.mediamtx.yml
             infra/mediamtx-pilot/integrated.Caddyfile
             infra/mediamtx-pilot/install-integrated.sh
+      - name: Media container startup diagnostics
+        if: failure()
+        working-directory: infra/mediamtx-pilot
+        run: docker compose -f integrated.compose.yaml logs --tail=50 mediamtx controller
       - name: Stop isolated test containers
         if: always()
         working-directory: infra/mediamtx-pilot
