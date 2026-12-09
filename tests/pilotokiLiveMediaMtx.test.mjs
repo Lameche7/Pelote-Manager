@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mediaControl, handleMediaAction } from "../api/_live-mediamtx.mjs";
+
+const clubId = "11111111-1111-4111-8111-111111111111";
+const videoId = "22222222-2222-4222-8222-222222222222";
+const env = {
+  PILOTOKI_MEDIA_ENABLED: "true",
+  PILOTOKI_MEDIA_CONTROL_TOKEN: "test-only-" + "x".repeat(64),
+  PILOTOKI_MEDIA_PILOT_CLUB_ID: clubId,
+};
+const state = {
+  reserved: true,
+  cameraReady: false,
+  relayRunning: false,
+  relayFailed: false,
+};
+
+test("MediaMTX stays disabled without explicit enablement", async () => {
+  await assert.rejects(
+    handleMediaAction({}, {}, async () => {
+      assert.fail("Disabled feature must not call a provider");
+    }),
+    /non activée/,
+  );
+});
+
+test("MediaMTX returns only the reserved camera grant and sanitized state", async () => {
+  const path = `pilotoki-${videoId}-0123456789abcdef`;
+  const result = await mediaControl(
+    env,
+    "reserve",
+    clubId,
+    videoId,
+    {},
+    async (url, options) => {
+      assert.equal(url, "https://media.pelotemanager.fr/control");
+      assert.equal(options.redirect, "error");
+      assert.equal(options.headers.authorization, "Bearer " + env.PILOTOKI_MEDIA_CONTROL_TOKEN);
+      assert.deepEqual(JSON.parse(options.body), {
+        action: "reserve",
+        clubId,
+        videoId,
+      });
+      return {
+        ok: true,
+        json: async () => ({
+          ...state,
+          path,
+          cameraToken: "a".repeat(43),
+          destination: "must-not-return",
+        }),
+      };
+    },
+  );
+  assert.equal(result.whipUrl, `https://media.pelotemanager.fr/${path}/whip`);
+  assert.equal(result.cameraToken, "a".repeat(43));
+  assert.equal("destination" in result, false);
+});
+
+test("MediaMTX rejects camera grants for a different path", async () => {
+  await assert.rejects(
+    mediaControl(env, "reserve", clubId, videoId, {}, async () => ({
+      ok: true,
+      json: async () => ({
+        ...state,
+        path: "other",
+        cameraToken: "a".repeat(43),
+      }),
+    })),
+    /Autorisation caméra invalide/,
+  );
+});
+
+test("Provider errors never expose raw bodies or credentials", async () => {
+  await assert.rejects(
+    mediaControl(env, "status", clubId, videoId, {}, async () => ({
+      ok: false,
+      status: 409,
+      json: async () => assert.fail("Provider body must not be read"),
+    })),
+    /Passerelle occupée/,
+  );
+});
