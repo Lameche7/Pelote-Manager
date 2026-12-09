@@ -97,9 +97,11 @@ export function SuperAdminPlanningLabPage({
     const previous = draftRef.current;
     draftRef.current = draft;
     setActiveDraft(draft);
-    if ((draft?.dirty || previous?.dirty) &&
+    if (
+      (draft?.dirty || previous?.dirty) &&
       (draft?.tournamentId !== previous?.tournamentId ||
-        JSON.stringify(draft?.pools) !== JSON.stringify(previous?.pools))) {
+        JSON.stringify(draft?.pools) !== JSON.stringify(previous?.pools))
+    ) {
       setResult(null);
       setPublishedResult(null);
       setPlanningError("");
@@ -296,7 +298,9 @@ export function SuperAdminPlanningLabPage({
   const runSavedPools = async () => {
     if (!poolSource || busy || snapshots.length === 0) return;
     if (draftRef.current?.pending) {
-      setPlanningError("Terminez le chargement ou l’enregistrement des poules avant le calcul.");
+      setPlanningError(
+        "Terminez le chargement ou l’enregistrement des poules avant le calcul.",
+      );
       return;
     }
     const draft = draftRef.current;
@@ -319,9 +323,15 @@ export function SuperAdminPlanningLabPage({
             : workspace.pools,
         ]),
       );
-      const missing = workspaces.filter((workspace) => !fixedPools.get(workspace.tournament.id)?.length);
+      const missing = workspaces.filter(
+        (workspace) => !fixedPools.get(workspace.tournament.id)?.length,
+      );
       if (missing.length) {
-        throw new Error("Générez d’abord les poules de : " + missing.map((workspace) => workspace.tournament.name).join(", ") + ".");
+        throw new Error(
+          "Générez d’abord les poules de : " +
+            missing.map((workspace) => workspace.tournament.name).join(", ") +
+            ".",
+        );
       }
       setStage("Calcul du planning global sans modifier les compositions…");
       const simulation = await calculateInWorker(
@@ -332,7 +342,9 @@ export function SuperAdminPlanningLabPage({
       setPublicationDate("");
       setPublicationResource("");
     } catch (reason) {
-      setPlanningError(reason instanceof Error ? reason.message : "Simulation impossible.");
+      setPlanningError(
+        reason instanceof Error ? reason.message : "Simulation impossible.",
+      );
     } finally {
       setBusy(false);
       setStage("");
@@ -342,7 +354,9 @@ export function SuperAdminPlanningLabPage({
   const publishSimulation = async () => {
     if (!result || !poolSource || busy || published) return;
     if (draftRef.current?.dirty) {
-      setError("Enregistrez puis validez les modifications de poules avant publication fictive.");
+      setError(
+        "Enregistrez puis validez les modifications de poules avant publication fictive.",
+      );
       return;
     }
     setBusy(true);
@@ -566,7 +580,12 @@ export function SuperAdminPlanningLabPage({
             </div>
           )}
           <div hidden={view !== "pools"}>
-            <TournamentPoolsWorkspace source={poolSource} simulation onDraftChange={onDraftChange} onTestPlanning={() => void runSavedPools()} />
+            <TournamentPoolsWorkspace
+              source={poolSource}
+              simulation
+              onDraftChange={onDraftChange}
+              onTestPlanning={() => void runSavedPools()}
+            />
           </div>
           {view === "publication" && (
             <div className="admin-card planning-lab__publication">
@@ -719,19 +738,47 @@ export function SuperAdminPlanningLabPage({
             <div className="admin-card">
               <h2>Programmation expérimentale</h2>
               <p>
-                Le calcul conserve les compositions actuelles, y compris les échanges non enregistrés du tournoi ouvert dans l’onglet Poules. Les autres tournois utilisent leur composition enregistrée. La validation des poules n’est nécessaire que pour publier fictivement.
+                Le calcul conserve les compositions actuelles, y compris les
+                échanges non enregistrés du tournoi ouvert dans l’onglet Poules.
+                Les autres tournois utilisent leur composition enregistrée. La
+                validation des poules n’est nécessaire que pour publier
+                fictivement.
               </p>
-              {activeDraft?.dirty && <p role="status">Les modifications non enregistrées de ce tournoi sont incluses dans le test.</p>}
+              {activeDraft?.dirty && (
+                <p role="status">
+                  Les modifications non enregistrées de ce tournoi sont incluses
+                  dans le test.
+                </p>
+              )}
               <button
                 type="button"
                 disabled={busy || activeDraft?.pending}
                 onClick={() => void runSavedPools()}
               >
-                {busy ? "Calcul en cours…" : "Tester la faisabilité du planning"}
+                {busy
+                  ? "Calcul en cours…"
+                  : "Tester la faisabilité du planning"}
               </button>
               {busy && <p role="status">{stage}</p>}
-              {calculating && <button type="button" onClick={() => cancelCalculation.current?.()}>Annuler le calcul</button>}
-              {planningError && <p role="alert" style={{ color: "var(--admin-ink, #b91c1c)", fontWeight: 600 }}>⚠ {planningError}</p>}
+              {calculating && (
+                <button
+                  type="button"
+                  onClick={() => cancelCalculation.current?.()}
+                >
+                  Annuler le calcul
+                </button>
+              )}
+              {planningError && (
+                <p
+                  role="alert"
+                  style={{
+                    color: "var(--admin-ink, #b91c1c)",
+                    fontWeight: 600,
+                  }}
+                >
+                  ⚠ {planningError}
+                </p>
+              )}
               {!result && !busy && (
                 <p>Aucun planning calculé pour la composition actuelle.</p>
               )}
