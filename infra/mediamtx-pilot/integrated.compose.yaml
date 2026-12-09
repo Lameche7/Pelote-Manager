@@ -1,0 +1,36 @@
+# Do not run simultaneously with the original /pilot demo on the same host.
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.22.1-ffmpeg
+    restart: unless-stopped
+    ports:
+      - "8189:8189/udp"
+      - "8189:8189/tcp"
+    volumes:
+      - ./integrated.mediamtx.yml:/mediamtx.yml:ro
+  controller:
+    build:
+      context: .
+      dockerfile: Controller.Dockerfile
+    network_mode: "service:mediamtx"
+    depends_on:
+      - mediamtx
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./runtime/control_token:/run/secrets/control_token:ro
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./integrated.Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  caddy-data:
+  caddy-config:

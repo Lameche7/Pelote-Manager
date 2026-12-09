@@ -1,0 +1,62 @@
+import time
+import unittest
+from unittest.mock import patch, Mock
+import controller
+
+CLUB = "11111111-1111-4111-8111-111111111111"
+VIDEO = "22222222-2222-4222-8222-222222222222"
+OTHER = "33333333-3333-4333-8333-333333333333"
+
+
+class ControllerTests(unittest.TestCase):
+    def setUp(self):
+        controller.SESSION = None
+        self.ready = patch.object(controller, "camera_ready", return_value=True)
+        self.ready.start()
+        self.addCleanup(self.ready.stop)
+        self.disconnect = patch.object(controller, "disconnect_camera")
+        self.disconnect_mock = self.disconnect.start()
+        self.addCleanup(self.disconnect.stop)
+
+    def call(self, action, video=VIDEO, **extra):
+        return controller.control({"action": action, "clubId": CLUB, "videoId": video, **extra})
+
+    def test_isolation_and_expiry(self):
+        code, result = self.call("reserve")
+        self.assertEqual(code, 200)
+        data = {"action": "publish", "protocol": "webrtc", "path": result["path"], "token": result["cameraToken"]}
+        self.assertTrue(controller.authorize(data, controller.SESSION, time.time()))
+        self.assertFalse(controller.authorize({**data, "path": "pilotoki-" + OTHER}, controller.SESSION, time.time()))
+        self.assertFalse(controller.authorize({**data, "token": "wrong"}, controller.SESSION, time.time()))
+        self.assertFalse(controller.authorize(data, controller.SESSION, time.time() + 15000))
+        self.assertEqual(self.call("reserve", OTHER)[0], 409)
+        self.assertEqual(self.call("release")[0], 200)
+        self.assertFalse(controller.authorize(data, controller.SESSION, time.time()))
+
+    def test_read_only_local_rtsp(self):
+        _, result = self.call("reserve")
+        data = {"action": "read", "protocol": "rtsp", "path": result["path"], "ip": "127.0.0.1"}
+        self.assertTrue(controller.authorize(data, controller.SESSION, time.time()))
+        self.assertFalse(controller.authorize({**data, "ip": "10.1.1.1"}, controller.SESSION, time.time()))
+        self.assertFalse(controller.authorize({**data, "protocol": "webrtc"}, controller.SESSION, time.time()))
+
+    def test_destination_allowlist_and_single_relay(self):
+        self.call("reserve")
+        with patch.object(controller.subprocess, "Popen") as start:
+            self.assertEqual(self.call("start", destination="rtmps://other.test/live2/secret")[0], 400)
+            start.assert_not_called()
+            proc = Mock()
+            proc.poll.return_value = None
+            start.return_value = proc
+            target = "rtmps://a.rtmps.youtube.com:443/live2/test-key"
+            self.assertEqual(self.call("start", destination=target)[0], 200)
+            self.assertEqual(self.call("start", destination=target)[0], 200)
+            start.assert_called_once()
+            self.assertEqual(self.call("release", OTHER)[0], 409)
+            self.assertEqual(self.call("release")[0], 200)
+            proc.terminate.assert_called_once()
+            self.disconnect_mock.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

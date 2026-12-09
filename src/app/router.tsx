@@ -41,6 +41,7 @@ import { AdminPermanentSlotsPage } from "@/features/admin/reservations/pages/Adm
 import { AdminReservationsManagementPage } from "@/features/admin/reservations/pages/AdminReservationsManagementPage";
 import { AdminTvSettingsPage } from "@/features/admin/settings/pages/AdminTvSettingsPage";
 import { AdminLiveSettingsPage } from "@/features/admin/live/pages/AdminLiveSettingsPage";
+import { PilotokiLiveMediaCameraPage } from "@/features/admin/live/pages/PilotokiLiveMediaCameraPage";
 import { PilotokiLiveLivekitCameraPage } from "@/features/admin/live/pages/PilotokiLiveLivekitCameraPage";
 import { PilotokiLiveMatchLaunchPage } from "@/features/admin/live/pages/PilotokiLiveMatchLaunchPage";
 import { AdminStatisticsPage } from "@/features/admin/statistics/pages/AdminStatisticsPage";
@@ -151,6 +152,14 @@ export const routes = [
         element: (
           <ProtectedRoute allowedRoles={allAuthenticatedRoles}>
             <PilotokiLiveMatchLaunchPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "/live/media-camera",
+        element: (
+          <ProtectedRoute allowedRoles={allAuthenticatedRoles}>
+            <PilotokiLiveMediaCameraPage />
           </ProtectedRoute>
         ),
       },

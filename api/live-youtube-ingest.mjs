@@ -1,4 +1,5 @@
 import { jsonError, LiveAuthError } from "./_live-google-shared.mjs";
+import { handleMediaAction, mediaActions } from "./_live-mediamtx.mjs";
 import { handleWhip } from "./_live-browser-ingest.mjs";
 import { authorizeLivekitPublisher } from "./_live-livekit.mjs";
 import {
@@ -54,6 +55,14 @@ export default async function handler(request, response) {
     return response.status(405).json({ error: "Méthode non autorisée." });
   }
   try {
+    if (
+      request.method === "POST" &&
+      mediaActions.includes(request.body?.action)
+    ) {
+      return response
+        .status(200)
+        .json(await handleMediaAction(request, process.env));
+    }
     if (
       request.method === "POST" &&
       request.body?.action === "livekit_publisher_token"

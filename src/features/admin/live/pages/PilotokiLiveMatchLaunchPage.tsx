@@ -105,11 +105,17 @@ export function PilotokiLiveMatchLaunchPage() {
     };
   }, [clubId, resourceId, startsAt, endsAt, sourceType, hasCalendarSlot]);
 
-  const launch = (videoId: string) => {
+  const launch = (videoId: string, media = false) => {
+    if (media) {
+      navigate(
+        `/live/media-camera?videoId=${encodeURIComponent(videoId)}&launch=1`,
+      );
+      return;
+    }
     navigate(`/live/camera?videoId=${encodeURIComponent(videoId)}&launch=1`);
   };
 
-  const start = async () => {
+  const start = async (media = false) => {
     if (preparing || !consent) return;
     setPreparing(true);
     setError("");
@@ -148,7 +154,7 @@ export function PilotokiLiveMatchLaunchPage() {
           throw new Error("La classification du direct doit être confirmée.");
         if (result.videoId !== broadcast.id)
           throw new Error("Identité du direct incohérente après vérification.");
-        launch(broadcast.id);
+        launch(broadcast.id, media);
         return;
       }
       // YouTube requires a future time even when starting immediately.
@@ -178,7 +184,7 @@ export function PilotokiLiveMatchLaunchPage() {
           "YouTube a préparé le direct, mais Pilotoki n'a pas encore retrouvé la vidéo. N'en créez pas une deuxième : actualisez l'écran.",
         );
       setBroadcast(prepared);
-      launch(prepared.id);
+      launch(prepared.id, media);
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Direct non préparé.",
@@ -228,6 +234,15 @@ export function PilotokiLiveMatchLaunchPage() {
           >
             {preparing ? "Préparation YouTube…" : "Diffuser la partie"}
           </button>
+          {import.meta.env.VITE_PILOTOKI_MEDIA_ENABLED === "true" && (
+            <button
+              type="button"
+              disabled={preparing || !consent}
+              onClick={() => void start(true)}
+            >
+              Diffuser avec MediaMTX (test)
+            </button>
+          )}
           {error && <p role="alert">{error}</p>}
         </>
       )}

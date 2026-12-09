@@ -7,6 +7,56 @@ on:
     branches: [main]
 
 jobs:
+  media-relay-pilot:
+    name: MediaMTX relay isolation (Python)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test isolated media controller
+        run: python3 -m unittest discover -s infra/mediamtx-pilot -p 'test_controller.py' -v
+      - name: Test real MediaMTX WHIP and RTSP without YouTube
+        working-directory: infra/mediamtx-pilot
+        run: |
+          umask 077
+          mkdir -p runtime
+          openssl rand -hex 32 > runtime/control_token
+          sudo chown 0:0 runtime/control_token
+          sed -i 's/webrtcAdditionalHosts: \[57.130.54.29\]/webrtcAdditionalHosts: [127.0.0.1]/' integrated.mediamtx.yml
+          docker compose -f integrated.compose.yaml up -d --build mediamtx controller
+          sleep 3
+          docker compose -f integrated.compose.yaml ps
+          docker compose -f integrated.compose.yaml exec -T controller python3 - < smoke_relay.py
+      - name: Validate installer and reverse proxy configuration
+        working-directory: infra/mediamtx-pilot
+        run: |
+          bash -n install-integrated.sh
+          docker run --rm -v "$PWD/integrated.Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Publish tested OVH installation bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilotoki-media-ovh
+          retention-days: 7
+          if-no-files-found: error
+          include-hidden-files: true
+          path: |
+            infra/mediamtx-pilot/.dockerignore
+            infra/mediamtx-pilot/Controller.Dockerfile
+            infra/mediamtx-pilot/controller.py
+            infra/mediamtx-pilot/integrated.compose.yaml
+            infra/mediamtx-pilot/integrated.mediamtx.yml
+            infra/mediamtx-pilot/integrated.Caddyfile
+            infra/mediamtx-pilot/install-integrated.sh
+      - name: Media container startup diagnostics
+        if: failure()
+        working-directory: infra/mediamtx-pilot
+        run: docker compose -f integrated.compose.yaml logs --tail=50 mediamtx controller
+      - name: Stop isolated test containers
+        if: always()
+        working-directory: infra/mediamtx-pilot
+        run: docker compose -f integrated.compose.yaml down --volumes
+
   quality:
     runs-on: ubuntu-latest
     steps:

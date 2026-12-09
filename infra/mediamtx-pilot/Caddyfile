@@ -1,0 +1,14 @@
+{$MEDIA_HOST} {
+    header {
+        Referrer-Policy no-referrer
+        X-Content-Type-Options nosniff
+        Cache-Control no-store
+    }
+    @pilot path /pilot /pilot/*
+    handle @pilot {
+        reverse_proxy mediamtx:8889
+    }
+    handle {
+        respond "Not found" 404
+    }
+}
