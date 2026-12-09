@@ -17,7 +17,8 @@ self.onmessage = (event: MessageEvent<Request>) => {
     self.postMessage({ result });
   } catch (reason) {
     self.postMessage({
-      error: reason instanceof Error ? reason.message : "Simulation impossible.",
+      error:
+        reason instanceof Error ? reason.message : "Simulation impossible.",
     });
   }
 };
