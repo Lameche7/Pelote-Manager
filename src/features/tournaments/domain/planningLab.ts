@@ -707,6 +707,7 @@ export function scheduleLabFinals(
   sources: readonly LabFinalAvailability[],
   brackets: readonly LabFinalBracket[],
   existing: readonly PlanningAssignment[] = [],
+  poolSchedule?: Pick<ReturnType<typeof simulatePlanningLab>, "matches" | "slots" | "proposal">,
 ) {
   const matchKey = (seriesId: string, matchId: string) => JSON.stringify([seriesId, matchId]);
   const slots = sources.flatMap((source) => source.slots.map((slot) => ({
@@ -760,9 +761,7 @@ export function scheduleLabFinals(
   }).sort((a,b) => start(a)-start(b))]));
   const ordered = [...matches].sort((a,b) => a.displayOrder - b.displayOrder || (candidates.get(a.id)?.length ?? 0) - (candidates.get(b.id)?.length ?? 0));
   const matchById = new Map(matches.map((match) => [match.id, match]));
-  const pairIsValid = (match: PlanningMatch, slot: PlanningSlot, other: PlanningAssignment) => {
-    const otherMatch = matchById.get(other.matchId)!;
-    const otherSlot = slotById.get(other.slotId)!;
+  const pairIsValid = (match: PlanningMatch, slot: PlanningSlot, otherMatch: PlanningMatch, otherSlot: PlanningSlot) => {
     const left = [match.teamAId, match.teamBId];
     const right = [otherMatch.teamAId, otherMatch.teamBId];
     const rightPlayers = new Set(right.flatMap((team) => [...(playerIdsByTeam.get(team) ?? [])]));
@@ -770,10 +769,24 @@ export function scheduleLabFinals(
     const gap = Math.max(start(slot)-end(otherSlot), start(otherSlot)-end(slot));
     return !(slot.resourceId === otherSlot.resourceId && gap < 0) && !(shared && gap < minimumRestMinutes);
   };
+  const poolMatchById = new Map(poolSchedule?.matches.map((match) => [match.id, match]) ?? []);
+  const poolSlotById = new Map(poolSchedule?.slots.map((slot) => [slot.id, slot]) ?? []);
+  const againstPoolSchedule = (match: PlanningMatch, slot: PlanningSlot) =>
+    (poolSchedule?.proposal.assignments ?? []).every((entry) => {
+      const otherMatch = poolMatchById.get(entry.matchId);
+      const otherSlot = poolSlotById.get(entry.slotId);
+      if (!otherMatch || !otherSlot) throw new Error("Planning des poules simulées incohérent.");
+      return pairIsValid(match, slot, otherMatch, otherSlot);
+    });
+  for (const entry of assignments) {
+    if (!againstPoolSchedule(matchById.get(entry.matchId)!, slotById.get(entry.slotId)!)) {
+      throw new Error("Un créneau de phase finale est en conflit avec le planning des poules.");
+    }
+  }
   for (const match of ordered) {
     if (assignmentByMatch.has(match.id)) continue;
     const slot = candidates.get(match.id)?.find((candidate) =>
-      afterDependencies(match.id, candidate) && assignments.every((other) => pairIsValid(match, candidate, other)),
+      afterDependencies(match.id, candidate) && againstPoolSchedule(match, candidate) && assignments.every((other) => pairIsValid(match, candidate, matchById.get(other.matchId)!, slotById.get(other.slotId)!)),
     );
     if (!slot) continue;
     const entry = { matchId: match.id, slotId: slot.id };
