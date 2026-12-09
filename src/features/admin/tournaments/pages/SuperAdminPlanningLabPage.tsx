@@ -26,6 +26,8 @@ import {
 } from "../services/planningLabService";
 import {
   assertLabPublicationReady,
+  labCommonSlots,
+  changeLabAssignment,
   inspectLabPublication,
   type LabPublicationWorkspace,
   selectLabTestPools,
@@ -99,6 +101,10 @@ export function SuperAdminPlanningLabPage({
   const cancelCalculation = useRef<(() => void) | null>(null);
   const [error, setError] = useState("");
   const [planningError, setPlanningError] = useState("");
+  const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
+  const [targetSlotId, setTargetSlotId] = useState("");
+  const [editError, setEditError] = useState("");
+  const [editMessage, setEditMessage] = useState("");
   const [planningPanel, setPlanningPanel] = useState<
     "calendar" | "missing" | "diagnostics" | "pools"
   >("calendar");
@@ -117,7 +123,9 @@ export function SuperAdminPlanningLabPage({
       (draft?.tournamentId !== previous?.tournamentId ||
         JSON.stringify(draft?.pools) !== JSON.stringify(previous?.pools))
     ) {
-      setResult(null);
+      setEditingMatchId(null);
+    setEditMessage("");
+    setResult(null);
       setPublishedResult(null);
       setPlanningError("");
       setPublicationError("");
@@ -201,6 +209,8 @@ export function SuperAdminPlanningLabPage({
     setFinalConfigs(new Map());
     setFinalAvailability([]);
     setFinalAvailabilityError("");
+    setEditingMatchId(null);
+    setEditMessage("");
     setResult(null);
     setPublishedResult(null);
     setPublicationDate("");
@@ -355,6 +365,8 @@ export function SuperAdminPlanningLabPage({
     setPlanningError("");
     setPublicationError("");
     setError("");
+    setEditingMatchId(null);
+    setEditMessage("");
     setResult(null);
     setPublishedResult(null);
     try {
@@ -524,6 +536,31 @@ export function SuperAdminPlanningLabPage({
   const missingSimulationMatches = (result?.matches ?? []).filter(
     (match) => !assignmentByMatch.has(match.id),
   );
+  const editingMatch = result?.matches.find((match) => match.id === editingMatchId);
+  const currentSlotId = editingMatch ? assignmentByMatch.get(editingMatch.id) ?? "" : "";
+  const commonSlots = result && editingMatch ? labCommonSlots(result, editingMatch.id) : [];
+  const openMatch = (matchId: string) => {
+    if (busy) return;
+    setEditingMatchId(matchId);
+    setTargetSlotId(assignmentByMatch.get(matchId) ?? "");
+    setEditError("");
+    setEditMessage("");
+  };
+  const applyManualAssignment = () => {
+    if (!result || !editingMatch || busy || targetSlotId === currentSlotId) return;
+    setEditError("");
+    try {
+      const updated = changeLabAssignment(result, editingMatch.id, targetSlotId || null);
+      if (published && !window.confirm("Ce déplacement annule la publication fictive ainsi que les résultats et phases finales simulés. Continuer ?")) return;
+      setPublishedResult(null);
+      setResult(updated);
+      setPublicationError("");
+      setEditMessage("Modification fictive enregistrée. Le planning global a été contrôlé.");
+      setEditingMatchId(null);
+    } catch (reason) {
+      setEditError(reason instanceof Error ? reason.message : "Déplacement impossible.");
+    }
+  };
   const unidentified = snapshots.reduce(
     (sum, item) => sum + item.unidentifiedTeamCount,
     0,
@@ -1086,10 +1123,9 @@ export function SuperAdminPlanningLabPage({
           {planningPanel === "calendar" && (
             <section className="planning-global">
               <p>
-                Consultation du planning fictif des tournois sélectionnés. Les
-                créneaux libres ne sont pas déduits des rencontres affichées.
+                Cliquez sur une carte pour déplacer la rencontre dans la simulation. Les créneaux communs et les conflits des deux tournois sont contrôlés avant modification.
               </p>
-              <PlanningOverviewCalendar rows={simulationRows} simulation />
+              <PlanningOverviewCalendar rows={simulationRows} simulation selectedMatchId={editingMatchId} onSelectMatch={(row) => openMatch(row.id)} />
             </section>
           )}
           {planningPanel === "missing" && (
@@ -1099,10 +1135,12 @@ export function SuperAdminPlanningLabPage({
                 <p>Toutes les rencontres sont placées.</p>
               )}
               {missingSimulationMatches.map((match) => (
-                <div
+                <button
                   key={match.id}
+                  type="button"
                   className="planning-missing__match"
                   data-risk="warning"
+                  onClick={() => openMatch(match.id)}
                 >
                   <span>
                     <small>
@@ -1120,10 +1158,33 @@ export function SuperAdminPlanningLabPage({
                       {teamLabels.get(match.teamBId)}
                     </strong>
                   </span>
-                  <span>Non programmée</span>
-                </div>
+                  <span>Non programmée · Placer</span>
+                </button>
               ))}
             </section>
+          )}
+          {editMessage && <p role="status" className="planning-edit-success">{editMessage}</p>}
+          {editingMatch && (
+            <aside className="admin-card planning-match-editor">
+              <header>
+                <div>
+                  <p>Déplacement fictif · {poolOwner.get(editingMatch.poolId)?.planning.tournament.name}</p>
+                  <h2>{teamLabels.get(editingMatch.teamAId)} — {teamLabels.get(editingMatch.teamBId)}</h2>
+                  <p>{currentSlotId ? (() => { const slot = slotById.get(currentSlotId); return slot ? `${slot.date} · ${slot.startsAt.slice(0,5)} · ${slot.resourceName}` : "Créneau actuel inconnu"; })() : "Rencontre non programmée"}</p>
+                </div>
+                <button type="button" aria-label="Fermer l’éditeur" onClick={() => setEditingMatchId(null)}>×</button>
+              </header>
+              <label>Choisir un créneau commun ({commonSlots.length})
+                <select value={targetSlotId} onChange={(event) => {setTargetSlotId(event.target.value);setEditError("");}} disabled={busy}>
+                  <option value="">Non programmée</option>
+                  {commonSlots.map((slot) => <option key={slot.id} value={slot.id}>{slot.date} · {slot.startsAt.slice(0,5)} – {slot.endsAt.slice(0,5)} · {slot.resourceName}</option>)}
+                </select>
+              </label>
+              <p>Le contrôle prend en compte les terrains, les équipes, les joueurs communs aux tournois, les disponibilités déclarées et le repos minimum. Un créneau commun peut être déjà occupé.</p>
+              {editError && <p role="alert" className="planning-editor-error">{editError}</p>}
+              {published && <p>Un déplacement annule la publication et les résultats fictifs.</p>}
+              <button type="button" className="planning-edit-apply" disabled={busy || currentSlotId === targetSlotId} onClick={applyManualAssignment}>Appliquer dans la simulation</button>
+            </aside>
           )}
           {planningPanel === "diagnostics" && (
             <section className="planning-missing">
