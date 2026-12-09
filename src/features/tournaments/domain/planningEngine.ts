@@ -516,6 +516,127 @@ export const evaluatePlanningAssignments = (
   };
 };
 
+// Keep the capacity-first plan intact, then look for safe improvements of
+// repeated late starts. A single-match team cannot have repeated late starts.
+const improveLateHourEquity = (
+  options: Omit<GeneratePlanningOptions, "iterations" | "random">,
+  initial: PlanningAssignment[],
+  compatibleSlots: Map<string, PlanningSlot[]>,
+) => {
+  const matchById = new Map(options.matches.map((match) => [match.id, match]));
+  const slotById = new Map(options.slots.map((slot) => [slot.id, slot]));
+  const totals = new Map<string, number>();
+  for (const match of options.matches) {
+    for (const id of matchTeams(match)) {
+      totals.set(id, (totals.get(id) ?? 0) + 1);
+    }
+  }
+  const isLate = (slot: PlanningSlot) => timeToMinutes(slot.startsAt) >= 1260;
+  const inspect = (assignments: PlanningAssignment[]) => {
+    const stats = new Map(
+      [...totals].map(([id, total]) => [
+        id,
+        { total, scheduled: 0, late: 0, days: new Map<string, number>() },
+      ]),
+    );
+    for (const entry of assignments) {
+      const match = matchById.get(entry.matchId)!;
+      const slot = slotById.get(entry.slotId)!;
+      for (const id of matchTeams(match)) {
+        const value = stats.get(id)!;
+        value.scheduled++;
+        if (isLate(slot)) value.late++;
+        value.days.set(slot.date, (value.days.get(slot.date) ?? 0) + 1);
+      }
+    }
+    return new Map(
+      [...stats].map(([id, value]) => [
+        id,
+        {
+          allLate:
+            value.total >= 2 &&
+            value.scheduled === value.total &&
+            value.late === value.total,
+          excess:
+            value.total < 2
+              ? 0
+              : Math.max(0, value.late - Math.floor(value.total / 2)),
+          dayPenalty: [...value.days.values()].reduce(
+            (sum, count) => sum + (count * (count - 1)) / 2,
+            0,
+          ),
+          maximumDaily: Math.max(0, ...value.days.values()),
+        },
+      ]),
+    );
+  };
+  let assignments = initial;
+  let checks = 0;
+  // Bound the extra work even for large multi-tournament simulations.
+  for (let improvement = 0; improvement < 30 && checks < 1500; improvement++) {
+    const before = inspect(assignments);
+    const burdened = new Set(
+      [...before]
+        .filter(([, value]) => value.allLate || value.excess > 0)
+        .map(([id]) => id),
+    );
+    if (burdened.size === 0) break;
+    const occupied = new Map(assignments.map((entry) => [entry.slotId, entry]));
+    const canEdit = createPlanningEditCheck({ ...options, assignments });
+    let accepted: PlanningAssignment[] | undefined;
+    search: for (const entry of assignments) {
+      const match = matchById.get(entry.matchId)!;
+      const slot = slotById.get(entry.slotId)!;
+      if (!isLate(slot) || !matchTeams(match).some((id) => burdened.has(id)))
+        continue;
+      for (const early of compatibleSlots.get(match.id) ?? []) {
+        if (isLate(early)) continue;
+        if (checks >= 1500) break search;
+        checks++;
+        const other = occupied.get(early.id);
+        const removed = new Set([entry.matchId]);
+        const replacements = [{ matchId: entry.matchId, slotId: early.id }];
+        if (other) {
+          removed.add(other.matchId);
+          replacements.push({ matchId: other.matchId, slotId: slot.id });
+        }
+        if (!canEdit(removed, replacements)) continue;
+        const candidate = [
+          ...assignments.filter((item) => !removed.has(item.matchId)),
+          ...replacements,
+        ];
+        const after = inspect(candidate);
+        let improved = false;
+        let worse = false;
+        for (const [id, next] of after) {
+          const previous = before.get(id)!;
+          if (
+            (!previous.allLate && next.allLate) ||
+            next.excess > previous.excess ||
+            next.dayPenalty > previous.dayPenalty ||
+            next.maximumDaily > previous.maximumDaily
+          ) {
+            worse = true;
+            break;
+          }
+          if (
+            (previous.allLate && !next.allLate) ||
+            next.excess < previous.excess
+          )
+            improved = true;
+        }
+        if (!worse && improved) {
+          accepted = candidate;
+          break search;
+        }
+      }
+    }
+    if (!accepted) break;
+    assignments = accepted;
+  }
+  return assignments;
+};
+
 export const generatePlanningProposal = ({
   matches,
   slots,
@@ -669,6 +790,25 @@ export const generatePlanningProposal = ({
         compatibleSlotCount,
       ),
       quality: qualityFor(matches, assignments, matchById, slotById),
+    };
+  }
+  const equitableAssignments = improveLateHourEquity(
+    {
+      matches,
+      slots,
+      availability,
+      minimumRestMinutes,
+      allowedSlotIdsByMatch,
+      playerIdsByTeam,
+    },
+    best.assignments,
+    compatibleSlots,
+  );
+  if (equitableAssignments !== best.assignments) {
+    best = {
+      ...best,
+      assignments: equitableAssignments,
+      quality: qualityFor(matches, equitableAssignments, matchById, slotById),
     };
   }
   return best;
