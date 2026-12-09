@@ -4,7 +4,7 @@ media.pelotemanager.fr {
     handle @control {
         reverse_proxy mediamtx:8765
     }
-    @camera path_regexp camera ^/pilotoki-[0-9a-f-]{36}/whip(/.*)?$
+    @camera path_regexp camera ^/pilotoki-[0-9a-f-]{36}-[a-f0-9]{16}/whip(/.*)?$
     handle @camera {
         reverse_proxy mediamtx:8889
     }
