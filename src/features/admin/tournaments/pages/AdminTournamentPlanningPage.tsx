@@ -985,6 +985,7 @@ export function AdminTournamentPlanningPage({
           selectedOnly={!globalView}
           selectedId={selectedId}
           resultsPath={(matchId) => routeWithClub(ROUTES.adminTournamentResults, matchId)}
+          reportsPath={(matchId) => routeWithClub(ROUTES.adminTournamentReschedules, matchId)}
           onOpenTournament={(id) => void chooseTournament(id)}
         />
       )}
