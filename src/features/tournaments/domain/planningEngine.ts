@@ -426,12 +426,28 @@ export const createPlanningEditCheck = (
     for (const entry of replacements) {
       const match = matchById.get(entry.matchId);
       const slot = slotById.get(entry.slotId);
-      if (!match || !slot ||
-          accepted.some((other) => other.matchId === entry.matchId || other.slotId === entry.slotId) ||
-          !availability.get(match.teamAId)?.has(availabilityKey(slot)) ||
-          !availability.get(match.teamBId)?.has(availabilityKey(slot)) ||
-          (options.allowedSlotIdsByMatch && !options.allowedSlotIdsByMatch.get(match.id)?.has(slot.id)) ||
-          !hasSufficientRest(match, slot, accepted, matchById, slotById, options.minimumRestMinutes ?? 0, options.playerIdsByTeam)) return false;
+      if (
+        !match ||
+        !slot ||
+        accepted.some(
+          (other) =>
+            other.matchId === entry.matchId || other.slotId === entry.slotId,
+        ) ||
+        !availability.get(match.teamAId)?.has(availabilityKey(slot)) ||
+        !availability.get(match.teamBId)?.has(availabilityKey(slot)) ||
+        (options.allowedSlotIdsByMatch &&
+          !options.allowedSlotIdsByMatch.get(match.id)?.has(slot.id)) ||
+        !hasSufficientRest(
+          match,
+          slot,
+          accepted,
+          matchById,
+          slotById,
+          options.minimumRestMinutes ?? 0,
+          options.playerIdsByTeam,
+        )
+      )
+        return false;
       accepted.push(entry);
     }
     return true;
