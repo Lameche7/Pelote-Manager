@@ -481,3 +481,107 @@
   display: block;
   font-size: 0.82rem;
 }
+
+/* Admin results workspace, also used by the local simulation. */
+.tournament-results-toolbar > .results-toolbar-shortcuts {
+  display: flex;
+  flex: 1 1 24rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  border: 0;
+  padding: 0;
+  gap: 0.4rem;
+}
+
+.results-toolbar-shortcuts button {
+  background: #edf2f7;
+  border: 1px solid #d5dfe9;
+  border-radius: 0.5rem;
+  color: #294762;
+  font-weight: 750;
+  padding: 0.55rem 0.7rem;
+}
+
+.results-progress-panel > summary {
+  cursor: pointer;
+  padding: 0.3rem 0;
+}
+
+.results-progress-panel > summary span {
+  font-size: 0.8rem;
+  color: #526371;
+  margin-left: 0.5rem;
+}
+
+.tournament-results-quick-filters {
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+
+.tournament-results-filters {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
+.tournament-results-search {
+  grid-column: span 2;
+}
+
+.tournament-result-card,
+.lab-result-card {
+  background: color-mix(in srgb, var(--result-series, #2563eb) 13%, white);
+  border: 1px solid color-mix(in srgb, var(--result-series, #2563eb) 35%, white);
+  border-left: 5px solid var(--result-series, #2563eb);
+  color: #17283b;
+}
+
+.tournament-result-card__main > strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tournament-result-card__stage,
+.lab-result-card__stage {
+  color: #35485c;
+  font-weight: 800;
+}
+
+.tournament-result-card[data-result-status="pending_validation"] .tournament-result-card__status span {
+  background: #ffe4a3;
+  color: #743b08;
+}
+
+.lab-result-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
+.lab-result-card {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  overflow-wrap: anywhere;
+}
+
+.lab-result-card > button {
+  justify-self: start;
+  font-weight: 750;
+}
+
+.lab-result-card[data-result-status="validated"] > span {
+  color: #166534;
+  font-weight: 800;
+}
+
+.lab-result-card[data-result-status="missing"] > span {
+  color: #92400e;
+  font-weight: 750;
+}
+
+@media (max-width: 720px) {
+  .tournament-results-search {
+    grid-column: auto;
+  }
+
+  .tournament-results-filters {
+    grid-template-columns: 1fr;
+  }
+}
