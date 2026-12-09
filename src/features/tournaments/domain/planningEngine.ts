@@ -54,6 +54,7 @@ export type PlanningQuality = {
   availabilityRate: number;
   restRate: number;
   distributionRate: number;
+  weeklyExcess?: number;
   scheduledMatches: number;
   totalMatches: number;
 };
@@ -63,6 +64,7 @@ export type PlanningProposal = {
   unscheduledMatchIds: string[];
   diagnostics: PlanningDiagnostic[];
   quality: PlanningQuality;
+  lateHourComparison?: { before: number; after: number };
 };
 
 export type GeneratePlanningOptions = {
@@ -73,6 +75,7 @@ export type GeneratePlanningOptions = {
   allowedSlotIdsByMatch?: ReadonlyMap<string, ReadonlySet<string>>;
   playerIdsByTeam?: ReadonlyMap<string, readonly string[]>;
   repairUnscheduled?: boolean;
+  optimizeLateHours?: boolean;
   iterations?: number;
   random?: () => number;
 };
@@ -102,6 +105,10 @@ const dateOrdinal = (date: string) => {
     Date.UTC(Number(year), Number(month) - 1, Number(day)) / 86_400_000,
   );
 };
+
+// Calendar weeks start on Monday (including across month/year boundaries).
+export const planningWeekKey = (date: string) =>
+  Math.floor((dateOrdinal(date) + 3) / 7);
 
 const slotRange = (slot: PlanningSlot) => {
   const day = dateOrdinal(slot.date) * 1_440;
@@ -200,6 +207,7 @@ const hasSufficientRest = (
     const sharedPlayer = matchTeams(otherMatch).some((teamId) =>
       (playerIdsByTeam?.get(teamId) ?? []).some((id) => players.has(id)),
     );
+    if (sharedTeam && slot.date === otherSlot.date) return false;
     if (!sharedTeam && !sharedPlayer) continue;
     const gap =
       candidate.start >= other.end
@@ -243,11 +251,49 @@ const candidateLoadScore = (
     (sum, teamId) => sum + (loads.get(`${teamId}|${slot.date}`) ?? 0),
     0,
   );
+  const week = planningWeekKey(slot.date);
+  const weeklyLoad = assignments.reduce((count, assignment) => {
+    const assignedSlot = slotById.get(assignment.slotId);
+    const assignedMatch = matchById.get(assignment.matchId);
+    if (!assignedSlot || !assignedMatch) return count;
+    if (planningWeekKey(assignedSlot.date) !== week) return count;
+    return (
+      count +
+      matchTeams(match).filter((id) => matchTeams(assignedMatch).includes(id))
+        .length
+    );
+  }, 0);
   const globalDayLoad = assignments.reduce((count, assignment) => {
     const assignedSlot = slotById.get(assignment.slotId);
     return count + (assignedSlot?.date === slot.date ? 1 : 0);
   }, 0);
-  return teamLoad * 10_000 + globalDayLoad * 100 + timeToMinutes(slot.startsAt);
+  return (
+    weeklyLoad * 100_000 +
+    teamLoad * 10_000 +
+    globalDayLoad * 100 +
+    timeToMinutes(slot.startsAt)
+  );
+};
+
+const weeklyExcessFor = (
+  assignments: PlanningAssignment[],
+  matchById: Map<string, PlanningMatch>,
+  slotById: Map<string, PlanningSlot>,
+) => {
+  const loads = new Map<string, number>();
+  for (const assignment of assignments) {
+    const match = matchById.get(assignment.matchId);
+    const slot = slotById.get(assignment.slotId);
+    if (!match || !slot) continue;
+    for (const id of matchTeams(match)) {
+      const key = JSON.stringify([id, planningWeekKey(slot.date)]);
+      loads.set(key, (loads.get(key) ?? 0) + 1);
+    }
+  }
+  return [...loads.values()].reduce(
+    (sum, count) => sum + Math.max(0, count - 1),
+    0,
+  );
 };
 
 const distributionRate = (
@@ -284,6 +330,7 @@ const qualityFor = (
     availabilityRate: scheduledMatches === 0 && totalMatches > 0 ? 0 : 100,
     restRate: scheduledMatches === 0 && totalMatches > 0 ? 0 : 100,
     distributionRate: distribution,
+    weeklyExcess: weeklyExcessFor(assignments, matchById, slotById),
     scheduledMatches,
     totalMatches,
   };
@@ -293,6 +340,9 @@ const proposalIsBetter = (left: PlanningProposal, right: PlanningProposal) => {
   if (left.unscheduledMatchIds.length !== right.unscheduledMatchIds.length) {
     return left.unscheduledMatchIds.length < right.unscheduledMatchIds.length;
   }
+  const leftWeekly = left.quality.weeklyExcess ?? 0;
+  const rightWeekly = right.quality.weeklyExcess ?? 0;
+  if (leftWeekly !== rightWeekly) return leftWeekly < rightWeekly;
   if (left.quality.score !== right.quality.score) {
     return left.quality.score > right.quality.score;
   }
@@ -516,6 +566,158 @@ export const evaluatePlanningAssignments = (
   };
 };
 
+// Keep the capacity-first plan intact, then look for safe improvements of
+// repeated late starts. A single-match team cannot have repeated late starts.
+const improveLateHourEquity = (
+  options: Omit<GeneratePlanningOptions, "iterations" | "random">,
+  initial: PlanningAssignment[],
+  compatibleSlots: Map<string, PlanningSlot[]>,
+) => {
+  const matchById = new Map(options.matches.map((match) => [match.id, match]));
+  const slotById = new Map(options.slots.map((slot) => [slot.id, slot]));
+  const totals = new Map<string, number>();
+  for (const match of options.matches) {
+    for (const id of matchTeams(match)) {
+      totals.set(id, (totals.get(id) ?? 0) + 1);
+    }
+  }
+  const isLate = (slot: PlanningSlot) => timeToMinutes(slot.startsAt) >= 1260;
+  const inspect = (assignments: PlanningAssignment[]) => {
+    const stats = new Map(
+      [...totals].map(([id, total]) => [
+        id,
+        {
+          total,
+          scheduled: 0,
+          late: 0,
+          days: new Map<string, number>(),
+          weeks: new Map<number, number>(),
+        },
+      ]),
+    );
+    for (const entry of assignments) {
+      const match = matchById.get(entry.matchId)!;
+      const slot = slotById.get(entry.slotId)!;
+      for (const id of matchTeams(match)) {
+        const value = stats.get(id)!;
+        value.scheduled++;
+        if (isLate(slot)) value.late++;
+        value.days.set(slot.date, (value.days.get(slot.date) ?? 0) + 1);
+        const week = planningWeekKey(slot.date);
+        value.weeks.set(week, (value.weeks.get(week) ?? 0) + 1);
+      }
+    }
+    return new Map(
+      [...stats].map(([id, value]) => [
+        id,
+        {
+          total: value.total,
+          late: value.late,
+          allLate:
+            value.total >= 2 &&
+            value.scheduled === value.total &&
+            value.late === value.total,
+          excess:
+            value.total < 2
+              ? 0
+              : Math.max(0, value.late - Math.floor(value.total / 2)),
+          dayPenalty: [...value.days.values()].reduce(
+            (sum, count) => sum + (count * (count - 1)) / 2,
+            0,
+          ),
+          maximumDaily: Math.max(0, ...value.days.values()),
+          weeklyExcess: [...value.weeks.values()].reduce(
+            (sum, count) => sum + Math.max(0, count - 1),
+            0,
+          ),
+        },
+      ]),
+    );
+  };
+  const countAllLate = (assignments: PlanningAssignment[]) =>
+    [...inspect(assignments).values()].filter((stats) => stats.allLate).length;
+  const before = countAllLate(initial);
+  let assignments = initial;
+  let checks = 0;
+  // Bound the extra work even for large multi-tournament simulations.
+  for (let improvement = 0; improvement < 30 && checks < 1500; improvement++) {
+    const before = inspect(assignments);
+    const burdened = new Set(
+      [...before]
+        .filter(([, value]) => value.allLate || value.excess > 0)
+        .map(([id]) => id),
+    );
+    if (burdened.size === 0) break;
+    const occupied = new Map(assignments.map((entry) => [entry.slotId, entry]));
+    const canEdit = createPlanningEditCheck({ ...options, assignments });
+    let accepted: PlanningAssignment[] | undefined;
+    search: for (const entry of assignments) {
+      const match = matchById.get(entry.matchId)!;
+      const slot = slotById.get(entry.slotId)!;
+      if (!isLate(slot) || !matchTeams(match).some((id) => burdened.has(id)))
+        continue;
+      for (const early of compatibleSlots.get(match.id) ?? []) {
+        if (isLate(early)) continue;
+        if (checks >= 1500) break search;
+        checks++;
+        const other = occupied.get(early.id);
+        const removed = new Set([entry.matchId]);
+        const replacements = [{ matchId: entry.matchId, slotId: early.id }];
+        if (other) {
+          removed.add(other.matchId);
+          replacements.push({ matchId: other.matchId, slotId: slot.id });
+        }
+        if (!canEdit(removed, replacements)) continue;
+        const candidate = [
+          ...assignments.filter((item) => !removed.has(item.matchId)),
+          ...replacements,
+        ];
+        const after = inspect(candidate);
+        let resolvesAllLate = false;
+        let reducesExcess = false;
+        let increasesExcess = false;
+        let worse = false;
+        for (const [id, next] of after) {
+          const previous = before.get(id)!;
+          if (
+            (!previous.allLate && next.allLate) ||
+            next.weeklyExcess > previous.weeklyExcess ||
+            next.dayPenalty > previous.dayPenalty ||
+            next.maximumDaily > previous.maximumDaily
+          ) {
+            worse = true;
+            break;
+          }
+          if (previous.allLate && !next.allLate) resolvesAllLate = true;
+          if (next.excess < previous.excess) reducesExcess = true;
+          if (next.excess > previous.excess) {
+            increasesExcess = true;
+            // For an odd number of games, allow the upper half only
+            // when this exchange removes an exclusively late schedule.
+            if (next.late > Math.ceil(next.total / 2)) {
+              worse = true;
+              break;
+            }
+          }
+        }
+        if (
+          !worse &&
+          (resolvesAllLate || (reducesExcess && !increasesExcess))
+        ) {
+          accepted = candidate;
+          break search;
+        }
+      }
+    }
+    if (!accepted) break;
+    assignments = accepted;
+  }
+  return {
+    assignments,
+    comparison: { before, after: countAllLate(assignments) },
+  };
+};
+
 export const generatePlanningProposal = ({
   matches,
   slots,
@@ -524,6 +726,7 @@ export const generatePlanningProposal = ({
   allowedSlotIdsByMatch,
   playerIdsByTeam,
   repairUnscheduled = false,
+  optimizeLateHours = true,
   iterations = 250,
   random = Math.random,
 }: GeneratePlanningOptions): PlanningProposal => {
@@ -608,7 +811,10 @@ export const generatePlanningProposal = ({
   for (let index = 1; index < Math.max(1, iterations); index += 1) {
     const candidate = attempt();
     if (proposalIsBetter(candidate, best)) best = candidate;
-    if (best.unscheduledMatchIds.length === 0 && best.quality.score === 100)
+    if (
+      best.unscheduledMatchIds.length === 0 &&
+      (best.quality.weeklyExcess === 0 || index >= 7)
+    )
       break;
   }
   if (repairUnscheduled && best.unscheduledMatchIds.length > 0) {
@@ -671,7 +877,28 @@ export const generatePlanningProposal = ({
       quality: qualityFor(matches, assignments, matchById, slotById),
     };
   }
-  return best;
+  if (!optimizeLateHours) return best;
+  const optimized = improveLateHourEquity(
+    {
+      matches,
+      slots,
+      availability,
+      minimumRestMinutes,
+      allowedSlotIdsByMatch,
+      playerIdsByTeam,
+    },
+    best.assignments,
+    compatibleSlots,
+  );
+  return {
+    ...best,
+    assignments: optimized.assignments,
+    lateHourComparison: optimized.comparison,
+    quality:
+      optimized.assignments === best.assignments
+        ? best.quality
+        : qualityFor(matches, optimized.assignments, matchById, slotById),
+  };
 };
 
 export const planningMatchCountForPoolSize = (teamCount: number) =>

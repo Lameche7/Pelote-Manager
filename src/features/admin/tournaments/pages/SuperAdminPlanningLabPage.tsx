@@ -30,6 +30,7 @@ import {
   applyLabMoveOption,
   changeLabAssignment,
   inspectLabPublication,
+  inspectLabHours,
   type LabPublicationWorkspace,
   selectLabTestPools,
   type simulatePlanningLab,
@@ -502,6 +503,10 @@ export function SuperAdminPlanningLabPage({
           [JSON.stringify([snapshot.input.id, pool.key]), snapshot] as const,
       ),
     ),
+  );
+  const lateHourStats = result ? inspectLabHours(result) : new Map();
+  const exclusivelyLateTeams = [...lateHourStats.entries()].filter(
+    ([, stats]) => stats.allLate,
   );
   const simulationRows: OverviewMatch[] = (result?.matches ?? [])
     .flatMap((match) => {
@@ -1101,6 +1106,74 @@ export function SuperAdminPlanningLabPage({
             {result.proposal.quality.totalMatches} parties placées ·{" "}
             {result.proposal.quality.completionRate} %
           </p>
+          <details className="planning-missing">
+            <summary>
+              Rythme hebdomadaire :{" "}
+              {
+                [...lateHourStats.values()].filter(
+                  (stats) => stats.weeklyExcess > 0,
+                ).length
+              }{" "}
+              équipe(s) avec plusieurs parties dans une semaine
+            </summary>
+            <p>
+              Objectif : une partie par semaine (du lundi au dimanche). Deux
+              parties le même jour sont interdites.
+            </p>
+            <ul>
+              {[...lateHourStats.entries()]
+                .filter(([, stats]) => stats.weeklyExcess > 0)
+                .map(([id, stats]) => (
+                  <li key={id}>
+                    {teamLabels.get(id) ?? "Équipe inconnue"} :{" "}
+                    {stats.weeklyExcess} partie(s) au-delà du rythme idéal
+                  </li>
+                ))}
+            </ul>
+          </details>
+          <details className="planning-missing">
+            <summary>
+              Horaires tardifs (21 h et après) : {exclusivelyLateTeams.length}{" "}
+              équipe(s) jouant toutes leurs parties tard
+            </summary>
+            {result.proposal.lateHourComparison && (
+              <p>
+                Avant optimisation : {result.proposal.lateHourComparison.before}{" "}
+                · Après optimisation :{" "}
+                {result.proposal.lateHourComparison.after} équipe(s).
+                Comparaison sur la même composition de poules, sans modifier le
+                nombre de rencontres placées.
+              </p>
+            )}
+            <p>
+              Seules les équipes ayant au moins deux parties et dont toutes les
+              rencontres sont placées sont comptées ici. Les disponibilités et
+              la réalisation du planning restent prioritaires.
+            </p>
+            {exclusivelyLateTeams.length > 0 ? (
+              <ul>
+                {exclusivelyLateTeams.map(([id, stats]) => {
+                  const match = result.matches.find(
+                    (item) => item.teamAId === id || item.teamBId === id,
+                  );
+                  const snapshot = match ? poolOwner.get(match.poolId) : null;
+                  const series = snapshot?.planning.series.find(
+                    (item) => item.id === match?.seriesId,
+                  );
+                  return (
+                    <li key={id}>
+                      {teamLabels.get(id) ?? "Équipe inconnue"} —{" "}
+                      {snapshot?.planning.tournament.name ?? "Tournoi"} —{" "}
+                      {series?.name ?? "Série"} : {stats.late}/{stats.total}{" "}
+                      parties tardives
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p>Aucune équipe entièrement programmée dans ce cas.</p>
+            )}
+          </details>
           {unidentified > 0 && (
             <p role="alert">
               {unidentified} équipe(s) avec des identités incomplètes :
@@ -1356,7 +1429,9 @@ export function SuperAdminPlanningLabPage({
                     {chosenMove.lateDelta > 0 ? "+" : ""}
                     {chosenMove.lateDelta} · Concentration sur une journée :{" "}
                     {chosenMove.dayDelta > 0 ? "+" : ""}
-                    {chosenMove.dayDelta}. Les autres rencontres restent
+                    {chosenMove.dayDelta} · Excès hebdomadaire :{" "}
+                    {chosenMove.weeklyDelta > 0 ? "+" : ""}
+                    {chosenMove.weeklyDelta}. Les autres rencontres restent
                     inchangées.
                   </small>
                 </div>

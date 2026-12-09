@@ -236,9 +236,18 @@ test("la programmation fixe refuse une composition incomplète ou étrangère", 
 
 test("la publication fictive exige le planning complet des poules validées", () => {
   const slots = [
-    slot("1", "court", "17:00", "18:00"),
-    slot("2", "court", "18:00", "19:00"),
-    slot("3", "court", "19:00", "20:00"),
+    {
+      ...slot("1", "court", "17:00", "18:00"),
+      date: "2027-01-04",
+    },
+    {
+      ...slot("2", "court", "18:00", "19:00"),
+      date: "2027-01-05",
+    },
+    {
+      ...slot("3", "court", "19:00", "20:00"),
+      date: "2027-01-06",
+    },
   ];
   const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
     rounds: 2,
@@ -523,7 +532,10 @@ test("la programmation finale simulée respecte les dépendances et les terrains
   const slots = [
     slot("1", "court", "17:00", "18:00"),
     slot("2", "court", "18:00", "19:00"),
-    slot("3", "court", "19:00", "20:00"),
+    {
+      ...slot("3", "court", "19:00", "20:00"),
+      date: "2027-01-06",
+    },
   ];
   const source = {
     tournamentId: "t",
@@ -551,6 +563,25 @@ test("la programmation finale simulée respecte les dépendances et les terrains
     ).startsAt,
     "19:00",
   );
+  const sameDaySlots = slots.map((entry) => ({
+    ...entry,
+    date: "2027-01-05",
+  }));
+  const sameDay = scheduleLabFinals(
+    [
+      {
+        ...source,
+        slots: sameDaySlots,
+        availability: seeds.map((seed) => ({
+          teamId: seed.teamId,
+          slots: sameDaySlots,
+        })),
+      },
+    ],
+    [bracket],
+  );
+  assert.equal(sameDay.assignments.length, 2);
+  assert.equal(sameDay.unscheduledMatchIds.length, 1);
   assert.deepEqual(
     scheduleLabFinals([source], [bracket], planning.assignments).assignments,
     planning.assignments,
@@ -649,9 +680,18 @@ test("le test utilise le brouillon échangé sans modifier les compositions enre
 
 test("la publication indique chaque condition manquante sans effacer le calcul", () => {
   const slots = [
-    slot("1", "court", "17:00", "18:00"),
-    slot("2", "court", "18:00", "19:00"),
-    slot("3", "court", "19:00", "20:00"),
+    {
+      ...slot("1", "court", "17:00", "18:00"),
+      date: "2027-01-04",
+    },
+    {
+      ...slot("2", "court", "18:00", "19:00"),
+      date: "2027-01-05",
+    },
+    {
+      ...slot("3", "court", "19:00", "20:00"),
+      date: "2027-01-06",
+    },
   ];
   const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
     rounds: 1,
@@ -708,12 +748,30 @@ test("la publication indique chaque condition manquante sans effacer le calcul",
 
 test("les déplacements manuels du laboratoire préservent les contraintes et la composition", () => {
   const slots = [
-    slot("1", "court", "17:00", "18:00"),
-    slot("2", "court", "18:00", "19:00"),
-    slot("3", "court", "19:00", "20:00"),
-    slot("4", "court", "20:00", "21:00"),
-    slot("5", "court", "21:00", "22:00"),
-    slot("6", "court", "22:00", "23:00"),
+    {
+      ...slot("1", "court", "17:00", "18:00"),
+      date: "2027-01-04",
+    },
+    {
+      ...slot("2", "court", "18:00", "19:00"),
+      date: "2027-01-05",
+    },
+    {
+      ...slot("3", "court", "19:00", "20:00"),
+      date: "2027-01-06",
+    },
+    {
+      ...slot("4", "court", "20:00", "21:00"),
+      date: "2027-01-07",
+    },
+    {
+      ...slot("5", "court", "21:00", "22:00"),
+      date: "2027-01-08",
+    },
+    {
+      ...slot("6", "court", "22:00", "23:00"),
+      date: "2027-01-09",
+    },
   ];
   const inputs = [
     tournament("a", "trinquet", slots),
@@ -741,7 +799,8 @@ test("les déplacements manuels du laboratoire préservent les contraintes et la
     /hors tournoi/,
   );
   const overlapping = labCommonSlots(result, match.id).find(
-    (item) => item.startsAt === otherSlot.startsAt,
+    (item) =>
+      item.date === otherSlot.date && item.startsAt === otherSlot.startsAt,
   );
   assert.throws(
     () => changeLabAssignment(result, match.id, overlapping.id),
@@ -767,12 +826,30 @@ test("les déplacements manuels du laboratoire préservent les contraintes et la
 
 test("les échanges proposés sont atomiques et préservent toutes les autres rencontres", () => {
   const slots = [
-    slot("1", "court", "17:00", "18:00"),
-    slot("2", "court", "18:00", "19:00"),
-    slot("3", "court", "19:00", "20:00"),
-    slot("4", "court", "20:00", "21:00"),
-    slot("5", "court", "21:00", "22:00"),
-    slot("6", "court", "22:00", "23:00"),
+    {
+      ...slot("1", "court", "17:00", "18:00"),
+      date: "2027-01-04",
+    },
+    {
+      ...slot("2", "court", "18:00", "19:00"),
+      date: "2027-01-05",
+    },
+    {
+      ...slot("3", "court", "19:00", "20:00"),
+      date: "2027-01-06",
+    },
+    {
+      ...slot("4", "court", "20:00", "21:00"),
+      date: "2027-01-07",
+    },
+    {
+      ...slot("5", "court", "21:00", "22:00"),
+      date: "2027-01-08",
+    },
+    {
+      ...slot("6", "court", "22:00", "23:00"),
+      date: "2027-01-09",
+    },
   ];
   const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
     iterations: 3,
@@ -824,11 +901,26 @@ test("les échanges proposés sont atomiques et préservent toutes les autres re
 
 test("une proposition écarte les horaires qui feraient jouer toutes les parties d'une équipe tard", () => {
   const slots = [
-    slot("1", "court", "17:00", "18:00"),
-    slot("2", "court", "18:00", "19:00"),
-    slot("3", "court", "19:00", "20:00"),
-    slot("4", "court", "21:00", "22:00"),
-    slot("5", "court", "22:00", "23:00"),
+    {
+      ...slot("1", "court", "17:00", "18:00"),
+      date: "2027-01-04",
+    },
+    {
+      ...slot("2", "court", "18:00", "19:00"),
+      date: "2027-01-05",
+    },
+    {
+      ...slot("3", "court", "19:00", "20:00"),
+      date: "2027-01-06",
+    },
+    {
+      ...slot("4", "court", "21:00", "22:00"),
+      date: "2027-01-07",
+    },
+    {
+      ...slot("5", "court", "22:00", "23:00"),
+      date: "2027-01-08",
+    },
   ];
   const result = simulatePlanningLab([tournament("a", "trinquet", slots)], {
     iterations: 3,

@@ -10,6 +10,7 @@ import {
 import {
   buildRoundRobinMatches,
   generatePlanningProposal,
+  planningWeekKey,
   evaluatePlanningAssignments,
   createPlanningEditCheck,
   validatePlanning,
@@ -203,7 +204,11 @@ export function simulatePlanningLab(
         best.proposal.unscheduledMatchIds.length ||
       (candidate.proposal.unscheduledMatchIds.length ===
         best.proposal.unscheduledMatchIds.length &&
-        candidate.proposal.quality.score > best.proposal.quality.score)
+        ((candidate.proposal.quality.weeklyExcess ?? 0) <
+          (best.proposal.quality.weeklyExcess ?? 0) ||
+          ((candidate.proposal.quality.weeklyExcess ?? 0) ===
+            (best.proposal.quality.weeklyExcess ?? 0) &&
+            candidate.proposal.quality.score > best.proposal.quality.score)))
     ) {
       best = candidate;
     }
@@ -270,6 +275,7 @@ export type LabMoveOption = {
   returnSlotId: string | null;
   lateDelta: number;
   dayDelta: number;
+  weeklyDelta: number;
   fairnessWarnings: string[];
 };
 
@@ -297,6 +303,7 @@ export function inspectLabHours(
       scheduled: number;
       late: number;
       days: Map<string, number>;
+      weeks: Map<number, number>;
     }
   >();
   for (const match of result.matches) {
@@ -306,6 +313,7 @@ export function inspectLabHours(
         scheduled: 0,
         late: 0,
         days: new Map<string, number>(),
+        weeks: new Map<number, number>(),
       };
       current.total++;
       stats.set(id, current);
@@ -320,6 +328,8 @@ export function inspectLabHours(
       current.scheduled++;
       if (isLateSlot(slot)) current.late++;
       current.days.set(slot.date, (current.days.get(slot.date) ?? 0) + 1);
+      const week = planningWeekKey(slot.date);
+      current.weeks.set(week, (current.weeks.get(week) ?? 0) + 1);
     }
   }
   return new Map(
@@ -339,6 +349,10 @@ export function inspectLabHours(
           0,
         ),
         maximumDaily: Math.max(0, ...value.days.values()),
+        weeklyExcess: [...value.weeks.values()].reduce(
+          (sum, count) => sum + Math.max(0, count - 1),
+          0,
+        ),
       },
     ]),
   );
@@ -353,19 +367,22 @@ function labMoveImpact(
   const warnings: string[] = [];
   let lateDelta = 0;
   let dayDelta = 0;
+  let weeklyDelta = 0;
   for (const [id, next] of after) {
     const previous = before.get(id)!;
     lateDelta += next.lateExcess - previous.lateExcess;
     dayDelta += next.dayPenalty - previous.dayPenalty;
+    weeklyDelta += next.weeklyExcess - previous.weeklyExcess;
     if (
       (!previous.allLate && next.allLate) ||
       next.lateExcess > previous.lateExcess ||
+      next.weeklyExcess > previous.weeklyExcess ||
       next.dayPenalty > previous.dayPenalty ||
       next.maximumDaily > Math.max(1, previous.maximumDaily)
     )
       warnings.push(id);
   }
-  return { lateDelta, dayDelta, fairnessWarnings: warnings };
+  return { lateDelta, dayDelta, weeklyDelta, fairnessWarnings: warnings };
 }
 
 // A move can place an unplaced fixture or change one existing fixture.
@@ -443,6 +460,7 @@ export function listLabMoveOptions(result: LabSimulation, matchId: string) {
   }
   options.sort(
     (a, b) =>
+      a.weeklyDelta - b.weeklyDelta ||
       a.lateDelta - b.lateDelta ||
       a.dayDelta - b.dayDelta ||
       Number(!!a.swapMatchId) - Number(!!b.swapMatchId) ||
@@ -1203,6 +1221,11 @@ export function scheduleLabFinals(
     const rightPlayers = new Set(
       right.flatMap((team) => [...(playerIdsByTeam.get(team) ?? [])]),
     );
+    if (
+      slot.date === otherSlot.date &&
+      left.some((team) => right.includes(team))
+    )
+      return false;
     const shared = left.some(
       (team) =>
         right.includes(team) ||
