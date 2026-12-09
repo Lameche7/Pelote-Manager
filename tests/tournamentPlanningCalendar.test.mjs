@@ -113,7 +113,7 @@ test("le centre de programmation sépare les parties à placer et les propositio
     /adminTournamentPlanningService\.(prepare|save|saveSeriesColors)\(/,
   );
   assert.match(global, /Promise\.allSettled/);
-  assert.match(global, /La vue est partielle/);
+  assert.match(global, /La\s+vue\s+est\s+partielle/);
   const calendar = await readFile(
     new URL(
       "../src/features/admin/tournaments/components/PlanningOverviewCalendar.tsx",
