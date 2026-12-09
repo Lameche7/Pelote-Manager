@@ -507,3 +507,116 @@ test("une partie par semaine est préférée mais pas imposée", () => {
   assert.equal(planningWeekKey("2027-01-03"), planningWeekKey("2026-12-28"));
   assert.notEqual(planningWeekKey("2027-01-03"), planningWeekKey("2027-01-04"));
 });
+
+test("la recherche stricte distingue une exception inévitable d'un échec de recherche", () => {
+  const matches = buildRoundRobinMatches([pool]).slice(0, 2);
+  const slots = [
+    makeSlot("s1", "2027-03-01", "18:00:00", "19:00:00"),
+    makeSlot("s2", "2027-03-02", "18:00:00", "19:00:00"),
+    makeSlot("s3", "2027-03-08", "18:00:00", "19:00:00"),
+  ];
+  const options = {
+    matches,
+    slots,
+    availability: [
+      ...availabilityFor(["a"], slots),
+      ...availabilityFor(["b"], slots.slice(0, 1)),
+      ...availabilityFor(["c"], slots.slice(1)),
+    ],
+    iterations: 3,
+    repairUnscheduled: true,
+    random: () => 0.5,
+  };
+  const full = generatePlanningProposal(options);
+  assert.equal(full.weeklySearch.strictScheduled, 2);
+  assert.deepEqual(full.weeklySearch.unavoidableTeamIds, []);
+  const impossible = generatePlanningProposal({
+    ...options,
+    slots: slots.slice(0, 2),
+  });
+  assert.equal(impossible.assignments.length, 2);
+  assert.equal(impossible.weeklySearch.strictScheduled, 1);
+  assert.deepEqual(impossible.weeklySearch.unavoidableTeamIds, ["a"]);
+  assert.equal(impossible.quality.weeklyExcess, 1);
+});
+
+test("une chaîne de déplacements trouve une semaine libre sans perdre de parties", () => {
+  const matches = [
+    { id: "ab", teamAId: "a", teamBId: "b" },
+    { id: "ac", teamAId: "a", teamBId: "c" },
+    { id: "de", teamAId: "d", teamBId: "e" },
+    { id: "fg", teamAId: "f", teamBId: "g" },
+  ].map((match, displayOrder) => ({
+    ...match,
+    displayOrder,
+    poolId: "p",
+    seriesId: "s",
+  }));
+  const slots = [
+    makeSlot("s1", "2027-03-01", "18:00:00", "19:00:00"),
+    makeSlot("s2", "2027-03-02", "18:00:00", "19:00:00"),
+    makeSlot("s3", "2027-03-08", "18:00:00", "19:00:00"),
+    makeSlot("s4", "2027-03-15", "18:00:00", "19:00:00"),
+    makeSlot("s5", "2027-03-22", "18:00:00", "19:00:00"),
+  ];
+  const options = {
+    matches,
+    slots,
+    availability: [
+      ...availabilityFor(["a"], slots),
+      ...availabilityFor(["b"], [slots[0]]),
+      ...availabilityFor(["c"], [slots[1], slots[2]]),
+      ...availabilityFor(["d", "e"], [slots[2], slots[3]]),
+      ...availabilityFor(["f", "g"], [slots[3], slots[4]]),
+    ],
+    iterations: 1,
+    repairUnscheduled: true,
+    random: () => 0.5,
+  };
+  const result = generatePlanningProposal(options);
+  assert.equal(result.assignments.length, 4);
+  assert.equal(result.quality.weeklyExcess, 0);
+  assert.equal(result.weeklySearch.strictScheduled, 4);
+  assert.equal(
+    validatePlanning({ ...options, assignments: result.assignments }).valid,
+    true,
+  );
+});
+
+test("la priorité hebdomadaire stricte corrige un planning complet mais déséquilibré", () => {
+  const matches = buildRoundRobinMatches([pool]).slice(0, 2);
+  const slots = [
+    makeSlot("s1", "2027-03-01", "18:00:00", "19:00:00"),
+    makeSlot("s2", "2027-03-02", "18:00:00", "19:00:00"),
+    makeSlot("s3", "2027-03-03", "18:00:00", "19:00:00"),
+    makeSlot("s4", "2027-03-04", "18:00:00", "19:00:00"),
+    makeSlot("s5", "2027-03-08", "18:00:00", "19:00:00"),
+  ];
+  const options = {
+    matches,
+    slots,
+    availability: [
+      ...availabilityFor(["a"], slots),
+      ...availabilityFor(["b"], slots.slice(0, 3)),
+      ...availabilityFor(["c"], slots.slice(3)),
+    ],
+    iterations: 1,
+    repairUnscheduled: true,
+    random: () => 0.5,
+    optimizeLateHours: false,
+  };
+  const previous = generatePlanningProposal({
+    ...options,
+    optimizeWeeklyRhythm: false,
+  });
+  const next = generatePlanningProposal(options);
+  assert.equal(previous.assignments.length, 2);
+  assert.equal(previous.quality.weeklyExcess, 1);
+  assert.equal(next.assignments.length, 2);
+  assert.equal(next.quality.weeklyExcess, 0);
+  assert.equal(next.weeklySearch.strictScheduled, 2);
+  assert.equal(
+    validatePlanning({ ...options, assignments: next.assignments }).valid,
+    true,
+  );
+});
