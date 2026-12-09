@@ -6,7 +6,10 @@ import {
 import { createPlanningLabPoolSource } from "../services/planningLabPoolSource";
 import "./SuperAdminPlanningLabPage.css";
 import { createPlatformTournamentAdminService } from "../services/tournamentAdminService";
-import type { TournamentSummary, TournamentSportingRules } from "../services/tournamentAdminService";
+import type {
+  TournamentSummary,
+  TournamentSportingRules,
+} from "../services/tournamentAdminService";
 import { PlanningLabResults } from "../components/PlanningLabResults";
 import { loadPlanningLabTournament } from "../services/planningLabService";
 import {
@@ -52,9 +55,17 @@ export function SuperAdminPlanningLabPage({
   const [publicationResource, setPublicationResource] = useState("");
   const published = result !== null && publishedResult === result;
   const [busy, setBusy] = useState(false);
-  const [sportingRules, setSportingRules] = useState<ReadonlyMap<string, TournamentSportingRules>>(new Map());
+  const [sportingRules, setSportingRules] = useState<
+    ReadonlyMap<string, TournamentSportingRules>
+  >(new Map());
   const [view, setView] = useState<
-    "dashboard" | "teams" | "pools" | "planning" | "publication" | "results" | "rankings"
+    | "dashboard"
+    | "teams"
+    | "pools"
+    | "planning"
+    | "publication"
+    | "results"
+    | "rankings"
   >("dashboard");
   const [poolSource, setPoolSource] = useState<PoolWorkspaceSource | null>(
     null,
@@ -160,9 +171,21 @@ export function SuperAdminPlanningLabPage({
       );
       const readService = createPlatformTournamentAdminService(clubId);
       const rulesEntries = await Promise.allSettled(
-        loaded.map(async (item) => [item.input.id, await readService.getSportingRules(item.input.id)] as const),
+        loaded.map(
+          async (item) =>
+            [
+              item.input.id,
+              await readService.getSportingRules(item.input.id),
+            ] as const,
+        ),
       );
-      setSportingRules(new Map(rulesEntries.flatMap((entry) => entry.status === "fulfilled" ? [entry.value] : [])));
+      setSportingRules(
+        new Map(
+          rulesEntries.flatMap((entry) =>
+            entry.status === "fulfilled" ? [entry.value] : [],
+          ),
+        ),
+      );
       let simulation: Simulation | null = null;
       if (calculate) {
         setStage("Calcul expérimental des poules et du planning…");
@@ -559,7 +582,10 @@ export function SuperAdminPlanningLabPage({
           {(view === "results" || view === "rankings") && !published && (
             <div className="admin-card">
               <h2>Résultats simulés</h2>
-              <p>Publiez d’abord le planning dans le laboratoire pour saisir des scores fictifs.</p>
+              <p>
+                Publiez d’abord le planning dans le laboratoire pour saisir des
+                scores fictifs.
+              </p>
             </div>
           )}
           {published && result && (
@@ -567,9 +593,24 @@ export function SuperAdminPlanningLabPage({
               <PlanningLabResults
                 result={result}
                 view={view === "rankings" ? "rankings" : "results"}
-                seriesNames={new Map(snapshots.flatMap((snapshot) => snapshot.pools.series.map((series) => [series.id, series.name] as const)))}
+                seriesNames={
+                  new Map(
+                    snapshots.flatMap((snapshot) =>
+                      snapshot.pools.series.map(
+                        (series) => [series.id, series.name] as const,
+                      ),
+                    ),
+                  )
+                }
                 rulesByTournament={sportingRules}
-                tournamentNames={new Map(snapshots.map((snapshot) => [snapshot.input.id, snapshot.pools.tournament.name]))}
+                tournamentNames={
+                  new Map(
+                    snapshots.map((snapshot) => [
+                      snapshot.input.id,
+                      snapshot.pools.tournament.name,
+                    ]),
+                  )
+                }
                 teamLabels={teamLabels}
               />
             </div>
