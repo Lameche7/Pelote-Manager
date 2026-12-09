@@ -130,7 +130,7 @@ def status(session):
     process = session.get("process")
     return {
         "reserved": True,
-        "cameraReady": camera_ready(session["path"]),
+        "cameraReady": not expired(session, time.time()) and camera_ready(session["path"]),
         "relayRunning": process is not None and process.poll() is None,
         "relayFailed": process is not None and process.poll() is not None,
     }
@@ -149,7 +149,7 @@ def control(data):
         if SESSION and expired(SESSION, now):
             stop_process(SESSION)
             # Do not silently rotate to another event after expiration.
-            if action != "release":
+            if action not in ("release", "status"):
                 return 409, {"error": "expired reservation; finish or release first"}
         if SESSION and (SESSION["video"] != video or SESSION["club"] != club):
             return 409, {"error": "another event holds relay"}
