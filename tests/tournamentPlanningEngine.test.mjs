@@ -462,7 +462,10 @@ test("une équipe ne peut pas jouer deux parties le même jour, même avec du re
     { matchId: matches[0].id, slotId: slots[0].id },
     { matchId: matches[1].id, slotId: slots[1].id },
   ];
-  assert.equal(validatePlanning({ ...options, assignments: invalid }).valid, false);
+  assert.equal(
+    validatePlanning({ ...options, assignments: invalid }).valid,
+    false,
+  );
   const check = createPlanningEditCheck({
     ...options,
     assignments: invalid.slice(0, 1),
@@ -491,8 +494,14 @@ test("une partie par semaine est préférée mais pas imposée", () => {
   const spread = generatePlanningProposal(options);
   assert.equal(spread.assignments.length, 2);
   assert.equal(spread.quality.weeklyExcess, 0);
-  assert.equal(spread.assignments.find((entry) => entry.matchId === matches[1].id)?.slotId, "s3");
-  const fallback = generatePlanningProposal({ ...options, slots: slots.slice(0, 2) });
+  assert.equal(
+    spread.assignments.find((entry) => entry.matchId === matches[1].id)?.slotId,
+    "s3",
+  );
+  const fallback = generatePlanningProposal({
+    ...options,
+    slots: slots.slice(0, 2),
+  });
   assert.equal(fallback.assignments.length, 2);
   assert.equal(fallback.quality.weeklyExcess, 1);
   assert.equal(planningWeekKey("2027-01-03"), planningWeekKey("2026-12-28"));
