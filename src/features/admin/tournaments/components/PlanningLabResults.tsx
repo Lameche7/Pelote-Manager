@@ -1,3 +1,4 @@
+import { PlanningLabFinals, type LabFinalConfig, type LabFinalSession } from "./PlanningLabFinals";
 import { useState } from "react";
 import { TournamentRankings } from "@/features/tournaments/components/TournamentRankings";
 import type { TournamentSportingRules } from "../services/tournamentAdminService";
@@ -18,6 +19,7 @@ export function PlanningLabResults({
   tournamentNames,
   teamLabels,
   seriesNames,
+  finalConfigs,
   view,
 }: {
   result: Simulation;
@@ -25,9 +27,11 @@ export function PlanningLabResults({
   tournamentNames: ReadonlyMap<string, string>;
   teamLabels: ReadonlyMap<string, string>;
   seriesNames: ReadonlyMap<string, string>;
-  view: "results" | "rankings";
+  finalConfigs: ReadonlyMap<string, LabFinalConfig>;
+  view: "results" | "rankings" | "finals";
 }) {
   const [scores, setScores] = useState<Record<string, Score>>({});
+  const [finalSessions, setFinalSessions] = useState<Record<string, LabFinalSession>>({});
   const [editing, setEditing] = useState("");
   const [tournamentId, setTournamentId] = useState("");
   const [remainingOnly, setRemainingOnly] = useState(true);
@@ -62,6 +66,7 @@ export function PlanningLabResults({
         next[match.id] = calculateLabScore(rules, generateLabScore(rules));
       }
       setScores(next);
+      setFinalSessions({});
       setEditing("");
       setRemainingOnly(false);
     } catch (reason) {
@@ -72,6 +77,43 @@ export function PlanningLabResults({
       );
     }
   };
+
+  if (view === "finals") {
+    return (
+      <section className="admin-card planning-lab__publication">
+        <h2>Phases finales simulées</h2>
+        <p>Les tableaux et les résultats sont fictifs. Toute modification d’un score de poule réinitialise les tableaux finaux du laboratoire.</p>
+        {[...result.poolsByTournament].map(([id, pools]) => {
+          const rules = rulesByTournament.get(id);
+          if (!rules) return <p key={id}>Règlement indisponible : {tournamentNames.get(id)}</p>;
+          const ranking = rankLabPools(pools, result.matches, scores, id, teamLabels, rules);
+          return (
+            <section key={id}>
+              <h3>{tournamentNames.get(id)}</h3>
+              {ranking.generalSeries.map((series) => (
+                <details key={series.id}>
+                  <summary>{seriesNames.get(series.id) ?? "Série"} · {series.validatedMatches}/{series.totalMatches} scores</summary>
+                  <PlanningLabFinals
+                    ranking={ranking}
+                    seriesId={series.id}
+                    rules={rules}
+                    config={finalConfigs.get(series.id)}
+                    session={finalSessions[series.id]}
+                    onChange={(session) => setFinalSessions((current) => {
+                      const next = { ...current };
+                      if (session) next[series.id] = session;
+                      else delete next[series.id];
+                      return next;
+                    })}
+                  />
+                </details>
+              ))}
+            </section>
+          );
+        })}
+      </section>
+    );
+  }
 
   if (view === "rankings") {
     return (
@@ -205,6 +247,7 @@ export function PlanningLabResults({
             )
               return;
             setScores({});
+            setFinalSessions({});
             setEditing("");
             setRemainingOnly(true);
           }}
@@ -246,6 +289,7 @@ export function PlanningLabResults({
                   onCancel={() => setEditing("")}
                   onSubmit={(value) => {
                     const calculated = calculateLabScore(rules, value);
+                    setFinalSessions({});
                     setScores((current) => ({
                       ...current,
                       [match.id]: calculated,
