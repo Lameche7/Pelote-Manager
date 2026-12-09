@@ -1108,6 +1108,27 @@ export function SuperAdminPlanningLabPage({
           </p>
           <details className="planning-missing">
             <summary>
+              Rythme hebdomadaire :{" "}
+              {[...lateHourStats.values()].filter((stats) => stats.weeklyExcess > 0).length}{" "}
+              équipe(s) avec plusieurs parties dans une semaine
+            </summary>
+            <p>
+              Objectif : une partie par semaine (du lundi au dimanche).
+              Deux parties le même jour sont interdites.
+            </p>
+            <ul>
+              {[...lateHourStats.entries()]
+                .filter(([, stats]) => stats.weeklyExcess > 0)
+                .map(([id, stats]) => (
+                  <li key={id}>
+                    {teamLabels.get(id) ?? "Équipe inconnue"} :{" "}
+                    {stats.weeklyExcess} partie(s) au-delà du rythme idéal
+                  </li>
+                ))}
+            </ul>
+          </details>
+          <details className="planning-missing">
+            <summary>
               Horaires tardifs (21 h et après) : {exclusivelyLateTeams.length}{" "}
               équipe(s) jouant toutes leurs parties tard
             </summary>
@@ -1403,7 +1424,9 @@ export function SuperAdminPlanningLabPage({
                     {chosenMove.lateDelta > 0 ? "+" : ""}
                     {chosenMove.lateDelta} · Concentration sur une journée :{" "}
                     {chosenMove.dayDelta > 0 ? "+" : ""}
-                    {chosenMove.dayDelta}. Les autres rencontres restent
+                    {chosenMove.dayDelta} · Excès hebdomadaire :{" "}
+                    {chosenMove.weeklyDelta > 0 ? "+" : ""}
+                    {chosenMove.weeklyDelta}. Les autres rencontres restent
                     inchangées.
                   </small>
                 </div>
