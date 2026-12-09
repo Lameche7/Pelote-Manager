@@ -16,6 +16,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test isolated media controller
         run: python3 -m unittest discover -s infra/mediamtx-pilot -p 'test_controller.py' -v
+      - name: Test real MediaMTX WHIP and RTSP without YouTube
+        working-directory: infra/mediamtx-pilot
+        run: |
+          umask 077
+          mkdir -p runtime
+          openssl rand -hex 32 > runtime/control_token
+          sed -i 's/webrtcAdditionalHosts: \[57.130.54.29\]/webrtcAdditionalHosts: [127.0.0.1]/' integrated.mediamtx.yml
+          docker compose -f integrated.compose.yaml up -d --build mediamtx controller
+          docker compose -f integrated.compose.yaml exec -T controller python3 - < smoke_relay.py
+      - name: Stop isolated test containers
+        if: always()
+        working-directory: infra/mediamtx-pilot
+        run: docker compose -f integrated.compose.yaml down --volumes
 
   quality:
     runs-on: ubuntu-latest
