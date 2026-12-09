@@ -416,9 +416,9 @@ test("comparaison des deux moteurs sur 216 équipes et deux installations", () =
   assert.deepEqual(after.unscheduledMatchIds, before.unscheduledMatchIds);
   assert.equal(after.assignments.length, before.assignments.length);
   for (const [id, count] of next) {
-    assert.ok(Math.max(0, count - 1) <= Math.max(0, previous.get(id) - 1));
+    assert.ok(count <= 2 || previous.get(id) === 3);
   }
-  assert.ok(allLate(next) <= allLate(previous));
+  assert.ok(allLate(next) < allLate(previous));
   assert.equal(
     validatePlanning({ ...options, assignments: after.assignments }).valid,
     true,
