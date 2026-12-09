@@ -1,0 +1,33 @@
+# Isolated single-camera pilot, not part of the Vercel deployment.
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.22.1-ffmpeg
+    restart: unless-stopped
+    ports:
+      - "8189:8189/udp"
+      - "8189:8189/tcp"
+    volumes:
+      - ./runtime/mediamtx.yml:/mediamtx.yml:ro
+      - ./runtime/youtube.key:/run/secrets/youtube_key:ro
+      - ./forward.sh:/opt/pilotoki/forward.sh:ro
+      - ./recordings:/recordings
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    env_file:
+      - ./runtime/domain.env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  caddy-data:
+  caddy-config:
