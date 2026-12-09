@@ -21,7 +21,8 @@ webrtcLocalUDPAddress: :8189
 webrtcLocalTCPAddress: :8189
 webrtcIPsFromInterfaces: false
 webrtcAdditionalHosts: [57.130.54.29]
-webrtcAllowOrigins: ["https://app.pelotemanager.fr", "https://media.pelotemanager.fr"]
+webrtcAllowOrigins:
+  ["https://app.pelotemanager.fr", "https://media.pelotemanager.fr"]
 paths:
   "~^pilotoki-[0-9a-f-]{36}-[a-f0-9]{16}$":
     source: publisher
