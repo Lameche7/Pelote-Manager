@@ -14,6 +14,7 @@ import {
   type AdminTournamentResultsWorkspace,
 } from "@/features/admin/tournaments/services/tournamentResultsAdminService";
 import { Link, useSearchParams } from "react-router-dom";
+import { tournamentGeneralRankingService, type TournamentGeneralRankings } from "@/features/tournaments/services/tournamentGeneralRankingService";
 import { ROUTES } from "@/shared/config/routes";
 import {
   adminTournamentUnprogrammedService,
@@ -149,6 +150,8 @@ export function AdminTournamentResultsPage({
     Record<string, TournamentRankingsPayload | null>
   >({});
   const [selectedId, setSelectedId] = useState("");
+  const [generalRankings, setGeneralRankings] = useState<TournamentGeneralRankings | null>(null);
+  const [generalRankingError, setGeneralRankingError] = useState("");
   const [tab, setTab] = useState<ResultsTab>("scores");
   const [view, setView] = useState<ResultsView>("todo");
   const [search, setSearch] = useState("");
@@ -224,6 +227,18 @@ export function AdminTournamentResultsPage({
     [selectedId, workspaces],
   );
   const selectedRankings = rankingsByTournament[selectedId] ?? null;
+  useEffect(() => {
+    let active = true;
+    setGeneralRankings(null);
+    setGeneralRankingError("");
+    if (tab !== "rankings" || !selectedId) return;
+    tournamentGeneralRankingService.get(selectedId).then((value) => {
+      if (active) setGeneralRankings(value);
+    }).catch(() => {
+      if (active) setGeneralRankingError("Le classement général n’est pas accessible pour ce tournoi.");
+    });
+    return () => {active = false;};
+  }, [selectedId, tab, selectedRankings]);
   const unprogrammedForTournament = unprogrammed.filter(
     (match) => match.tournamentId === selectedId,
   );
@@ -474,7 +489,7 @@ export function AdminTournamentResultsPage({
             <div className="results-toolbar-shortcuts">
               <button type="button" onClick={() => {setTab("scores");setView("todo");resetFilters();}}>{todoCount} à traiter</button>
               <button type="button" onClick={() => {setTab("scores");setView("pending");resetFilters();}}>{pendingCount} à valider</button>
-              <button type="button" onClick={() => {setTab("scores");setView("validated");resetFilters();}}>{validatedCount} validés</button>
+              <button type="button" onClick={() => {setTab("scores");setView("validated");resetFilters();}}>{selected?.matches.filter((match) => match.result?.status === "validated").length ?? 0} scores validés</button>
               <button type="button" onClick={() => {setTab("rankings");setEditingMatchId(null);setEditingUnprogrammedId(null);}}>Classements</button>
             </div>
           </div>
@@ -664,6 +679,7 @@ export function AdminTournamentResultsPage({
               onClick={() => {
                 setTab("rankings");
                 setEditingMatchId(null);
+                setEditingUnprogrammedId(null);
               }}
             >
               Classements
@@ -673,7 +689,8 @@ export function AdminTournamentResultsPage({
           {tab === "rankings" ? (
             selectedRankings ? (
               <div className="admin-card">
-                <TournamentRankings rankings={selectedRankings} compact />
+                {generalRankingError && <p role="status">{generalRankingError}</p>}
+                <TournamentRankings key={selectedId} rankings={selectedRankings} generalRankings={generalRankings?.tournamentId === selectedId ? generalRankings : null} compact adminView />
               </div>
             ) : (
               <div className="admin-card tournament-results-empty">
