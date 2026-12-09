@@ -1120,6 +1120,32 @@ export function SuperAdminPlanningLabPage({
               Objectif : une partie par semaine (du lundi au dimanche). Deux
               parties le même jour sont interdites.
             </p>
+            {result.proposal.weeklySearch && (
+              <>
+                <p>
+                  Recherche stricte :{" "}
+                  {result.proposal.weeklySearch.strictScheduled} /{" "}
+                  {result.proposal.weeklySearch.totalMatches} parties placées,
+                  sans dépasser une partie par semaine.
+                </p>
+                {result.proposal.weeklySearch.unavoidableTeamIds.length > 0 && (
+                  <p>
+                    Rythme strict impossible pour les équipes suivantes avec
+                    leurs créneaux communs actuels :{" "}
+                    {result.proposal.weeklySearch.unavoidableTeamIds
+                      .map((id) => teamLabels.get(id) ?? "Équipe inconnue")
+                      .join(" ; ")}.
+                  </p>
+                )}
+                {result.proposal.weeklySearch.strictScheduled <
+                  result.proposal.weeklySearch.totalMatches && (
+                  <p>
+                    La recherche est limitée : les autres exceptions ne
+                    prouvent pas que le planning strict est impossible.
+                  </p>
+                )}
+              </>
+            )}
             <ul>
               {[...lateHourStats.entries()]
                 .filter(([, stats]) => stats.weeklyExcess > 0)
