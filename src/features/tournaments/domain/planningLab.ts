@@ -202,7 +202,8 @@ export function assertLabPublicationReady(
     validatedPools.size !== result.poolsByTournament.size ||
     [...validatedPools].some(
       ([id, pools]) =>
-        JSON.stringify(pools) !== JSON.stringify(result.poolsByTournament.get(id)),
+        JSON.stringify(pools) !==
+        JSON.stringify(result.poolsByTournament.get(id)),
     )
   ) {
     throw new Error("Les poules validées ont changé. Recalculez le planning.");
