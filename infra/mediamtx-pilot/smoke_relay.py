@@ -71,6 +71,19 @@ def main():
         assert control("release", OTHER)[0] == 409
         code, result = control("release")
         assert code == 200 and not result["reserved"]
+        for _ in range(10):
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:9997/v3/paths/get/" + grant["path"], timeout=3) as reply:
+                    old_path = json.load(reply)
+                if old_path.get("online") is False:
+                    break
+            except urllib.error.HTTPError as error:
+                if error.code == 404:
+                    break
+                raise
+            time.sleep(0.5)
+        else:
+            raise AssertionError("Previous publisher still online after release")
         code, next_grant = control("reserve", OTHER)
         assert code == 200 and next_grant["path"] != grant["path"]
         assert not next_grant["cameraReady"]
