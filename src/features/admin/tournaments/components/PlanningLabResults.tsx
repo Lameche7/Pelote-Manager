@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { TournamentRankings } from "@/features/tournaments/components/TournamentRankings";
+import type { TournamentSportingRules } from "../services/tournamentAdminService";
 import { TournamentScoreEditor } from "@/features/tournaments/components/TournamentScoreEditor";
 import {
   calculateLabScore,
   generateLabScore,
-  type LabScoreRules,
+  rankLabPools,
   type simulatePlanningLab,
 } from "@/features/tournaments/domain/planningLab";
 
@@ -15,11 +17,15 @@ export function PlanningLabResults({
   rulesByTournament,
   tournamentNames,
   teamLabels,
+  seriesNames,
+  view,
 }: {
   result: Simulation;
-  rulesByTournament: ReadonlyMap<string, LabScoreRules>;
+  rulesByTournament: ReadonlyMap<string, TournamentSportingRules>;
   tournamentNames: ReadonlyMap<string, string>;
   teamLabels: ReadonlyMap<string, string>;
+  seriesNames: ReadonlyMap<string, string>;
+  view: "results" | "rankings";
 }) {
   const [scores, setScores] = useState<Record<string, Score>>({});
   const [editing, setEditing] = useState("");
@@ -60,6 +66,48 @@ export function PlanningLabResults({
       setError(reason instanceof Error ? reason.message : "Scores fictifs impossibles.");
     }
   };
+
+  if (view === "rankings") {
+    return (
+      <section className="admin-card planning-lab__publication">
+        <h2>Classements fictifs</h2>
+        <p>Les scores saisis dans le laboratoire sont considérés comme validés uniquement pour ce calcul. Les qualifications officielles ne sont pas modifiées.</p>
+        <p>{Object.keys(scores).length} / {matches.length} scores fictifs enregistrés. Les classements restent provisoires tant que des scores manquent.</p>
+        {[...result.poolsByTournament].map(([id, pools]) => {
+          const rules = rulesByTournament.get(id);
+          if (!rules) return <p key={id}>Règlement indisponible : {tournamentNames.get(id)}</p>;
+          const { rankedPools, generalSeries } = rankLabPools(pools, result.matches, scores, id, teamLabels, rules);
+          const base = { tournamentId: id, tournamentName: tournamentNames.get(id) ?? id, status: "simulation" };
+          return (
+            <section key={id}>
+              <h3>{base.tournamentName}</h3>
+              <TournamentRankings
+                rankings={{
+                  ...base,
+                  rankingMode: "total_points",
+                  goalAverageMode: "point_difference",
+                  series: generalSeries.map((series) => ({
+                    id: series.id,
+                    name: seriesNames.get(series.id) ?? "Série",
+                    pools: rankedPools.filter((pool) => pool.seriesId === series.id),
+                  })),
+                }}
+                generalRankings={{
+                  ...base,
+                  rankingMode: rules.rankingMode,
+                  goalAverageMode: rules.goalAverageMode,
+                  series: generalSeries.map((series) => ({
+                    ...series,
+                    name: seriesNames.get(series.id) ?? "Série",
+                  })),
+                }}
+              />
+            </section>
+          );
+        })}
+      </section>
+    );
+  }
 
   return (
     <section className="admin-card planning-lab__publication">
