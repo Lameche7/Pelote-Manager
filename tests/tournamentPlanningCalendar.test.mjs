@@ -105,7 +105,18 @@ test("le centre de programmation sépare les parties à placer et les propositio
   assert.doesNotMatch(global, /adminTournamentPlanningService\.(prepare|save|saveSeriesColors)\(/);
   assert.match(global, /Promise\.allSettled/);
   assert.match(global, /La vue est partielle/);
-  assert.match(global, /Provisoire · non publié/);
+  const calendar = await readFile(
+    new URL("../src/features/admin/tournaments/components/PlanningOverviewCalendar.tsx", import.meta.url),
+    "utf8",
+  );
+  const lab = await readFile(
+    new URL("../src/features/admin/tournaments/pages/SuperAdminPlanningLabPage.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(calendar, /Provisoire · non publié/);
+  assert.match(calendar, /Publié fictivement/);
+  assert.doesNotMatch(calendar, /supabase|adminTournamentPlanningService|react-router-dom/);
+  assert.match(lab, /<PlanningOverviewCalendar\s+rows=\{simulationRows\}\s+simulation\s*\/>/);
   assert.match(global, /resultsPath\(row\.id\)/);
   assert.match(global, /reportsPath\(row\.id\)/);
 });
