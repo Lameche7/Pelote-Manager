@@ -554,6 +554,8 @@ const improveLateHourEquity = (
       [...stats].map(([id, value]) => [
         id,
         {
+          total: value.total,
+          late: value.late,
           allLate:
             value.total >= 2 &&
             value.scheduled === value.total &&
@@ -607,26 +609,36 @@ const improveLateHourEquity = (
           ...replacements,
         ];
         const after = inspect(candidate);
-        let improved = false;
+        let resolvesAllLate = false;
+        let reducesExcess = false;
+        let increasesExcess = false;
         let worse = false;
         for (const [id, next] of after) {
           const previous = before.get(id)!;
           if (
             (!previous.allLate && next.allLate) ||
-            next.excess > previous.excess ||
             next.dayPenalty > previous.dayPenalty ||
             next.maximumDaily > previous.maximumDaily
           ) {
             worse = true;
             break;
           }
-          if (
-            (previous.allLate && !next.allLate) ||
-            next.excess < previous.excess
-          )
-            improved = true;
+          if (previous.allLate && !next.allLate) resolvesAllLate = true;
+          if (next.excess < previous.excess) reducesExcess = true;
+          if (next.excess > previous.excess) {
+            increasesExcess = true;
+            // For an odd number of games, allow the upper half only
+            // when this exchange removes an exclusively late schedule.
+            if (next.late > Math.ceil(next.total / 2)) {
+              worse = true;
+              break;
+            }
+          }
         }
-        if (!worse && improved) {
+        if (
+          !worse &&
+          (resolvesAllLate || (reducesExcess && !increasesExcess))
+        ) {
           accepted = candidate;
           break search;
         }
