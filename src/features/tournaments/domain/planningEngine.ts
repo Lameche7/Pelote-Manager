@@ -417,30 +417,57 @@ export const evaluatePlanningAssignments = (
     assignments: PlanningAssignment[];
   },
 ): { proposal: PlanningProposal; validation: PlanningValidation } => {
-  const { matches, slots, availability, allowedSlotIdsByMatch, assignments } = options;
+  const { matches, slots, availability, allowedSlotIdsByMatch, assignments } =
+    options;
   const validation = validatePlanning(options);
   if (!validation.valid) {
-    throw new Error(validation.diagnostics[0]?.message ?? "Affectation invalide.");
+    throw new Error(
+      validation.diagnostics[0]?.message ?? "Affectation invalide.",
+    );
   }
   const availabilityMap = buildAvailabilityMap(availability);
   const scheduled = new Set(assignments.map((entry) => entry.matchId));
-  const unscheduledMatchIds = matches.filter((match) => !scheduled.has(match.id)).map((match) => match.id);
-  const counts = new Map(matches.filter((match) => !scheduled.has(match.id)).map((match) => [
-    match.id,
-    compatibleSlotsForMatch(match, slots, availabilityMap).filter((slot) => !allowedSlotIdsByMatch || allowedSlotIdsByMatch.get(match.id)?.has(slot.id)).length,
-  ]));
+  const unscheduledMatchIds = matches
+    .filter((match) => !scheduled.has(match.id))
+    .map((match) => match.id);
+  const counts = new Map(
+    matches
+      .filter((match) => !scheduled.has(match.id))
+      .map((match) => [
+        match.id,
+        compatibleSlotsForMatch(match, slots, availabilityMap).filter(
+          (slot) =>
+            !allowedSlotIdsByMatch ||
+            allowedSlotIdsByMatch.get(match.id)?.has(slot.id),
+        ).length,
+      ]),
+  );
   return {
     validation,
     proposal: {
       assignments,
       unscheduledMatchIds,
-      diagnostics: unscheduledMatchIds.length === 0 ? buildDiagnostics(matches, [], counts) : unscheduledMatchIds.map((matchId) => ({
-        severity: "warning",
-        code: (counts.get(matchId) ?? 0) === 0 ? "no_common_availability" : "capacity_conflict",
-        matchId,
-        message: (counts.get(matchId) ?? 0) === 0 ? "Aucun créneau de disponibilité commun pour cette rencontre." : `${counts.get(matchId)} créneau(x) commun(s) déclaré(s). Rencontre non placée après modification manuelle.`,
-      })),
-      quality: qualityFor(matches, assignments, new Map(matches.map((match) => [match.id, match])), new Map(slots.map((slot) => [slot.id, slot]))),
+      diagnostics:
+        unscheduledMatchIds.length === 0
+          ? buildDiagnostics(matches, [], counts)
+          : unscheduledMatchIds.map((matchId) => ({
+              severity: "warning",
+              code:
+                (counts.get(matchId) ?? 0) === 0
+                  ? "no_common_availability"
+                  : "capacity_conflict",
+              matchId,
+              message:
+                (counts.get(matchId) ?? 0) === 0
+                  ? "Aucun créneau de disponibilité commun pour cette rencontre."
+                  : `${counts.get(matchId)} créneau(x) commun(s) déclaré(s). Rencontre non placée après modification manuelle.`,
+            })),
+      quality: qualityFor(
+        matches,
+        assignments,
+        new Map(matches.map((match) => [match.id, match])),
+        new Map(slots.map((slot) => [slot.id, slot])),
+      ),
     },
   };
 };
