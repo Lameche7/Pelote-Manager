@@ -110,9 +110,23 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
     await loadAudit(tournamentId);
   };
 
+  useEffect(() => {
+    if (!selectedId || linking || saving) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadAudit(selectedId);
+    };
+    window.addEventListener("focus", refresh);
+    const interval = window.setInterval(refresh, 60000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(interval);
+    };
+  }, [selectedId, linking, saving, scopedClubId]);
+
   const counts = useMemo(
     () => ({
       total: items.length,
+      participations: items.reduce((sum, item) => sum + item.participations.length, 0),
       recognized: items.filter((item) => item.status === "recognized").length,
       pendingConfirmation: items.filter(
         (item) => item.status === "pending_confirmation",
@@ -134,20 +148,22 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
   const openLink = async (item: TournamentAccountAuditRow) => {
     setLinking(item);
     setCandidateSearch("");
-    setSelectedProfileId(item.candidates[0]?.id ?? "");
+    setSelectedProfileId("");
     setCandidates(item.candidates);
     setError("");
     setMessage("");
     if (item.candidates.length === 0) {
       setSearching(true);
       try {
-        const result = await adminTournamentAccountService.searchCandidates(
-          item.externalIdentityId,
-          "",
-          scopedClubId ? { clubId: scopedClubId, tournamentId: selectedId } : undefined,
-        );
+        const result = item.playerId
+          ? await adminTournamentAccountService.searchNativeCandidates(item.playerId, selectedId, "", scopedClubId)
+          : await adminTournamentAccountService.searchCandidates(
+              item.externalIdentityId,
+              "",
+              scopedClubId ? { clubId: scopedClubId, tournamentId: selectedId } : undefined,
+            );
         setCandidates(result);
-        setSelectedProfileId(result[0]?.id ?? "");
+        setSelectedProfileId("");
       } catch (cause) {
         setError(
           cause instanceof Error
@@ -165,13 +181,15 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
     setSearching(true);
     setError("");
     try {
-      const result = await adminTournamentAccountService.searchCandidates(
-        linking.externalIdentityId,
-        candidateSearch,
-        scopedClubId ? { clubId: scopedClubId, tournamentId: selectedId } : undefined,
-      );
+      const result = linking.playerId
+        ? await adminTournamentAccountService.searchNativeCandidates(linking.playerId, selectedId, candidateSearch, scopedClubId)
+        : await adminTournamentAccountService.searchCandidates(
+            linking.externalIdentityId,
+            candidateSearch,
+            scopedClubId ? { clubId: scopedClubId, tournamentId: selectedId } : undefined,
+          );
       setCandidates(result);
-      setSelectedProfileId(result[0]?.id ?? "");
+      setSelectedProfileId("");
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -186,7 +204,8 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
   const confirmLink = async () => {
     if (!linking || !selectedProfileId || !selectedId) return;
     const candidate = candidates.find((item) => item.id === selectedProfileId);
-    const label = candidate ? candidateLabel(candidate) : "ce compte";
+    if (!candidate?.emailConfirmed) return;
+    const label = candidateLabel(candidate);
     if (
       !window.confirm(
         `Rattacher ${linking.firstName} ${linking.lastName} au compte ${label} ?`,
@@ -198,11 +217,15 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
     setSaving(true);
     setError("");
     try {
-      await adminTournamentAccountService.link(
-        linking.externalIdentityId,
-        selectedProfileId,
-        scopedClubId ? { clubId: scopedClubId, tournamentId: selectedId } : undefined,
-      );
+      if (linking.playerId) {
+        await adminTournamentAccountService.linkNative(linking.playerId, selectedId, selectedProfileId, scopedClubId);
+      } else {
+        await adminTournamentAccountService.link(
+          linking.externalIdentityId,
+          selectedProfileId,
+          scopedClubId ? { clubId: scopedClubId, tournamentId: selectedId } : undefined,
+        );
+      }
       await loadAudit(selectedId);
       setMessage(
         `${linking.firstName} ${linking.lastName} est maintenant reconnu dans PILOTOKI.`,
@@ -265,10 +288,14 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
           >
             Tous ({counts.total})
           </button>
+          <button type="button" disabled={!selectedId || loading || saving || !!linking} onClick={() => { setError(""); void loadAudit(selectedId); }}>
+            Actualiser
+          </button>
         </div>
       </div>
 
       <div className="admin-tournament-accounts__summary">
+        <span><strong>{counts.participations}</strong> participations contrôlées</span>
         <span><strong>{counts.recognized}</strong> accès confirmés</span>
         <span>
           <strong>{counts.pendingConfirmation}</strong> confirmations email en attente
@@ -293,7 +320,7 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
             </thead>
             <tbody>
               {displayed.map((item) => (
-                <tr key={item.externalIdentityId}>
+                <tr key={item.playerId ? `player-${item.playerId}` : `identity-${item.externalIdentityId}`}>
                   <td><strong>{item.firstName} {item.lastName}</strong></td>
                   <td>
                     {item.participations.map((participation) => (
@@ -320,7 +347,7 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
                   <td>
                     {item.status === "pending_confirmation" ? (
                       <span className="admin-tournament-accounts__automatic">
-                        Rattachement automatique après confirmation
+                        {item.playerId ? "Accès reconnu après confirmation de l’e-mail" : "Rattachement automatique après confirmation"}
                       </span>
                     ) : item.status !== "recognized" ? (
                       <button type="button" onClick={() => void openLink(item)}>
@@ -336,7 +363,7 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
           </table>
           {displayed.length === 0 && (
             <p className="admin-tournament-accounts__empty">
-              Aucun compte à suivre pour ce tournoi.
+              {items.length === 0 ? "Aucune participation active à contrôler." : "Aucun compte à suivre pour ce tournoi."}
             </p>
           )}
         </div>
@@ -369,6 +396,7 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
                     type="radio"
                     name="profile"
                     value={candidate.id}
+                    disabled={!candidate.emailConfirmed}
                     checked={selectedProfileId === candidate.id}
                     onChange={() => setSelectedProfileId(candidate.id)}
                   />
@@ -377,6 +405,8 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
                     <small>
                       {candidate.email}
                       {!candidate.emailConfirmed ? " · email non confirmé" : ""}
+                      {candidate.matchReason === "email" ? " · e-mail concordant" : " · nom concordant"}
+                      {candidate.exactName ? " · identité concordante" : ""}
                     </small>
                   </span>
                 </label>
@@ -392,7 +422,7 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
               </button>
               <button
                 type="button"
-                disabled={!selectedProfileId || saving}
+                disabled={!selectedProfileId || saving || searching || !candidates.some((candidate) => candidate.id === selectedProfileId && candidate.emailConfirmed)}
                 onClick={() => void confirmLink()}
               >
                 {saving ? "Rattachement…" : "Confirmer le rattachement"}
