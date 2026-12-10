@@ -129,7 +129,9 @@ test("Calendar broadcaster opens a standalone non-admin launch with scoped match
   assert.match(router, /<PilotokiLiveMatchLaunchPage/);
   assert.match(launch, /action: "resolve_slot"/);
   assert.match(launch, /video\.sourceId === resolvedMatchId/);
-  assert.match(launch, /settings\.clubId !== clubId/);
+  assert.match(launch, /settings\?\.clubId === clubId/);
+  assert.match(launch, /access\?\.club_id !== clubId/);
+  assert.match(launch, /!authorized/);
   assert.match(launch, /consentConfirmed: true/);
   assert.match(
     launch,

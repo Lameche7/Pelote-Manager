@@ -1,3 +1,4 @@
+import { liveBroadcasterService } from "@/features/admin/live/services/liveBroadcasterService";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/infrastructure/supabase/client";
@@ -20,6 +21,8 @@ export function PilotokiLiveMatchLaunchPage() {
   const rawTitle = params.get("liveTitle")?.trim() || "Partie au trinquet";
   const title = rawTitle.slice(0, 100).padEnd(5, " ");
   const [loading, setLoading] = useState(true);
+  const [delegated, setDelegated] = useState(false);
+  const [authorized, setAuthorized] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
   const [broadcast, setBroadcast] = useState<ClubBroadcastSummary | null>(null);
@@ -35,6 +38,8 @@ export function PilotokiLiveMatchLaunchPage() {
     let active = true;
     const load = async () => {
       try {
+        setAuthorized(false);
+        setDelegated(false);
         if (!UUID.test(clubId))
           throw new Error("Le club associé à cette partie est invalide.");
         if (
@@ -42,11 +47,19 @@ export function PilotokiLiveMatchLaunchPage() {
           !["tournoi", "championnat", "other"].includes(sourceType)
         )
           throw new Error("Informations de la partie incomplètes.");
-        const settings = await adminLiveSettingsService.get();
-        if (settings.clubId !== clubId || !settings.canConnectGoogle)
-          throw new Error(
-            "La diffusion n'est pas autorisée pour ce club. Vérifiez vos droits.",
-          );
+        const settings = await adminLiveSettingsService.get().catch(() => null);
+        const admin = settings?.clubId === clubId && settings.canConnectGoogle;
+        if (!admin) {
+          const access = await liveBroadcasterService.getOwnAccess();
+          if (
+            access?.club_id !== clubId ||
+            import.meta.env.VITE_PILOTOKI_MEDIA_ENABLED !== "true"
+          )
+            throw new Error(
+              "La diffusion n'est pas autorisée pour ce club. Vérifiez vos droits.",
+            );
+          if (active) setDelegated(true);
+        }
         if (!hasCalendarSlot)
           throw new Error("Ce créneau ne peut pas être vérifié.");
         const { data: sessionData } = await supabase.auth.getSession();
@@ -80,6 +93,7 @@ export function PilotokiLiveMatchLaunchPage() {
         const videos = await adminLiveSettingsService.listBroadcasts();
         if (active) {
           setMatchId(resolvedMatchId);
+          setAuthorized(true);
           const existing = videos.find(
             (video) =>
               resolvedMatchId &&
@@ -116,7 +130,7 @@ export function PilotokiLiveMatchLaunchPage() {
   };
 
   const start = async (media = false) => {
-    if (preparing || !consent) return;
+    if (preparing || !consent || !authorized || (delegated && !media)) return;
     setPreparing(true);
     setError("");
     try {
@@ -227,20 +241,24 @@ export function PilotokiLiveMatchLaunchPage() {
             />
             Je confirme disposer des autorisations de captation et de diffusion.
           </label>
-          <button
-            type="button"
-            disabled={preparing || !consent}
-            onClick={() => void start()}
-          >
-            {preparing ? "Préparation YouTube…" : "Diffuser la partie"}
-          </button>
+          {!delegated && (
+            <button
+              type="button"
+              disabled={preparing || !consent || !authorized}
+              onClick={() => void start()}
+            >
+              {preparing ? "Préparation YouTube…" : "Diffuser la partie"}
+            </button>
+          )}
           {import.meta.env.VITE_PILOTOKI_MEDIA_ENABLED === "true" && (
             <button
               type="button"
-              disabled={preparing || !consent}
+              disabled={preparing || !consent || !authorized}
               onClick={() => void start(true)}
             >
-              Diffuser avec MediaMTX (test)
+              {delegated
+                ? "Diffuser la partie"
+                : "Diffuser avec MediaMTX (test)"}
             </button>
           )}
           {error && <p role="alert">{error}</p>}

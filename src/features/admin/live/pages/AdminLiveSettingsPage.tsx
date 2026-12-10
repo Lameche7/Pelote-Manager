@@ -1,3 +1,4 @@
+import { LiveBroadcastersPanel } from "@/features/admin/live/components/LiveBroadcastersPanel";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/infrastructure/supabase/client";
@@ -665,6 +666,9 @@ export function AdminLiveSettingsPage() {
             {saving ? "Enregistrement…" : "Enregistrer les préférences Live"}
           </button>
         </form>
+      )}
+      {settings?.canConnectGoogle && (
+        <LiveBroadcastersPanel clubId={settings.clubId} />
       )}
       {settings?.connectionStatus === "connected" && (
         <section className="admin-card admin-live-settings__prepare">

@@ -55,6 +55,51 @@ export async function verifiedLiveClubAdmin(request, env, fetchImpl = fetch) {
   };
 }
 
+// Only call this helper from explicitly allowed broadcasting operations.
+// Administrative settings, Google connection, and Upstream keep their own gate.
+export async function verifiedLiveBroadcaster(request, env, fetchImpl = fetch) {
+  try {
+    const admin = await verifiedLiveClubAdmin(request, env, fetchImpl);
+    return { ...admin, delegated: false };
+  } catch (error) {
+    if (!(error instanceof LiveAuthError) || error.status !== 403) throw error;
+  }
+  if (env.PILOTOKI_MEDIA_ENABLED !== "true")
+    throw new LiveAuthError(403, "Diffusion déléguée non activée.");
+  const url = required(env, "VITE_SUPABASE_URL");
+  const bearer = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!bearer) throw new LiveAuthError(401, "Reconnectez-vous à Pilotoki.");
+  const response = await fetchImpl(
+    `${url}/rest/v1/rpc/get_my_live_broadcaster_access`,
+    {
+      method: "POST",
+      headers: {
+        apikey: required(env, "VITE_SUPABASE_ANON_KEY"),
+        authorization: `Bearer ${bearer}`,
+        "content-type": "application/json",
+      },
+      body: "{}",
+      cache: "no-store",
+    },
+  );
+  if (!response.ok)
+    throw new LiveAuthError(403, "Autorisation de diffusion indisponible.");
+  const access = await response.json();
+  if (
+    !access?.club_id ||
+    access.club_id !== env.PILOTOKI_MEDIA_PILOT_CLUB_ID ||
+    !access.youtube_channel_id ||
+    access.connection_status !== "connected"
+  )
+    throw new LiveAuthError(403, "Vous n'êtes pas autorisé à diffuser.");
+  return {
+    clubId: access.club_id,
+    channelId: access.youtube_channel_id,
+    canConnectGoogle: false,
+    delegated: true,
+  };
+}
+
 export function decryptRefreshToken(env, record) {
   if (!record?.refresh_token_ciphertext || !record?.refresh_token_iv)
     throw new LiveAuthError(503, "Connexion Google absente.");

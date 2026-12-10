@@ -1,3 +1,4 @@
+import { liveBroadcasterService } from "@/features/admin/live/services/liveBroadcasterService";
 import { TournamentScoreEditor } from "@/features/tournaments/components/TournamentScoreEditor";
 import { tournamentResultsAdminService, type AdminTournamentResultMatch, type AdminTournamentResultsWorkspace } from "@/features/admin/tournaments/services/tournamentResultsAdminService";
 import { adminChampionshipDayResultsService, type AdminChampionshipDayResult } from "@/features/admin/championships/services/adminChampionshipDayResultsService";
@@ -886,7 +887,27 @@ export function ReservationsPage() {
   const canAdminReservations = adminPermissions.includes(ADMIN_PERMISSIONS.reservations);
   const canAdminTournaments = adminPermissions.includes(ADMIN_PERMISSIONS.tournaments);
   const canAdminChampionships = adminPermissions.includes(ADMIN_PERMISSIONS.championships);
-  const canPrepareLive = adminPermissions.includes(ADMIN_PERMISSIONS.settings);
+  const [delegatedLiveClubId, setDelegatedLiveClubId] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setDelegatedLiveClubId(null);
+    if (!isAuthenticated) return;
+    const refresh = () => {
+      void liveBroadcasterService.getOwnAccess().then((access) => {
+        if (active) setDelegatedLiveClubId(access?.club_id ?? null);
+      }).catch(() => { if (active) setDelegatedLiveClubId(null); });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    const interval = window.setInterval(refresh, 60_000);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(interval);
+    };
+  }, [isAuthenticated]);
+  const canPrepareLive = adminPermissions.includes(ADMIN_PERMISSIONS.settings) ||
+    (delegatedLiveClubId !== null && delegatedLiveClubId === selectedResource?.clubId);
   const [hasActiveTournament, setHasActiveTournament] = useState(false);
   useEffect(() => {
     let alive = true;

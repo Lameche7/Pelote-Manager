@@ -24,7 +24,7 @@ export async function getClubVideo(
   const params = new URLSearchParams({
     id: `eq.${validateVideoId(videoId)}`,
     club_id: `eq.${clubId}`,
-    select: "id,club_id,youtube_video_id,title,status",
+    select: "id,club_id,youtube_video_id,title,status,source_id",
     limit: "1",
   });
   const response = await fetchImpl(
