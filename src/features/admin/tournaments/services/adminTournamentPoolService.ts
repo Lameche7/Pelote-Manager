@@ -13,6 +13,7 @@ const rows = (value: unknown): Row[] =>
   Array.isArray(value) ? (value as Row[]) : [];
 
 export type TournamentPoolPlayer = {
+  nickname?: string;
   firstName: string;
   lastName: string;
   clubName: string;
@@ -95,6 +96,7 @@ export const mapPoolWorkspace = (value: unknown): TournamentPoolWorkspace => {
     teams: rows(root.teams).map((team) => {
       const players: TournamentPoolPlayer[] = rows(team.players).map(
         (player) => ({
+          nickname: String(player.nickname ?? ""),
           firstName: String(player.first_name ?? ""),
           lastName: String(player.last_name ?? ""),
           clubName: String(player.club_name ?? ""),
