@@ -86,7 +86,7 @@ const poolName = (index: number) => {
 
 const teamName = (team: TournamentPoolTeam) =>
   team.players
-    .map((player) => `${player.firstName} ${player.lastName}`.trim())
+    .map((player) => player.nickname?.trim() || `${player.firstName} ${player.lastName}`.trim())
     .join(" / ");
 
 const teamClubs = (team: TournamentPoolTeam) =>
@@ -1337,7 +1337,7 @@ export function TournamentPoolsWorkspace({
                                   <small>{teamClubs(team)}</small>
                                   {team.players.map((player) => (
                                     <small key={player.role}>
-                                      {player.firstName} {player.lastName} ·{" "}
+                                      {player.nickname?.trim() || `${player.firstName} ${player.lastName}`} ·{" "}
                                       {displayPoolClubName(player.clubName) ||
                                         "Club non renseigné"}
                                     </small>
