@@ -659,8 +659,8 @@ export function TournamentRegistrationForm({
             />
             <small>
               Saisissez son vrai nom ou prénom pour retrouver sa fiche licencié
-              ou son compte Pilotoki. Si aucun résultat ne correspond,
-              renseignez ses coordonnées manuellement.
+              ou son compte Pilotoki. Pour un partenaire d’un autre club non
+              trouvé, renseignez ses coordonnées ci-dessous.
             </small>
           </label>
 
