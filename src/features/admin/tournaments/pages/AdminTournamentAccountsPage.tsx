@@ -3,6 +3,7 @@ import {
   adminTournamentAccountService,
   type TournamentAccountAuditRow,
   type TournamentAccountCandidate,
+  type TournamentAccountCoverage,
 } from "@/features/admin/tournaments/services/adminTournamentAccountService";
 import {
   createPlatformTournamentAdminService,
@@ -34,7 +35,8 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [items, setItems] = useState<TournamentAccountAuditRow[]>([]);
-  const [filter, setFilter] = useState<"all" | "attention">("attention");
+  const [filter, setFilter] = useState<"all" | "attention" | "needsLink">("attention");
+  const [coverage, setCoverage] = useState<TournamentAccountCoverage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -53,7 +55,8 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
     try {
       const audit = await adminTournamentAccountService.list(tournamentId, scopedClubId);
       if (requestId !== auditRequestId.current) return false;
-      setItems(audit);
+      setItems(audit.items);
+      setCoverage(audit.coverage);
       return true;
     } catch (cause) {
       if (requestId !== auditRequestId.current) return false;
@@ -104,6 +107,7 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
   const chooseTournament = async (tournamentId: string) => {
     setSelectedId(tournamentId);
     setItems([]);
+    setCoverage(null);
     setError("");
     setMessage("");
     setLinking(null);
@@ -116,10 +120,8 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
       if (document.visibilityState === "visible") void loadAudit(selectedId);
     };
     window.addEventListener("focus", refresh);
-    const interval = window.setInterval(refresh, 60000);
     return () => {
       window.removeEventListener("focus", refresh);
-      window.clearInterval(interval);
     };
   }, [selectedId, linking, saving, scopedClubId]);
 
@@ -141,7 +143,9 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
     () =>
       filter === "attention"
         ? items.filter((item) => item.status !== "recognized")
-        : items,
+        : filter === "needsLink"
+          ? items.filter((item) => item.needsLink)
+          : items,
     [filter, items],
   );
 
@@ -288,11 +292,36 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
           >
             Tous ({counts.total})
           </button>
+          <button type="button" className={filter === "needsLink" ? "active" : ""} onClick={() => setFilter("needsLink")}>
+            Comptes à rattacher en priorité ({coverage?.needsLink ?? 0})
+          </button>
           <button type="button" disabled={!selectedId || loading || saving || !!linking} onClick={() => { setError(""); void loadAudit(selectedId); }}>
             Actualiser
           </button>
         </div>
       </div>
+
+      {coverage && (
+        <div className="admin-tournament-accounts__coverage">
+          <div className="admin-card">
+            <h2>Couverture des équipes</h2>
+            <strong className={coverage.totalTeams > 0 && coverage.coveredTeams === coverage.totalTeams ? "coverage-complete" : ""}>
+              {coverage.coveredTeams}/{coverage.totalTeams}
+              {coverage.totalTeams > 0 && ` · ${Math.round(100 * coverage.coveredTeams / coverage.totalTeams)} %`}
+            </strong>
+            <progress max={Math.max(1, coverage.totalTeams)} value={coverage.coveredTeams} aria-label="Équipes disposant d'au moins un compte pouvant suivre le tournoi" />
+            <p>{coverage.totalTeams === 0 ? "Aucune équipe active." : coverage.coveredTeams === coverage.totalTeams ? "Toutes les équipes disposent d’au moins un accès confirmé." : `${coverage.totalTeams - coverage.coveredTeams} équipe(s) sans accès confirmé.`}</p>
+          </div>
+          <div className="admin-card">
+            <h2>Couverture individuelle</h2>
+            <strong>{coverage.coveredParticipations}/{coverage.totalParticipations}
+              {coverage.totalParticipations > 0 && ` · ${Math.round(100 * coverage.coveredParticipations / coverage.totalParticipations)} %`}
+            </strong>
+            <progress max={Math.max(1, coverage.totalParticipations)} value={coverage.coveredParticipations} aria-label="Participations avec accès individuel confirmé" />
+            <p>Participations disposant d’un accès individuel confirmé. Un même compte ne compte qu’une fois par équipe.</p>
+          </div>
+        </div>
+      )}
 
       <div className="admin-tournament-accounts__summary">
         <span><strong>{counts.participations}</strong> participations contrôlées</span>
@@ -336,6 +365,8 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
                     <span className={`account-status account-status--${item.status}`}>
                       {statusLabel(item.status)}
                     </span>
+                    {item.needsLink && <small className="account-status account-status--needs-link">Compte existant sans accès confirmé</small>}
+                    {item.sharedEmail && <small className="admin-tournament-accounts__shared-email">E-mail partagé avec le partenaire</small>}
                   </td>
                   <td>
                     {item.linkedProfile
@@ -363,7 +394,7 @@ export function AdminTournamentAccountsPage({ scopedClubId }: { scopedClubId?: s
           </table>
           {displayed.length === 0 && (
             <p className="admin-tournament-accounts__empty">
-              {items.length === 0 ? "Aucune participation active à contrôler." : "Aucun compte à suivre pour ce tournoi."}
+              {items.length === 0 ? "Aucune participation active à contrôler." : filter === "needsLink" ? "Aucun compte à rattacher en priorité." : "Aucun compte à suivre pour ce tournoi."}
             </p>
           )}
         </div>
