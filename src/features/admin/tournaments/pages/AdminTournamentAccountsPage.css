@@ -192,3 +192,58 @@
   gap: 0.6rem;
   margin-top: 1rem;
 }
+
+.admin-tournament-accounts__coverage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 0.75rem;
+}
+
+.admin-tournament-accounts__coverage .admin-card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+
+.admin-tournament-accounts__coverage h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.admin-tournament-accounts__coverage strong {
+  font-size: 1.65rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-tournament-accounts__coverage strong.coverage-complete {
+  color: #166534;
+}
+
+.admin-tournament-accounts__coverage progress {
+  width: 100%;
+  accent-color: #2563eb;
+}
+
+.admin-tournament-accounts__coverage p {
+  margin: 0;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.admin-tournament-accounts__filters {
+  flex-wrap: wrap;
+}
+
+.account-status--needs-link {
+  display: block;
+  width: fit-content;
+  margin-top: 0.4rem;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.admin-tournament-accounts__shared-email {
+  display: block;
+  margin-top: 0.4rem;
+  color: #92400e;
+}
