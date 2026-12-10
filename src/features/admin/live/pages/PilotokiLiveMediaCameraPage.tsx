@@ -138,7 +138,7 @@ export function PilotokiLiveMediaCameraPage() {
         if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
           throw new Error("Caméra indisponible : ouvrez Pilotoki en HTTPS.");
         setMessage("Préparation du flux YouTube…");
-        const prepared = await command(videoId);
+        const prepared = await command(videoId, "mediamtx_prepare");
         if (prepared.status !== "configured")
           throw new Error("Flux YouTube non confirmé.");
         const access = await command(videoId, "mediamtx_reserve");
