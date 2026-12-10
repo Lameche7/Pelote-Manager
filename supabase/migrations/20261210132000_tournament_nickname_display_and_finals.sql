@@ -362,29 +362,4 @@ begin
 end;
 $migration$;
 
-do $migration$
-declare
-  definition text := replace(pg_get_functiondef('public.update_my_tournament_team_finals_availability(uuid,uuid,jsonb)'::regprocedure), chr(13), '');
-  old_fragment text;
-  new_fragment text;
-begin
-  old_fragment := $old$    from public.tournaments t where t.id = target_tournament_id
-    for update;$old$;
-  new_fragment := $new$    from public.tournaments t where t.id = target_tournament_id
-      and t.status in ('registrations_closed','pools_generated','pools_validated','planning_generated','planning_published','in_progress')
-    for update;$new$;
-  if (length(definition) - length(replace(definition, old_fragment, ''))) / length(old_fragment) <> 1 then
-    raise exception 'Tournament registration display patch changed: update_my_tournament_team_finals_availability';
-  end if;
-  definition := replace(definition, old_fragment, new_fragment);
-  old_fragment := $old$select count(distinct concat(value->>'date','|',value->>'starts_at','|',value->>'ends_at'))$old$;
-  new_fragment := $new$select count(distinct row((value->>'date')::date, (value->>'starts_at')::time, (value->>'ends_at')::time))$new$;
-  if (length(definition) - length(replace(definition, old_fragment, ''))) / length(old_fragment) <> 1 then
-    raise exception 'Tournament registration display patch changed: update_my_tournament_team_finals_availability';
-  end if;
-  definition := replace(definition, old_fragment, new_fragment);
-  execute definition;
-end;
-$migration$;
-
 commit;
