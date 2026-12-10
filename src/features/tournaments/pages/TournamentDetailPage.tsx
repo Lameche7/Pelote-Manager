@@ -227,6 +227,7 @@ export function TournamentDetailPage() {
       {isAuthenticated &&
         linkedFinals.length > 0 &&
         !tournament.canRegister &&
+        !["completed", "archived", "cancelled"].includes(tournament.status) &&
         tournament.availableFinalsSlotCount > 0 && (
           <div id="disponibilites-finales">
             {linkedFinals.map((team) => (
@@ -319,7 +320,7 @@ export function TournamentDetailPage() {
                             <span key={`${team.id}-${player.role}`}>
                               <small>{playerRoleLabels[player.role]}</small>
                               <strong>
-                                {player.firstName} {player.lastName}
+                                {player.nickname?.trim() || `${player.firstName} ${player.lastName}`}
                               </strong>
                               {player.clubName && (
                                 <small>{player.clubName}</small>
