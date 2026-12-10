@@ -94,8 +94,10 @@ const fail = (error: unknown, fallback: string): never => {
 
 const playerLabel = (value: unknown) =>
   rows(value)
-    .map((player) =>
-      String(player.nickname ?? "").trim() || `${String(player.first_name ?? "").trim()} ${String(player.last_name ?? "").trim()}`.trim(),
+    .map(
+      (player) =>
+        String(player.nickname ?? "").trim() ||
+        `${String(player.first_name ?? "").trim()} ${String(player.last_name ?? "").trim()}`.trim(),
     )
     .filter(Boolean)
     .join(" / ");
