@@ -63,11 +63,8 @@ as $$
     ) m on true
     left join public.clubs c on c.id = m.club_id
     where t.audience = 'external'
-      -- Search sports participants, not an unrestricted directory of accounts.
-      and (m.id is not null or exists (
-        select 1 from public.tournament_external_player_identities identity
-        where identity.profile_id = p.id and identity.status = 'verified'
-      ))
+      -- Confirmed accounts can exist before a player joins a Pilotoki club.
+      -- Restrict discovery to open external tournaments and return no contacts.
       -- Prefer the local licence instead of returning the same person twice.
       and public.profile_club_member_id(p.id, t.club_id) is null
   )
@@ -229,6 +226,15 @@ begin
   if auth.uid() is null or not public.tournament_registration_is_open(target_tournament_id)
     or not pilotoki_private.tournament_visible_to_current_actor(target_tournament_id)
   then return; end if;
+  -- Protected tournaments must not reveal a selected account's busy dates
+  -- until the actor has entered the access code (or owns a registration).
+  if not exists (
+    select 1 from public.tournament_teams t
+    where t.tournament_id = target_tournament_id and t.submitted_by = auth.uid()
+      and t.status <> 'withdrawn'
+  ) then
+    perform pilotoki_private.require_tournament_registration_access(target_tournament_id);
+  end if;
   return query select d.play_date
     from public.tournament_registration_busy_dates(target_tournament_id, target_partner_member_id) d;
   if target_partner_profile_id is not null and pilotoki_private.tournament_network_partner(
@@ -265,6 +271,13 @@ begin
     or submitter_nickname ~ '[[:cntrl:]]' or partner_nickname ~ '[[:cntrl:]]'
   then raise exception 'Tournament nickname is invalid' using errcode = '22023'; end if;
   if selected_profile_id is not null then
+    if not exists (
+      select 1 from public.tournament_teams t
+      where t.tournament_id = target_tournament_id and t.submitted_by = auth.uid()
+        and t.status <> 'withdrawn'
+    ) then
+      perform pilotoki_private.require_tournament_registration_access(target_tournament_id);
+    end if;
     if nullif(payload->>'partner_member_id','') is not null then
       raise exception 'Tournament partner is invalid' using errcode = '22023';
     end if;
