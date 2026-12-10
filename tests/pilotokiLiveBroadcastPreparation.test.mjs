@@ -118,7 +118,7 @@ test("Only the selected user's authorized club is accepted", async () => {
   assert.match(requested[1].url, /rpc\/admin_get_club_live_settings/);
 });
 
-test("New YouTube broadcasts auto-start without forcing channel-restricted embedding", async () => {
+test("New YouTube broadcasts auto-start and request embedded playback", async () => {
   let body;
   const fetchMock = async (_url, options) => {
     body = JSON.parse(options.body);
@@ -137,7 +137,86 @@ test("New YouTube broadcasts auto-start without forcing channel-restricted embed
   assert.equal(body.status.privacyStatus, "unlisted");
   assert.equal(body.contentDetails.enableAutoStart, true);
   assert.equal(body.contentDetails.enableAutoStop, false);
-  assert.equal("enableEmbed" in body.contentDetails, false);
+  assert.equal(body.contentDetails.enableEmbed, true);
+});
+
+test("Only explicit invalidEmbedSetting allows a single safe creation retry", async () => {
+  const bodies = [];
+  const input = {
+    title: "Finale Lourdes",
+    scheduledStartTime: "2026-12-12T19:00:00.000Z",
+    madeForKids: false,
+  };
+  const id = await youtubeCreateBroadcast(
+    "test-access",
+    input,
+    async (_url, options) => {
+      bodies.push(JSON.parse(options.body));
+      return bodies.length === 1
+        ? Response.json(
+            { error: { errors: [{ reason: "invalidEmbedSetting" }] } },
+            { status: 400 },
+          )
+        : Response.json({ id: "abcdefghi12" });
+    },
+  );
+  assert.equal(id, "abcdefghi12");
+  assert.equal(bodies.length, 2);
+  assert.equal(bodies[0].contentDetails.enableEmbed, true);
+  assert.equal("enableEmbed" in bodies[1].contentDetails, false);
+  delete bodies[0].contentDetails.enableEmbed;
+  assert.deepEqual(bodies[0], bodies[1]);
+});
+
+test("Broadcast creation never retries quota, ambiguous or mixed failures", async () => {
+  for (const [status, reasons] of [
+    [403, ["quotaExceeded"]],
+    [503, ["invalidEmbedSetting"]],
+    [400, ["invalidEmbedSetting", "invalidScheduledStartTime"]],
+    [400, ["invalidScheduledStartTime"]],
+    [400, []],
+  ]) {
+    let count = 0;
+    await assert.rejects(
+      youtubeCreateBroadcast(
+        "test-access",
+        { title: "Finale Lourdes", madeForKids: false },
+        async () => {
+          count += 1;
+          return Response.json(
+            { error: { errors: reasons.map((reason) => ({ reason })) } },
+            { status },
+          );
+        },
+      ),
+      LiveAuthError,
+    );
+    assert.equal(count, 1);
+  }
+  let count = 0;
+  await assert.rejects(
+    youtubeCreateBroadcast("test-access", {}, async () => {
+      count += 1;
+      throw new Error("Network timeout");
+    }),
+    /Network timeout/,
+  );
+  assert.equal(count, 1);
+});
+
+test("A second embedding rejection is reported without a third creation", async () => {
+  let count = 0;
+  await assert.rejects(
+    youtubeCreateBroadcast("test-access", {}, async () => {
+      count += 1;
+      return Response.json(
+        { error: { errors: [{ reason: "invalidEmbedSetting" }] } },
+        { status: 400 },
+      );
+    }),
+    /invalidEmbedSetting/,
+  );
+  assert.equal(count, 2);
 });
 
 test("Prepared videos are queried with an authenticated club-scoped filter", async () => {

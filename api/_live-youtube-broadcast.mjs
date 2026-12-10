@@ -236,36 +236,53 @@ export async function youtubeCreateBroadcast(
   input,
   fetchImpl = fetch,
 ) {
-  const response = await fetchImpl(
-    "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails",
-    {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
+  const create = (enableEmbed) =>
+    fetchImpl(
+      "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails",
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          snippet: {
+            title: input.title,
+            scheduledStartTime: input.scheduledStartTime,
+            description: "Direct préparé depuis Pilotoki Live.",
+          },
+          status: {
+            privacyStatus: "unlisted",
+            selfDeclaredMadeForKids: input.madeForKids,
+          },
+          contentDetails: {
+            // Start only when the operator explicitly sends the RTMPS stream.
+            enableAutoStart: true,
+            enableAutoStop: false,
+            ...(enableEmbed ? { enableEmbed: true } : {}),
+          },
+        }),
+        cache: "no-store",
       },
-      body: JSON.stringify({
-        snippet: {
-          title: input.title,
-          scheduledStartTime: input.scheduledStartTime,
-          description: "Direct préparé depuis Pilotoki Live.",
-        },
-        status: {
-          privacyStatus: "unlisted",
-          selfDeclaredMadeForKids: input.madeForKids,
-        },
-        contentDetails: {
-          // Egress starts only after the operator clicks Diffuser in Pilotoki.
-          // Automatically publish the bound YouTube event when RTMPS arrives.
-          enableAutoStart: true,
-          enableAutoStop: false,
-          // YouTube may reject enableEmbed=true for this channel.
-          // Leave embed eligibility to YouTube; do not block broadcast creation.
-        },
-      }),
-      cache: "no-store",
-    },
-  );
+    );
+  let response = await create(true);
+  if (!response.ok && response.status === 400) {
+    // Retry only after an explicit YouTube validation rejection of embedding.
+    // Never retry ambiguous failures, network errors, quota or auth errors:
+    // the first request could otherwise already have created a broadcast.
+    let errors;
+    try {
+      errors = (await response.clone().json())?.error?.errors;
+    } catch {
+      // Preserve the original failure for the sanitized error handler.
+    }
+    if (
+      Array.isArray(errors) &&
+      errors.length > 0 &&
+      errors.every((error) => error?.reason === "invalidEmbedSetting")
+    )
+      response = await create(false);
+  }
   if (!response.ok) throw await youtubeBroadcastFailure(response);
   const result = await response.json();
   if (!/^[A-Za-z0-9_-]{11}$/.test(result?.id ?? ""))
