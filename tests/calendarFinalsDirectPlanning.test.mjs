@@ -82,7 +82,22 @@ test("manual final publication uses the existing protected automatic engine", ()
     "../supabase/migrations/20261118153000_publish_ready_manually_placed_finals.sql",
   );
   assert.match(admin, /publishReadyManualFinal/);
-  assert.match(quick, /publishReadyManualFinal/);
+  const quickAction = quick
+    .split("const saveQuickAssignment =")[1]
+    .split("const addFinalDaySlot =")[0];
+  assert.match(quickAction, /window\.confirm/);
+  assert.match(quickAction, /setExceptionalManualSlot/);
+  assert.match(quickAction, /forcePublishManualFinal/);
+  assert.ok(
+    quickAction.indexOf("window.confirm") <
+      quickAction.indexOf("setExceptionalManualSlot"),
+  );
+  assert.ok(
+    quickAction.indexOf("setExceptionalManualSlot") <
+      quickAction.indexOf("forcePublishManualFinal"),
+  );
+  assert.match(quick, /Programmer et notifier les joueurs/);
+  assert.match(service, /admin_force_publish_manual_final/);
   assert.match(service, /admin_publish_ready_manual_final/);
   assert.match(migration, /has_club_permission/);
   assert.match(migration, /team_a_id is null/);
