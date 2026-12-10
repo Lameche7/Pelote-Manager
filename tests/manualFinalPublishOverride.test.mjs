@@ -4,7 +4,7 @@ import test from "node:test";
 
 const sql = readFileSync(
   new URL(
-    "../supabase/migrations/20261124093000_admin_force_publish_manual_final.sql",
+    "../supabase/migrations/20261210200144_manual_final_publish_ignore_validated_predecessors.sql",
     import.meta.url,
   ),
   "utf8",
@@ -61,4 +61,50 @@ test("Publishing inserts one match event for existing player notification trigge
   assert.match(component, /window\.confirm/);
   assert.match(service, /admin_force_publish_manual_final/);
   assert.match(service, /recipientCount/);
+});
+
+test("Validated predecessor without a slot cannot block a subsequent final", () => {
+  const previous = sql.slice(
+    sql.indexOf("from public.tournament_final_planning_nodes previous_node"),
+    sql.indexOf("from public.tournament_final_planning_nodes following_node"),
+  );
+  assert.match(previous, /and not exists \(/);
+  assert.match(previous, /completed_result\.match_id=completed_match\.id/);
+  assert.match(previous, /completed_result\.status='validated'/);
+  for (const [field, nodeField] of [
+    ["tournament_id", "tournament_id"],
+    ["series_id", "series_id"],
+    ["final_round_number", "round_number"],
+    ["display_order", "display_order"],
+  ]) {
+    assert.ok(
+      previous.includes(
+        "completed_match." + field + "=previous_node." + nodeField,
+      ),
+    );
+  }
+  assert.match(previous, /completed_match\.phase='finals'/);
+  assert.match(previous, /previous_node\.resource_id is null/);
+  assert.match(previous, /previous_node\.play_date\+previous_node\.ends_at/);
+  assert.match(sql, /following_node\.play_date\+following_node\.starts_at/);
+});
+
+test("Every expected manual publication refusal has a user-facing message", () => {
+  const mapping = service.slice(
+    service.indexOf("const knownErrors:"),
+    service.indexOf("const fail ="),
+  );
+  const reasons = [
+    ...sql.matchAll(/raise exception '([^']+)' using errcode=/g),
+  ];
+  assert.ok(reasons.length >= 9);
+  for (const [, reason] of reasons) {
+    assert.ok(
+      mapping.includes(
+        reason === "Forbidden" ? "Forbidden:" : '"' + reason + '":',
+      ),
+      "Missing explicit message for " + reason,
+    );
+  }
+  assert.match(service, /if \(knownErrors\[message\]\) throw new Error/);
 });
