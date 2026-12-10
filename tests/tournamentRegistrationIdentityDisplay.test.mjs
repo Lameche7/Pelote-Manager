@@ -66,6 +66,9 @@ test("Final-stage editing keeps the original fixed minimum and unique slot valid
   assert.match(finals, /new Set\(/);
   assert.match(finalsMigration, /count\(distinct row\(/);
   assert.match(finalsMigration, /'planning_published','in_progress'/);
-  assert.match(finalsMigration, /update_my_tournament_team_finals_availability/);
+  assert.match(
+    finalsMigration,
+    /update_my_tournament_team_finals_availability/,
+  );
   assert.doesNotMatch(finalsMigration, /set minimum_finals_availability_slots/);
 });
