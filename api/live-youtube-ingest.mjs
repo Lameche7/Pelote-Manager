@@ -349,7 +349,10 @@ export default async function handler(request, response) {
     }
     const video = await getClubVideo(process.env, clubId, videoId);
     if (delegated && !video.source_id)
-      throw new LiveAuthError(403, "Seules les parties du calendrier sont autorisées.");
+      throw new LiveAuthError(
+        403,
+        "Seules les parties du calendrier sont autorisées.",
+      );
     if (await existingIngest(process.env, video.id)) {
       return response.status(200).json({
         status: "configured",
