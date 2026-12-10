@@ -164,13 +164,20 @@ declare
   new_identity_id uuid;
 begin
   perform pg_advisory_xact_lock(hashtextextended('tournament-registration-account:'||target_profile_id::text,0));
+  -- Same lock order as registration edits: team, then its player row.
+  select t.* into team_row from public.tournament_teams t
+    join public.tournament_team_players p on p.team_id=t.id and p.tournament_id=t.tournament_id
+    where p.id=target_player_id and t.tournament_id=target_tournament_id
+      and t.status in ('pending','accepted') for update of t;
+  if team_row.id is null then raise exception 'Participation not found' using errcode='P0002'; end if;
   select p.* into player_row from public.tournament_team_players p
-    join public.tournament_teams t on t.id=p.team_id and t.tournament_id=p.tournament_id
-    where p.id=target_player_id and p.tournament_id=target_tournament_id
-      and t.status in ('pending','accepted') for update of p;
+    where p.id=target_player_id and p.team_id=team_row.id and p.tournament_id=target_tournament_id
+    for update;
   if player_row.id is null or player_row.external_identity_id is not null
   then raise exception 'Participation not found or already linked' using errcode='P0002'; end if;
-  select * into team_row from public.tournament_teams t where t.id=player_row.team_id for update;
+  if player_row.member_id is not null and
+    public.profile_club_member_id(target_profile_id,current_club) is distinct from player_row.member_id
+  then raise exception 'Account does not match the existing licence' using errcode='22023'; end if;
   if not exists (select 1 from jsonb_array_elements(
     pilotoki_private.native_tournament_account_candidates(target_tournament_id,target_player_id,current_club)
   ) c where c->>'id'=target_profile_id::text and coalesce((c->>'emailConfirmed')::boolean,false))
@@ -187,7 +194,10 @@ begin
         or (other.member_id is not null and other.member_id=public.profile_club_member_id(pr.id,current_club))
         or (other.external_identity_id is null and nullif(btrim(other.email),'') is not null
           and lower(btrim(other.email))=lower(btrim(pr.email)))
-        or (t.id<>team_row.id and t.submitted_by=pr.id)
+        or (t.submitted_by=pr.id and (t.id<>team_row.id or (
+          public.normalize_member_identity(other.first_name)=public.normalize_member_identity(pr.first_name)
+          and public.normalize_member_identity(other.last_name)=public.normalize_member_identity(pr.last_name)
+        )))
       )
   ) then raise exception 'Account already represents another player in this tournament series' using errcode='23505'; end if;
   insert into public.tournament_external_player_identities (
