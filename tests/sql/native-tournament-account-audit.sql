@@ -373,3 +373,17 @@ do $$ begin
   then raise exception 'Imported priority count not cleared after verification'; end if;
 end $$;
 reset role;
+
+-- Compare the complete audit before and after the performance migration,
+-- including all native/imported fixtures and the coverage counters.
+select set_config('request.jwt.claim.sub',public.fixture_id(1)::text,false);
+create temp table audit_before_optimization as
+  select n,public.admin_list_tournament_account_audit_v3(public.fixture_id(n),public.fixture_id(10)) as payload
+  from (values (20),(22)) as fixtures(n);
+\ir ../../supabase/migrations/20261210160000_optimize_tournament_account_audit.sql
+do $$ begin
+  if exists(select 1 from audit_before_optimization b
+    where b.payload is distinct from public.admin_list_tournament_account_audit_v3(public.fixture_id(b.n),public.fixture_id(10)))
+  then raise exception 'Optimized audit changed results'; end if;
+end $$;
+drop table audit_before_optimization;
