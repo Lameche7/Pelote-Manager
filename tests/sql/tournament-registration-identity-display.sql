@@ -296,3 +296,53 @@ do $$ begin
   exception when invalid_parameter_value then null; end;
 end $$;
 reset role;
+
+-- Rehearse the full display migration against actual old function definitions.
+-- Dependencies unrelated to the executed player save and projection below
+-- are intentionally omitted from this isolated test fixture.
+create type public.tournament_player_role as enum('front','back');
+create type public.tournament_availability_kind as enum('unavailable','preferred','possible');
+alter table public.tournament_team_players alter column role type public.tournament_player_role
+  using role::public.tournament_player_role;
+alter table public.tournament_team_players add column phone text default '';
+create table public.tournament_team_availability_rules(
+  team_id uuid, tournament_id uuid, kind public.tournament_availability_kind,
+  weekday smallint, starts_at time, ends_at time, display_order smallint
+);
+\ir fixtures/tournament-nickname-baseline-functions.sql
+\ir ../../supabase/migrations/20261210132000_tournament_nickname_display_and_finals.sql
+set check_function_bodies = on;
+
+do $$
+declare
+  tid uuid := public.fixture_team_id();
+  tournament_id uuid := '50000000-0000-4000-8000-000000000001';
+  club_id uuid := '10000000-0000-4000-8000-000000000001';
+  partner_link uuid;
+  actual_link uuid;
+  players jsonb;
+  actual jsonb;
+begin
+  select external_identity_id into partner_link from public.tournament_team_players
+    where team_id=tid and role='back';
+  if partner_link is null then raise exception 'Fixture missing network link'; end if;
+  players := jsonb_build_array(
+    jsonb_build_object('role','front','first_name','Alain','last_name','Auteur','email','actor@example.test','phone','0600000001'),
+    jsonb_build_object('role','back','first_name','Jean','last_name','Dupré','email','network@example.test','phone','0600000003')
+  );
+  perform public.save_tournament_team_children(tid,tournament_id,club_id,players,'[]'::jsonb);
+  if public.tournament_team_public_label(tid) <> 'Le Renard / La Fusée'
+  then raise exception 'Existing nicknames lost on identity-preserving edit'; end if;
+  select external_identity_id into actual_link from public.tournament_team_players
+    where team_id=tid and role='back';
+  if actual_link is distinct from partner_link then raise exception 'Existing account link lost'; end if;
+  actual := public.tournament_players_with_clubs(tid,players);
+  if actual#>>'{1,nickname}' <> 'La Fusée' or actual#>>'{1,first_name}' <> 'Jean'
+  then raise exception 'Display projection corrupts real identity: %',actual; end if;
+  -- Replacement by a different person must not inherit the previous player's alias or account.
+  players := jsonb_set(players,'{1}',jsonb_build_object('role','back','first_name','Marc','last_name','Nouveau','email','new@example.test','phone','0600000009'));
+  perform public.save_tournament_team_children(tid,tournament_id,club_id,players,'[]'::jsonb);
+  if public.tournament_team_public_label(tid) <> 'Le Renard / Marc Nouveau'
+    or exists(select 1 from public.tournament_team_players where team_id=tid and role='back' and external_identity_id is not null)
+  then raise exception 'Previous player nickname or link leaked to replacement'; end if;
+end $$;
