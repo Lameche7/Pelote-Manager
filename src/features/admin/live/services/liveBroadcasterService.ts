@@ -10,8 +10,13 @@ export type LiveBroadcaster = {
 };
 
 export const liveBroadcasterService = {
-  async getOwnAccess(): Promise<{ club_id: string; expires_at: string | null } | null> {
-    const { data, error } = await supabase.rpc("get_my_live_broadcaster_access");
+  async getOwnAccess(): Promise<{
+    club_id: string;
+    expires_at: string | null;
+  } | null> {
+    const { data, error } = await supabase.rpc(
+      "get_my_live_broadcaster_access",
+    );
     if (error) throw error;
     if (!data || typeof data.club_id !== "string") return null;
     return { club_id: data.club_id, expires_at: data.expires_at ?? null };
@@ -23,7 +28,13 @@ export const liveBroadcasterService = {
     if (error) throw error;
     return Array.isArray(data) ? data : [];
   },
-  async set(clubId: string, profileId: string, enabled: boolean, startsAt: string, expiresAt: string | null): Promise<void> {
+  async set(
+    clubId: string,
+    profileId: string,
+    enabled: boolean,
+    startsAt: string,
+    expiresAt: string | null,
+  ): Promise<void> {
     const { error } = await supabase.rpc("admin_set_live_broadcaster", {
       p_club_id: clubId,
       p_profile_id: profileId,
