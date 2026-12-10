@@ -136,6 +136,8 @@ export function AdminTournamentResultsPage({
 } = {}) {
   const [params] = useSearchParams();
   const requestedMatchId = scopedMatchId ?? params.get("match");
+  const requestedTournamentId = params.get("tournament");
+  const requestedPendingView = params.get("view") === "pending";
   const requestedClubId =
     scopedClubId ?? (params.get("adminClubId")?.trim() || undefined);
   const [unprogrammed, setUnprogrammed] = useState<
@@ -149,7 +151,9 @@ export function AdminTournamentResultsPage({
   >({});
   const [selectedId, setSelectedId] = useState("");
   const [tab, setTab] = useState<ResultsTab>("scores");
-  const [view, setView] = useState<ResultsView>("todo");
+  const [view, setView] = useState<ResultsView>(
+    requestedPendingView ? "pending" : "todo",
+  );
   const [search, setSearch] = useState("");
   const [seriesFilter, setSeriesFilter] = useState("");
   const [poolFilter, setPoolFilter] = useState("");
@@ -183,9 +187,11 @@ export function AdminTournamentResultsPage({
     setSelectedId((current) =>
       current && loaded.some((workspace) => workspace.id === current)
         ? current
-        : (loaded[0]?.id ?? ""),
+        : (loaded.find((item) => item.id === requestedTournamentId)?.id ??
+          loaded[0]?.id ??
+          ""),
     );
-  }, [requestedClubId]);
+  }, [requestedClubId, requestedTournamentId]);
 
   useEffect(() => {
     setLoading(true);
@@ -227,10 +233,13 @@ export function AdminTournamentResultsPage({
   const now = new Date();
   const today = localDateKey(now);
 
+  const pendingUnprogrammed = unprogrammedForTournament.filter(
+    (match) => match.result?.status === "pending_validation",
+  );
   const pendingCount =
-    selected?.matches.filter(
+    (selected?.matches.filter(
       (match) => match.result?.status === "pending_validation",
-    ).length ?? 0;
+    ).length ?? 0) + pendingUnprogrammed.length;
 
   const validatedCount =
     (selected?.matches.filter((match) => match.result?.status === "validated")
@@ -608,7 +617,13 @@ export function AdminTournamentResultsPage({
               )}
             </div>
             {unprogrammedForTournament.length > 0 && (
-              <details>
+              <details
+                open={
+                  view === "pending" && pendingUnprogrammed.length > 0
+                    ? true
+                    : undefined
+                }
+              >
                 <summary>
                   Afficher les {unprogrammedForTournament.length} parties à
                   reprogrammer
@@ -622,10 +637,23 @@ export function AdminTournamentResultsPage({
                       <span>
                         {match.seriesName} · Ancien créneau :{" "}
                         {match.previousDate} à {match.previousStart}
-                        {match.result
-                          ? " · Résultat validé"
-                          : " · Sans résultat"}
+                        {match.result?.status === "pending_validation"
+                          ? " · Résultat à valider"
+                          : match.result?.status === "validated"
+                            ? " · Résultat validé"
+                            : " · Sans résultat"}
+                        {match.result &&
+                          ` · ${match.result.score.sets.map((set) => `${set.teamA}-${set.teamB}`).join(" · ")}`}
                       </span>
+                      {match.result?.status === "pending_validation" && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void validate(match.matchId)}
+                        >
+                          Valider le résultat
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={saving}
