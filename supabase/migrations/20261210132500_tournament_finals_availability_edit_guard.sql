@@ -112,7 +112,7 @@ begin
           jsonb_build_object('team_id', linked_team_id, 'slot_count', count_selected),
           auth.uid());
 end;
-$function$
+$function$;
 
 revoke all on function public.update_my_tournament_team_finals_availability(uuid,uuid,jsonb) from public, anon, authenticated;
 grant execute on function public.update_my_tournament_team_finals_availability(uuid,uuid,jsonb) to authenticated;
