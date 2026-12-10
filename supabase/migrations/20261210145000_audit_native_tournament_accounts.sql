@@ -57,7 +57,13 @@ as $$
     from player p
     cross join public.profiles pr
     join auth.users u on u.id=pr.id
-    left join public.club_members cm on cm.id=public.profile_club_member_id(pr.id,target_club_id)
+    -- Most external registrations have no local member_id and the account
+    -- already contains both names. Avoid a per-profile licence lookup then.
+    left join public.club_members cm on cm.id=case
+      when p.member_id is not null or nullif(btrim(pr.first_name),'') is null
+        or nullif(btrim(pr.last_name),'') is null
+      then public.profile_club_member_id(pr.id,target_club_id)
+      else null end
     where (nullif(btrim(p.email),'') is not null and lower(btrim(p.email))=lower(btrim(pr.email)))
       or (public.normalize_member_identity(coalesce(nullif(btrim(pr.first_name),''),cm.first_name,''))=public.normalize_member_identity(p.first_name)
         and public.normalize_member_identity(coalesce(nullif(btrim(pr.last_name),''),cm.last_name,''))=public.normalize_member_identity(p.last_name))
