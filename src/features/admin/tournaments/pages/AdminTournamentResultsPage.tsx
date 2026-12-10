@@ -617,7 +617,13 @@ export function AdminTournamentResultsPage({
               )}
             </div>
             {unprogrammedForTournament.length > 0 && (
-              <details open={view === "pending" && pendingUnprogrammed.length > 0 ? true : undefined}>
+              <details
+                open={
+                  view === "pending" && pendingUnprogrammed.length > 0
+                    ? true
+                    : undefined
+                }
+              >
                 <summary>
                   Afficher les {unprogrammedForTournament.length} parties à
                   reprogrammer
@@ -636,6 +642,8 @@ export function AdminTournamentResultsPage({
                           : match.result?.status === "validated"
                             ? " · Résultat validé"
                             : " · Sans résultat"}
+                        {match.result &&
+                          ` · ${match.result.score.sets.map((set) => `${set.teamA}-${set.teamB}`).join(" · ")}`}
                       </span>
                       {match.result?.status === "pending_validation" && (
                         <button
