@@ -253,4 +253,7 @@ begin
 end;
 $function$;
 
+revoke all on function public.get_my_tournament_registration_v4(uuid) from public, anon, authenticated;
+grant execute on function public.get_my_tournament_registration_v4(uuid) to authenticated;
+
 commit;
