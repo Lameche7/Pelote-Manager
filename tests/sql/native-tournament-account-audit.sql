@@ -46,9 +46,22 @@ create function public.profile_club_member_id(profile_id uuid,club_id uuid) retu
 $$;
 create function public.admin_list_tournament_account_audit_for_club(club_id uuid,tournament_id uuid) returns jsonb language sql stable as $$
   select coalesce(jsonb_agg(jsonb_build_object('externalIdentityId',i.id,'firstName',i.first_name,'lastName',i.last_name,
-    'status','recognized','participations',jsonb_build_array(jsonb_build_object('teamId',p.team_id)))),
+    'status',case when i.status='verified' and i.profile_id is not null then 'recognized'
+      when jsonb_array_length(c.items)>0 then 'probable' else 'unmatched' end,
+    'participations',jsonb_build_array(jsonb_build_object('teamId',p.team_id)),
+    'candidates',c.items)),
     '[]'::jsonb) from public.tournament_external_player_identities i
     join public.tournament_team_players p on p.external_identity_id=i.id
+    cross join lateral (
+      select coalesce(jsonb_agg(jsonb_build_object('id',pr.id,'firstName',pr.first_name,
+        'lastName',pr.last_name,'emailConfirmed',u.email_confirmed_at is not null)), '[]'::jsonb) items
+      from public.profiles pr join auth.users u on u.id=pr.id
+      where i.profile_id is null and (
+        (public.normalize_member_identity(pr.first_name)=i.first_name_normalized
+          and public.normalize_member_identity(pr.last_name)=i.last_name_normalized)
+        or lower(btrim(pr.email))=lower(btrim(p.email))
+      )
+    ) c
     where p.tournament_id=$2
 $$;
 create function public.admin_list_tournament_account_audit(tournament_id uuid) returns jsonb language sql stable as $$
@@ -311,5 +324,52 @@ begin
   if not exists(select 1 from jsonb_array_elements(audit->'items') a
     where a->>'playerId'=public.fixture_id(60)::text and a->>'status'='probable')
   then raise exception 'Contact-only account incorrectly recognized as player'; end if;
+end $$;
+reset role;
+
+-- Imported-only tournament: exact confirmed accounts without access are
+-- actionable; unconfirmed, wrong-name and already-accessible accounts are not.
+insert into public.tournaments values (public.fixture_id(22),public.fixture_id(10));
+insert into public.tournament_series values (public.fixture_id(32),public.fixture_id(22),'Import');
+insert into public.profiles values
+  (public.fixture_id(110),'import@example.test','Import','Prioritaire','Import',null),
+  (public.fixture_id(111),'existing@example.test','Import','Accessible','Import',null),
+  (public.fixture_id(112),'unconfirmed@example.test','Import','Attente','Import',null),
+  (public.fixture_id(113),'different@example.test','Contact','Different','Contact',null);
+insert into auth.users select id,email,case when id<>public.fixture_id(112) then now() end
+  from public.profiles where id in (public.fixture_id(110),public.fixture_id(111),public.fixture_id(112),public.fixture_id(113));
+insert into public.tournament_teams values
+  (public.fixture_id(48),public.fixture_id(22),public.fixture_id(32),'accepted',public.fixture_id(111)),
+  (public.fixture_id(49),public.fixture_id(22),public.fixture_id(32),'accepted',null);
+insert into public.tournament_external_player_identities(id,source,first_name,last_name,first_name_normalized,last_name_normalized,status) values
+  (public.fixture_id(201),'errebot','Import','Prioritaire','import','prioritaire','unverified'),
+  (public.fixture_id(202),'errebot','Import','Accessible','import','accessible','unverified'),
+  (public.fixture_id(203),'errebot','Import','Attente','import','attente','unverified'),
+  (public.fixture_id(204),'errebot','Import','Inconnu','import','inconnu','unverified');
+insert into public.tournament_team_players(id,team_id,tournament_id,external_identity_id,first_name,last_name,email,role,display_order) values
+  (public.fixture_id(64),public.fixture_id(48),public.fixture_id(22),public.fixture_id(201),'Import','Prioritaire','other@example.test','front',0),
+  (public.fixture_id(65),public.fixture_id(48),public.fixture_id(22),public.fixture_id(202),'Import','Accessible','existing@example.test','back',1),
+  (public.fixture_id(66),public.fixture_id(49),public.fixture_id(22),public.fixture_id(203),'Import','Attente','unconfirmed@example.test','front',0),
+  (public.fixture_id(67),public.fixture_id(49),public.fixture_id(22),public.fixture_id(204),'Import','Inconnu','different@example.test','back',1);
+set role authenticated;
+select set_config('request.jwt.claim.sub',public.fixture_id(1)::text,false);
+do $$
+declare audit jsonb;
+begin
+  audit:=public.admin_list_tournament_account_audit_v3(public.fixture_id(22),public.fixture_id(10));
+  if audit->'coverage'->>'needsLink'<>'1'
+    or (select count(*) from jsonb_array_elements(audit->'items') a
+      where a->>'needsLink'='true' and a->>'externalIdentityId'=public.fixture_id(201)::text)<>1
+    or (select count(*) from jsonb_array_elements(audit->'items') a where a->>'needsLink'='false')<>3
+  then raise exception 'Imported priority filter incorrect %',audit; end if;
+end $$;
+reset role;
+update public.tournament_external_player_identities set status='verified',profile_id=public.fixture_id(110)
+  where id=public.fixture_id(201);
+set role authenticated;
+select set_config('request.jwt.claim.sub',public.fixture_id(1)::text,false);
+do $$ begin
+  if public.admin_list_tournament_account_audit_v3(public.fixture_id(22),public.fixture_id(10))->'coverage'->>'needsLink'<>'0'
+  then raise exception 'Imported priority count not cleared after verification'; end if;
 end $$;
 reset role;
