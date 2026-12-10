@@ -4,7 +4,7 @@ import { getClubVideo } from "./_live-youtube-ingest.mjs";
 import {
   googleAccessToken,
   synchronizeClubVideos,
-  verifiedLiveClubAdmin,
+  verifiedLiveBroadcaster,
 } from "./_live-youtube-broadcast.mjs";
 import {
   decryptYoutubeIngest,
@@ -94,12 +94,12 @@ export async function mediaControl(
 export async function handleMediaAction(request, env, fetchImpl = fetch) {
   if (env.PILOTOKI_MEDIA_ENABLED !== "true")
     throw new LiveAuthError(503, "Passerelle MediaMTX non activée.");
-  const { clubId, channelId, canConnectGoogle } = await verifiedLiveClubAdmin(
-    request,
-    env,
-    fetchImpl,
-  );
-  if (!canConnectGoogle || env.PILOTOKI_MEDIA_PILOT_CLUB_ID !== clubId)
+  const { clubId, channelId, canConnectGoogle, delegated } =
+    await verifiedLiveBroadcaster(request, env, fetchImpl);
+  if (
+    (!canConnectGoogle && !delegated) ||
+    env.PILOTOKI_MEDIA_PILOT_CLUB_ID !== clubId
+  )
     throw new LiveAuthError(403, "Passerelle réservée au club pilote.");
   const action = request.body?.action;
   if (!mediaActions.includes(action))
@@ -113,6 +113,8 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
     fetchImpl,
     true,
   );
+  if (delegated && !video.source_id)
+    throw new LiveAuthError(403, "Seules les parties du calendrier sont autorisées.");
   const control = (command, extra = {}) =>
     mediaControl(env, command, clubId, video.id, extra, fetchImpl);
   if (action === "mediamtx_status") return control("status");
