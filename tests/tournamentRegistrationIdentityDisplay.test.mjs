@@ -19,6 +19,10 @@ const display = read(
   "../supabase/migrations/20261210132000_tournament_nickname_display_and_finals.sql",
 );
 
+const finalsMigration = read(
+  "../supabase/migrations/20261210132500_tournament_finals_availability_edit_guard.sql",
+);
+
 test("Real names and optional per-player aliases are separate registration fields", () => {
   assert.match(form, /Votre pseudo \(facultatif\)/);
   assert.match(form, /Pseudo du partenaire \(facultatif\)/);
@@ -60,8 +64,8 @@ test("Final-stage editing keeps the original fixed minimum and unique slot valid
   );
   assert.match(finals, /!minimumReached/);
   assert.match(finals, /new Set\(/);
-  assert.match(display, /count\(distinct row\(/);
-  assert.match(display, /'planning_published','in_progress'/);
-  assert.match(display, /update_my_tournament_team_finals_availability/);
-  assert.doesNotMatch(display, /set minimum_finals_availability_slots/);
+  assert.match(finalsMigration, /count\(distinct row\(/);
+  assert.match(finalsMigration, /'planning_published','in_progress'/);
+  assert.match(finalsMigration, /update_my_tournament_team_finals_availability/);
+  assert.doesNotMatch(finalsMigration, /set minimum_finals_availability_slots/);
 });
