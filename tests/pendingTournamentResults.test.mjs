@@ -66,7 +66,10 @@ test("Results shortcuts retain the club and open the pending tournament", () => 
     "/admin/tournois/resultats?tournament=abc&view=pending",
   );
   assert.equal(
-    pendingTournamentResultsLink("/admin/tournois/resultats?club=morlaas", "def"),
+    pendingTournamentResultsLink(
+      "/admin/tournois/resultats?club=morlaas",
+      "def",
+    ),
     "/admin/tournois/resultats?club=morlaas&tournament=def&view=pending",
   );
 });
