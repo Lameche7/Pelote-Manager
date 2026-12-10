@@ -62,12 +62,9 @@ begin
       'expires_at', b.expires_at
     ) order by m.last_name, m.first_name, p.id)
     from public.profiles p
-    join public.club_members m on m.club_id = p_club_id
-      and (m.id = p.member_id or exists (
-        select 1 from public.club_live_broadcasters existing
-        where existing.club_id = p_club_id and existing.profile_id = p.id and existing.member_id = m.id
-      ))
     left join public.club_live_broadcasters b on b.club_id = p_club_id and b.profile_id = p.id
+    join public.club_members m on m.club_id = p_club_id
+      and m.id = coalesce(b.member_id, p.member_id)
     where (m.is_active and p.member_id = m.id) or b.profile_id is not null
   ), '[]'::jsonb);
 end
