@@ -224,4 +224,33 @@ $$;
 revoke all on function public.admin_link_native_tournament_account(uuid,uuid,uuid,uuid) from public, anon, authenticated;
 grant execute on function public.admin_link_native_tournament_account(uuid,uuid,uuid,uuid) to authenticated;
 
+-- A manual association may use a different account email from the original
+-- contact address. Do not preselect it as an email-confirmed network search
+-- result on registration edits. The existing child-save RPC preserves its
+-- verified identity when the player's real name and contact are unchanged.
+CREATE OR REPLACE FUNCTION public.get_my_tournament_registration_v4(target_tournament_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  registration jsonb;
+begin
+  registration := public.get_my_tournament_registration_v3(target_tournament_id);
+  if registration is null then return null; end if;
+  return registration || jsonb_build_object('players', (
+    select coalesce(jsonb_agg(item.value || jsonb_build_object(
+      'profile_id', identity.profile_id
+    ) order by item.ordinality), '[]'::jsonb)
+    from jsonb_array_elements(registration->'players') with ordinality item(value, ordinality)
+    left join public.tournament_team_players player on player.team_id = (registration->>'id')::uuid
+      and player.role::text = item.value->>'role'
+    left join public.tournament_external_player_identities identity on identity.id = player.external_identity_id
+      and identity.source = 'pilotoki_registration' and identity.status = 'verified'
+      and identity.verification_method = 'registration_email_match'
+  ));
+end;
+$function$;
+
 commit;
