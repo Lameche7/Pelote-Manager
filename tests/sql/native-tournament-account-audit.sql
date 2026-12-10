@@ -280,3 +280,36 @@ do $$ begin
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+
+-- A confirmed contact can represent an entire team without being a
+-- recognized player. An unconfirmed contact must not count.
+insert into public.profiles values
+  (public.fixture_id(108),'contact@example.test','Contact','Tiers','Contact',null),
+  (public.fixture_id(109),'pending@example.test','Contact','Nonconfirme','Pending',null);
+insert into auth.users select id,email,case when id=public.fixture_id(108) then now() end
+  from public.profiles where id in (public.fixture_id(108),public.fixture_id(109));
+insert into public.tournament_teams values
+  (public.fixture_id(46),public.fixture_id(20),public.fixture_id(30),'accepted',null),
+  (public.fixture_id(47),public.fixture_id(20),public.fixture_id(30),'accepted',null);
+insert into public.tournament_team_players(id,team_id,tournament_id,first_name,last_name,email,role,display_order) values
+  (public.fixture_id(60),public.fixture_id(46),public.fixture_id(20),'Joueur','Six','contact@example.test','front',0),
+  (public.fixture_id(61),public.fixture_id(46),public.fixture_id(20),'Joueur','Sept','unknown@example.test','back',1),
+  (public.fixture_id(62),public.fixture_id(47),public.fixture_id(20),'Joueur','Huit','pending@example.test','front',0),
+  (public.fixture_id(63),public.fixture_id(47),public.fixture_id(20),'Joueur','Neuf','unknown@example.test','back',1);
+set role authenticated;
+select set_config('request.jwt.claim.sub',public.fixture_id(1)::text,false);
+do $$
+declare audit jsonb; stats jsonb;
+begin
+  if not public.tournament_profile_is_linked_to_team(public.fixture_id(46),public.fixture_id(108))
+  then raise exception 'Fixture contact does not have team access'; end if;
+  audit:=public.admin_list_tournament_account_audit_v3(public.fixture_id(20),public.fixture_id(10));
+  stats:=audit->'coverage';
+  if stats->>'totalTeams'<>'6' or stats->>'coveredTeams'<>'4'
+    or stats->>'totalParticipations'<>'12' or stats->>'coveredParticipations'<>'5'
+  then raise exception 'Team access and player identity must be counted separately %',stats; end if;
+  if not exists(select 1 from jsonb_array_elements(audit->'items') a
+    where a->>'playerId'=public.fixture_id(60)::text and a->>'status'='probable')
+  then raise exception 'Contact-only account incorrectly recognized as player'; end if;
+end $$;
+reset role;
