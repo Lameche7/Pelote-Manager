@@ -79,6 +79,12 @@ insert into public.tournament_team_players(id,team_id,tournament_id,first_name,l
   (public.fixture_id(55),public.fixture_id(42),public.fixture_id(20),'Personne','Inconnue','none@example.test','back',1),
   (public.fixture_id(56),public.fixture_id(43),public.fixture_id(21),'Alice','Durand','a@example.test','front',0),
   (public.fixture_id(57),public.fixture_id(44),public.fixture_id(20),'Retiré','Joueur','none@example.test','front',0);
+create function public.get_my_tournament_registration_v3(target_tournament_id uuid) returns jsonb language sql stable as $
+  select jsonb_build_object('id',public.fixture_id(41),'players',(
+    select jsonb_agg(jsonb_build_object('role',p.role,'email',p.email,'first_name',p.first_name,'last_name',p.last_name) order by p.display_order)
+    from public.tournament_team_players p where p.team_id=public.fixture_id(41) and p.tournament_id=target_tournament_id
+  ))
+$;
 \ir ../../supabase/migrations/20261210145000_audit_native_tournament_accounts.sql
 
 do $$ begin
@@ -153,4 +159,12 @@ do $$ begin
       where p.id=public.fixture_id(53) and p.email='new@example.test' and p.first_name='David'
         and i.profile_id=public.fixture_id(103) and i.status='verified')
   then raise exception 'Manual link scope or preservation failed'; end if;
+end $$;
+
+-- Manually associated accounts keep the original contact and must not be
+-- preselected as a network account requiring that contact to be its login.
+do $$ begin
+  if public.get_my_tournament_registration_v4(public.fixture_id(20))#>>'{players,1,profile_id}' is not null
+    or public.get_my_tournament_registration_v4(public.fixture_id(20))#>>'{players,1,email}' <> 'new@example.test'
+  then raise exception 'Manual linkage would block a subsequent registration edit'; end if;
 end $$;
