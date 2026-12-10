@@ -320,7 +320,8 @@ export function TournamentDetailPage() {
                             <span key={`${team.id}-${player.role}`}>
                               <small>{playerRoleLabels[player.role]}</small>
                               <strong>
-                                {player.nickname?.trim() || `${player.firstName} ${player.lastName}`}
+                                {player.nickname?.trim() ||
+                                  `${player.firstName} ${player.lastName}`}
                               </strong>
                               {player.clubName && (
                                 <small>{player.clubName}</small>
