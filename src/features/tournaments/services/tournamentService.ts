@@ -47,6 +47,8 @@ const mapPlayWindows = (value: unknown): TournamentPlayWindow[] =>
 const mapPlayers = (value: unknown): TournamentTeamPlayer[] =>
   rows(value).map((player) => ({
     memberId: player.member_id ? String(player.member_id) : null,
+    profileId: player.profile_id ? String(player.profile_id) : null,
+    nickname: String(player.nickname ?? ""),
     firstName: String(player.first_name ?? ""),
     lastName: String(player.last_name ?? ""),
     clubName: String(player.club_name ?? ""),
@@ -111,7 +113,11 @@ const knownErrors: Record<string, string> = {
   "Tournament player contacts are incomplete":
     "Renseignez un e-mail et un téléphone pour chaque joueur lorsque la fiche licencié ne les fournit pas.",
   "Tournament partner is invalid":
-    "Le partenaire sélectionné n’est pas un licencié actif de ce club.",
+    "Le partenaire sélectionné n’est plus disponible.",
+  "Tournament partner account could not be confirmed":
+    "L’adresse e-mail saisie ne correspond pas au compte Pilotoki sélectionné. Vérifiez avec votre partenaire ou choisissez la saisie manuelle.",
+  "Tournament nickname is invalid":
+    "Un pseudo doit contenir au maximum 40 caractères, sans retour à la ligne.",
   "Tournament availability rules are invalid":
     "Vérifiez les disponibilités sélectionnées.",
   "Tournament availability slots are invalid":
@@ -142,10 +148,13 @@ const registrationPayload = (draft: MyTournamentRegistrationDraft) => ({
   submitter_role: draft.submitterRole,
   submitter_first_name: draft.submitterFirstName.trim(),
   submitter_last_name: draft.submitterLastName.trim(),
+  submitter_nickname: draft.submitterNickname.trim(),
   submitter_club_name: draft.submitterClubName.trim(),
   partner_member_id: draft.partnerMemberId,
+  partner_profile_id: draft.partnerProfileId,
   partner_first_name: draft.partnerFirstName.trim(),
   partner_last_name: draft.partnerLastName.trim(),
+  partner_nickname: draft.partnerNickname.trim(),
   partner_club_name: draft.partnerClubName.trim(),
   partner_email: draft.partnerEmail.trim(),
   partner_phone: draft.partnerPhone.trim(),
@@ -202,12 +211,16 @@ export const tournamentService = {
   async getInterTournamentBusyDates(
     tournamentId: string,
     partnerMemberId: string | null,
+    partnerProfileId: string | null,
+    partnerEmail: string,
   ): Promise<string[]> {
     const { data, error } = await supabase.rpc(
-      "tournament_registration_busy_dates",
+      "tournament_registration_busy_dates_v2",
       {
         target_tournament_id: tournamentId,
         target_partner_member_id: partnerMemberId,
+        target_partner_profile_id: partnerProfileId,
+        partner_email: partnerEmail.trim(),
       },
     );
     if (error) fail(error, "Impossible de vérifier les autres tournois.");
@@ -290,7 +303,7 @@ export const tournamentService = {
     tournamentId: string,
   ): Promise<MyTournamentRegistration | null> {
     const { data, error } = await supabase.rpc(
-      "get_my_tournament_registration_v3",
+      "get_my_tournament_registration_v4",
       { target_tournament_id: tournamentId },
     );
     if (error) fail(error, "Impossible de charger votre inscription.");
@@ -358,7 +371,7 @@ export const tournamentService = {
     const search = query.trim();
     if (search.length < 2) return [];
     const { data, error } = await supabase.rpc(
-      "search_tournament_partner_members",
+      "search_tournament_partner_candidates",
       {
         target_tournament_id: tournamentId,
         search_text: search,
@@ -366,7 +379,10 @@ export const tournamentService = {
     );
     if (error) fail(error, "Impossible de rechercher les licenciés.");
     return rows(data).map((member) => ({
-      id: String(member.id),
+      id: String(member.candidate_id),
+      memberId: member.member_id ? String(member.member_id) : null,
+      profileId: member.profile_id ? String(member.profile_id) : null,
+      isNetworkAccount: member.is_network_account === true,
       firstName: String(member.first_name ?? ""),
       lastName: String(member.last_name ?? ""),
       clubName: String(member.club_name ?? ""),
@@ -380,7 +396,7 @@ export const tournamentService = {
     draft: MyTournamentRegistrationDraft,
   ): Promise<string> {
     const { data, error } = await supabase.rpc(
-      "save_my_tournament_registration_v4",
+      "save_my_tournament_registration_v5",
       {
         target_tournament_id: tournamentId,
         payload: registrationPayload(draft),
