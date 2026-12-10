@@ -101,6 +101,36 @@ declare
 begin
   imported := case when target_club_id is null then public.admin_list_tournament_account_audit(target_tournament_id)
     else public.admin_list_tournament_account_audit_for_club(current_club,target_tournament_id) end;
+
+  -- Imported identities may participate in several teams. Flag a confirmed,
+  -- exact-name candidate only if at least one active participation lacks access.
+  select coalesce(jsonb_agg(row.item || jsonb_build_object(
+    'needsLink', row.item->>'status' is distinct from 'recognized'
+      and exists (
+        select 1
+        from jsonb_array_elements(coalesce(row.item->'candidates','[]'::jsonb)) candidate
+        join public.profiles pr on pr.id=(candidate->>'id')::uuid
+        join auth.users u on u.id=pr.id
+        where u.email_confirmed_at is not null
+          and nullif(btrim(u.email),'') is not null
+          and lower(btrim(u.email))=lower(btrim(pr.email))
+          and nullif(public.normalize_member_identity(row.item->>'firstName'),'') is not null
+          and nullif(public.normalize_member_identity(row.item->>'lastName'),'') is not null
+          and public.normalize_member_identity(candidate->>'firstName')=public.normalize_member_identity(row.item->>'firstName')
+          and public.normalize_member_identity(candidate->>'lastName')=public.normalize_member_identity(row.item->>'lastName')
+          and exists (
+            select 1
+            from public.tournament_team_players p
+            join public.tournament_teams t on t.id=p.team_id and t.tournament_id=p.tournament_id
+            where p.external_identity_id=(row.item->>'externalIdentityId')::uuid
+              and p.tournament_id=target_tournament_id and t.status in ('pending','accepted')
+              and not public.tournament_profile_is_linked_to_team(t.id,pr.id)
+          )
+      )
+  ) order by row.ordinality),'[]'::jsonb)
+  into imported
+  from jsonb_array_elements(coalesce(imported,'[]'::jsonb)) with ordinality as row(item,ordinality);
+
   select coalesce(jsonb_agg(jsonb_build_object(
     'playerId',p.id, 'externalIdentityId',null, 'firstName',p.first_name, 'lastName',p.last_name,
     'sharedEmail', exists(select 1 from public.tournament_team_players peer
