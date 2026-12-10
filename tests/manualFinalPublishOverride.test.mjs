@@ -78,7 +78,9 @@ test("Validated predecessor without a slot cannot block a subsequent final", () 
     ["display_order", "display_order"],
   ]) {
     assert.ok(
-      previous.includes("completed_match." + field + "=previous_node." + nodeField),
+      previous.includes(
+        "completed_match." + field + "=previous_node." + nodeField,
+      ),
     );
   }
   assert.match(previous, /completed_match\.phase='finals'/);
@@ -92,11 +94,15 @@ test("Every expected manual publication refusal has a user-facing message", () =
     service.indexOf("const knownErrors:"),
     service.indexOf("const fail ="),
   );
-  const reasons = [...sql.matchAll(/raise exception '([^']+)' using errcode=/g)];
+  const reasons = [
+    ...sql.matchAll(/raise exception '([^']+)' using errcode=/g),
+  ];
   assert.ok(reasons.length >= 9);
   for (const [, reason] of reasons) {
     assert.ok(
-      mapping.includes(reason === "Forbidden" ? "Forbidden:" : '"' + reason + '":'),
+      mapping.includes(
+        reason === "Forbidden" ? "Forbidden:" : '"' + reason + '":',
+      ),
       "Missing explicit message for " + reason,
     );
   }
