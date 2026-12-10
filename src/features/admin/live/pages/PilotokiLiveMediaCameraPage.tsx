@@ -258,7 +258,9 @@ export function PilotokiLiveMediaCameraPage() {
             // exact ownership before releasing any reservation.
             await command(videoId, "mediamtx_abort");
             setPhase("idle");
-            setMessage("Caméra non connectée. Régie libérée pour un nouvel essai.");
+            setMessage(
+              "Caméra non connectée. Régie libérée pour un nouvel essai.",
+            );
           } catch {
             setPhase("uncertain");
           }
