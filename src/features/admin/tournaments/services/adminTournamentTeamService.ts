@@ -34,6 +34,7 @@ const rows = (value: unknown): Row[] =>
 const mapPlayers = (value: unknown): TournamentTeamPlayer[] =>
   rows(value).map((player) => ({
     memberId: player.member_id ? String(player.member_id) : null,
+    nickname: String(player.nickname ?? ""),
     firstName: String(player.first_name ?? ""),
     lastName: String(player.last_name ?? ""),
     clubName: String(player.club_name ?? ""),

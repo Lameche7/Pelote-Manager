@@ -34,6 +34,8 @@ export type TournamentAvailabilitySlot = {
 
 export type TournamentTeamPlayer = {
   memberId?: string | null;
+  profileId?: string | null;
+  nickname?: string;
   firstName: string;
   lastName: string;
   clubName: string;
@@ -71,7 +73,11 @@ export type TournamentMemberSuggestion = {
   hasPhone: boolean;
 };
 
-export type TournamentPartnerSuggestion = TournamentMemberSuggestion;
+export type TournamentPartnerSuggestion = TournamentMemberSuggestion & {
+  memberId: string | null;
+  profileId: string | null;
+  isNetworkAccount: boolean;
+};
 
 export type PublicTournamentSummary = {
   id: string;
@@ -138,10 +144,13 @@ export type MyTournamentRegistrationDraft = {
   submitterRole: TournamentPlayerRole;
   submitterFirstName: string;
   submitterLastName: string;
+  submitterNickname: string;
   submitterClubName: string;
   partnerMemberId: string | null;
+  partnerProfileId: string | null;
   partnerFirstName: string;
   partnerLastName: string;
+  partnerNickname: string;
   partnerClubName: string;
   partnerEmail: string;
   partnerPhone: string;

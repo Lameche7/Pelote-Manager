@@ -74,10 +74,13 @@ const buildDraft = (
     submitterRole: submitter?.role ?? "front",
     submitterFirstName: identity.firstName || submitter?.firstName || "",
     submitterLastName: identity.lastName || submitter?.lastName || "",
+    submitterNickname: submitter?.nickname ?? "",
     submitterClubName: identity.clubName || submitter?.clubName || "",
     partnerMemberId: partner?.memberId ?? null,
+    partnerProfileId: partner?.profileId ?? null,
     partnerFirstName: partner?.firstName ?? "",
     partnerLastName: partner?.lastName ?? "",
+    partnerNickname: partner?.nickname ?? "",
     partnerClubName: partner?.clubName ?? "",
     partnerEmail: partner?.email ?? "",
     partnerPhone: partner?.phone ?? "",
@@ -132,6 +135,8 @@ export function TournamentRegistrationForm({
   const [partnerPhoneFromMember, setPartnerPhoneFromMember] = useState(false);
   const [loadingIdentity, setLoadingIdentity] = useState(true);
   const [searchingPartner, setSearchingPartner] = useState(false);
+  const [partnerSearchError, setPartnerSearchError] = useState("");
+  const [partnerSearchCompleted, setPartnerSearchCompleted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [acceptedRules, setAcceptedRules] = useState<string | null>(null);
   const requiresRules = Boolean(tournament.rules.trim());
@@ -174,8 +179,19 @@ export function TournamentRegistrationForm({
     };
   }, [onError, registration, tournament]);
 
+  const hasDraft = Boolean(draft);
+  const partnerMemberId = draft?.partnerMemberId ?? null;
+  const partnerProfileId = draft?.partnerProfileId ?? null;
+  const partnerAccountEmail = partnerProfileId
+    ? (draft?.partnerEmail ?? "")
+    : "";
+  const partnerSelected = Boolean(partnerMemberId || partnerProfileId);
+
   useEffect(() => {
-    if (!draft || draft.partnerMemberId || partnerQuery.trim().length < 2) {
+    setPartnerSuggestions([]);
+    setPartnerSearchError("");
+    setPartnerSearchCompleted(false);
+    if (!hasDraft || partnerSelected || partnerQuery.trim().length < 2) {
       setPartnerSuggestions([]);
       setSearchingPartner(false);
       return;
@@ -191,15 +207,18 @@ export function TournamentRegistrationForm({
         })
         .catch((searchError: unknown) => {
           if (active) {
-            onError(
+            setPartnerSearchError(
               searchError instanceof Error
                 ? searchError.message
-                : "Recherche des licenciés impossible.",
+                : "Recherche des partenaires impossible.",
             );
           }
         })
         .finally(() => {
-          if (active) setSearchingPartner(false);
+          if (active) {
+            setSearchingPartner(false);
+            setPartnerSearchCompleted(true);
+          }
         });
     }, 250);
 
@@ -207,7 +226,7 @@ export function TournamentRegistrationForm({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [draft, onError, partnerQuery, tournament.id]);
+  }, [hasDraft, partnerSelected, partnerQuery, tournament.id]);
 
   useEffect(() => {
     if (!identity) return;
@@ -217,7 +236,9 @@ export function TournamentRegistrationForm({
     tournamentService
       .getInterTournamentBusyDates(
         tournament.id,
-        draft?.partnerMemberId ?? null,
+        partnerMemberId,
+        partnerProfileId,
+        partnerAccountEmail,
       )
       .then((dates) => {
         if (!active) return;
@@ -248,7 +269,14 @@ export function TournamentRegistrationForm({
     return () => {
       active = false;
     };
-  }, [identity, draft?.partnerMemberId, tournament.id, onError]);
+  }, [
+    identity,
+    partnerMemberId,
+    partnerProfileId,
+    partnerAccountEmail,
+    tournament.id,
+    onError,
+  ]);
 
   const partnerRole = draft ? oppositeRole(draft.submitterRole) : "back";
   const poolAvailabilitySlots =
@@ -276,12 +304,14 @@ export function TournamentRegistrationForm({
     if (!draft) return;
     setDraft({
       ...draft,
-      partnerMemberId: member.id,
+      partnerMemberId: member.memberId,
+      partnerProfileId: member.profileId,
+      partnerNickname: "",
       partnerFirstName: member.firstName,
       partnerLastName: member.lastName,
       partnerClubName: member.clubName,
-      partnerEmail: member.hasEmail ? "" : draft.partnerEmail,
-      partnerPhone: member.hasPhone ? "" : draft.partnerPhone,
+      partnerEmail: "",
+      partnerPhone: "",
     });
     setPartnerQuery(`${member.firstName} ${member.lastName}`);
     setPartnerEmailFromMember(member.hasEmail);
@@ -294,10 +324,12 @@ export function TournamentRegistrationForm({
     const selectedName =
       `${draft.partnerFirstName} ${draft.partnerLastName}`.trim();
     setPartnerQuery(value);
-    if (draft.partnerMemberId && value.trim() !== selectedName) {
+    if (partnerSelected && value.trim() !== selectedName) {
       setDraft({
         ...draft,
         partnerMemberId: null,
+        partnerProfileId: null,
+        partnerNickname: "",
         partnerFirstName: "",
         partnerLastName: "",
         partnerClubName: "",
@@ -314,6 +346,8 @@ export function TournamentRegistrationForm({
     setDraft({
       ...draft,
       partnerMemberId: null,
+      partnerProfileId: null,
+      partnerNickname: "",
       partnerFirstName: "",
       partnerLastName: "",
       partnerClubName: "",
@@ -375,6 +409,8 @@ export function TournamentRegistrationForm({
         await tournamentService.getInterTournamentBusyDates(
           tournament.id,
           draft.partnerMemberId,
+          draft.partnerProfileId,
+          draft.partnerEmail,
         );
       if (
         draft.availabilitySlots.some((slot) =>
@@ -541,6 +577,24 @@ export function TournamentRegistrationForm({
         </label>
 
         <label>
+          Votre pseudo (facultatif)
+          <input
+            maxLength={40}
+            disabled={saving}
+            value={draft.submitterNickname}
+            onChange={(event) =>
+              setDraft({ ...draft, submitterNickname: event.target.value })
+            }
+            placeholder="Ex. Le Renard"
+          />
+          <small>
+            Vos vrais nom et prénom servent à reconnaître votre compte Pilotoki.
+            Pour le fun, saisissez un pseudo : il sera affiché à leur place dans
+            ce tournoi. Laissez vide pour afficher votre vrai nom.
+          </small>
+        </label>
+
+        <label>
           Votre club <RequiredFieldMark />
           <input
             required
@@ -595,7 +649,7 @@ export function TournamentRegistrationForm({
         <legend>Partenaire</legend>
         <div className="public-registration-form__grid">
           <label className="public-registration-form__wide">
-            Rechercher dans les licenciés
+            Rechercher le vrai nom du partenaire
             <input
               autoComplete="off"
               disabled={saving}
@@ -604,9 +658,9 @@ export function TournamentRegistrationForm({
               onChange={(event) => changePartnerQuery(event.target.value)}
             />
             <small>
-              La recherche porte sur les licenciés actifs du club. Pour un
-              partenaire d’un autre club, ne sélectionnez personne et renseignez
-              directement ses coordonnées ci-dessous.
+              Saisissez son vrai nom ou prénom pour retrouver sa fiche licencié
+              ou son compte Pilotoki. Pour un partenaire d’un autre club non
+              trouvé, renseignez ses coordonnées ci-dessous.
             </small>
           </label>
 
@@ -621,6 +675,16 @@ export function TournamentRegistrationForm({
         </div>
 
         {searchingPartner && <p role="status">Recherche…</p>}
+        {partnerSearchError && <p role="alert">{partnerSearchError}</p>}
+        {partnerSearchCompleted &&
+          !partnerSearchError &&
+          !partnerSelected &&
+          partnerSuggestions.length === 0 && (
+            <p role="status">
+              Aucun joueur trouvé. Vérifiez le nom ou poursuivez en saisie
+              manuelle.
+            </p>
+          )}
         {partnerSuggestions.length > 0 && (
           <div className="public-partner-suggestions">
             {partnerSuggestions.map((member) => (
@@ -633,7 +697,12 @@ export function TournamentRegistrationForm({
                 <strong>
                   {member.firstName} {member.lastName}
                 </strong>
-                <span>{member.clubName}</span>
+                <span>
+                  {member.clubName || "Club à renseigner"}
+                  {member.isNetworkAccount
+                    ? " · Compte Pilotoki"
+                    : " · Fiche licencié"}
+                </span>
                 <small>
                   {member.hasEmail ? "E-mail renseigné" : "E-mail à saisir"} ·{" "}
                   {member.hasPhone
@@ -645,9 +714,13 @@ export function TournamentRegistrationForm({
           </div>
         )}
 
-        {draft.partnerMemberId && (
+        {partnerSelected && (
           <div className="public-partner-selected">
-            <span>Licencié sélectionné dans la base du club.</span>
+            <span>
+              {draft.partnerProfileId
+                ? "Compte Pilotoki sélectionné. Confirmez son adresse e-mail de connexion."
+                : "Licencié sélectionné dans la base du club."}
+            </span>
             <button
               type="button"
               disabled={saving}
@@ -664,7 +737,7 @@ export function TournamentRegistrationForm({
             <input
               required
               disabled={saving}
-              readOnly={Boolean(draft.partnerMemberId)}
+              readOnly={partnerSelected}
               value={draft.partnerFirstName}
               onChange={(event) =>
                 setDraft({ ...draft, partnerFirstName: event.target.value })
@@ -677,12 +750,29 @@ export function TournamentRegistrationForm({
             <input
               required
               disabled={saving}
-              readOnly={Boolean(draft.partnerMemberId)}
+              readOnly={partnerSelected}
               value={draft.partnerLastName}
               onChange={(event) =>
                 setDraft({ ...draft, partnerLastName: event.target.value })
               }
             />
+          </label>
+
+          <label>
+            Pseudo du partenaire (facultatif)
+            <input
+              maxLength={40}
+              disabled={saving}
+              value={draft.partnerNickname}
+              onChange={(event) =>
+                setDraft({ ...draft, partnerNickname: event.target.value })
+              }
+              placeholder="Ex. La Fusée"
+            />
+            <small>
+              Son vrai nom identifie son compte. Avec son accord, vous pouvez
+              saisir un pseudo qui le remplacera dans les affichages du tournoi.
+            </small>
           </label>
 
           <label>
@@ -702,7 +792,9 @@ export function TournamentRegistrationForm({
           </label>
 
           <label>
-            E-mail du partenaire{" "}
+            {draft.partnerProfileId
+              ? "E-mail de connexion Pilotoki du partenaire"
+              : "E-mail du partenaire"}{" "}
             {!partnerEmailFromMember && <RequiredFieldMark />}
             <input
               required={!partnerEmailFromMember}
@@ -744,10 +836,13 @@ export function TournamentRegistrationForm({
       <div className="public-registration-team-summary">
         <strong>Série : {selectedSeries?.name ?? "—"}</strong>
         <span>
-          J1 : {draft.submitterFirstName} {draft.submitterLastName} ·{" "}
-          {draft.submitterClubName || "club à renseigner"} &nbsp;|&nbsp; J2 :{" "}
-          {draft.partnerFirstName || "—"} {draft.partnerLastName} ·{" "}
-          {draft.partnerClubName || "club à renseigner"}
+          J1 :{" "}
+          {draft.submitterNickname.trim() ||
+            `${draft.submitterFirstName} ${draft.submitterLastName}`}{" "}
+          · {draft.submitterClubName || "club à renseigner"} &nbsp;|&nbsp; J2 :{" "}
+          {draft.partnerNickname.trim() ||
+            `${draft.partnerFirstName || "—"} ${draft.partnerLastName}`}{" "}
+          · {draft.partnerClubName || "club à renseigner"}
         </span>
       </div>
 

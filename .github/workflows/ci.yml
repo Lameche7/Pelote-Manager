@@ -7,6 +7,30 @@ on:
     branches: [main]
 
 jobs:
+  tournament-registration-identity-display-sql:
+    name: Identité et pseudo tournoi (PostgreSQL éphémère)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester recherche, identité et pseudo
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/tournament-registration-identity-display.sql
+
   live-broadcaster-delegation-sql:
     name: Diffuseurs délégués (PostgreSQL éphémère)
     runs-on: ubuntu-latest

@@ -105,7 +105,7 @@ const matchEndsAt = (match: MyTournamentMatch) =>
   new Date(`${match.playDate}T${match.endsAt || match.startsAt || "00:00"}:00`);
 
 const playerLabel = (player: MyTournamentPlayer) =>
-  `${player.firstName} ${player.lastName}`.trim();
+  player.nickname?.trim() || `${player.firstName} ${player.lastName}`.trim();
 
 const teamLabel = (players: MyTournamentPlayer[]) =>
   players.map(playerLabel).filter(Boolean).join(" / ") || "Équipe";

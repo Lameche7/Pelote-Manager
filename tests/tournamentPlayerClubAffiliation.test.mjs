@@ -107,7 +107,7 @@ test("les interfaces demandent et affichent le club", async () => {
   assert.match(poolPage, /Clubs parfaitement répartis/);
   assert.match(poolPage, /clubNames: team\.clubNames/);
   assert.match(service, /get_public_tournament_v2/);
-  assert.match(service, /save_my_tournament_registration_v4/);
+  assert.match(service, /save_my_tournament_registration_v5/);
 });
 
 test("les variantes de Morlaas comptent comme un seul club", () => {

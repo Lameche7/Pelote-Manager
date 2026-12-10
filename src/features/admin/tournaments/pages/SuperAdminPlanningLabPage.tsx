@@ -766,7 +766,7 @@ export function SuperAdminPlanningLabPage({
                               {team.players
                                 .map(
                                   (player) =>
-                                    `${player.firstName} ${player.lastName} (${displayPoolClubName(player.clubName) || "Club non renseigné"})`,
+                                    `${player.nickname?.trim() || `${player.firstName} ${player.lastName}`} (${displayPoolClubName(player.clubName) || "Club non renseigné"})`,
                                 )
                                 .join(" / ")}
                             </li>
@@ -1621,7 +1621,9 @@ export function SuperAdminPlanningLabPage({
                               ?.players.map((player, index) => (
                                 <span key={index}>
                                   {index > 0 ? " / " : ""}
-                                  {player.firstName} {player.lastName} (
+                                  {player.nickname?.trim() ||
+                                    `${player.firstName} ${player.lastName}`}{" "}
+                                  (
                                   {displayPoolClubName(player.clubName) ||
                                     "Sans club renseigné"}
                                   )
