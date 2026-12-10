@@ -147,12 +147,15 @@ export const adminTournamentAccountService = {
     profileId: string,
     clubId?: string,
   ): Promise<void> {
-    const { error } = await supabase.rpc("admin_link_native_tournament_account", {
-      target_tournament_id: tournamentId,
-      target_player_id: playerId,
-      target_profile_id: profileId,
-      target_club_id: clubId ?? null,
-    });
+    const { error } = await supabase.rpc(
+      "admin_link_native_tournament_account",
+      {
+        target_tournament_id: tournamentId,
+        target_player_id: playerId,
+        target_profile_id: profileId,
+        target_club_id: clubId ?? null,
+      },
+    );
     if (error) {
       throw new Error(
         getSupabaseErrorMessage(error, "Impossible de rattacher ce compte."),
