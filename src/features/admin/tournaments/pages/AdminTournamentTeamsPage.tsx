@@ -97,7 +97,11 @@ const teamToDraft = (
 
 const playerName = (team: AdminTournamentTeam) =>
   team.players
-    .map((player) => player.nickname?.trim() || `${player.firstName} ${player.lastName}`.trim())
+    .map(
+      (player) =>
+        player.nickname?.trim() ||
+        `${player.firstName} ${player.lastName}`.trim(),
+    )
     .join(" / ");
 
 const teamClubNames = (team: AdminTournamentTeam) => [
