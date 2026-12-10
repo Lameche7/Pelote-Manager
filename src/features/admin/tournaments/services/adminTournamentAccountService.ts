@@ -20,6 +20,8 @@ export type TournamentAccountCandidate = {
 export type TournamentAccountAuditRow = {
   externalIdentityId: string;
   playerId: string | null;
+  sharedEmail: boolean;
+  needsLink: boolean;
   firstName: string;
   lastName: string;
   status: "recognized" | "pending_confirmation" | "probable" | "unmatched";
@@ -51,6 +53,8 @@ const mapCandidate = (row: Row): TournamentAccountCandidate => ({
 const mapAuditRow = (row: Row): TournamentAccountAuditRow => ({
   externalIdentityId: String(row.externalIdentityId ?? ""),
   playerId: row.playerId ? String(row.playerId) : null,
+  sharedEmail: Boolean(row.sharedEmail),
+  needsLink: Boolean(row.needsLink),
   firstName: String(row.firstName ?? ""),
   lastName: String(row.lastName ?? ""),
   status: row.status as TournamentAccountAuditRow["status"],
@@ -67,13 +71,21 @@ const mapAuditRow = (row: Row): TournamentAccountAuditRow => ({
   candidates: rows(row.candidates).map(mapCandidate),
 });
 
+export type TournamentAccountCoverage = {
+  totalTeams: number;
+  coveredTeams: number;
+  totalParticipations: number;
+  coveredParticipations: number;
+  needsLink: number;
+};
+
 export const adminTournamentAccountService = {
   async list(
     tournamentId: string,
     clubId?: string,
-  ): Promise<TournamentAccountAuditRow[]> {
+  ): Promise<{ items: TournamentAccountAuditRow[]; coverage: TournamentAccountCoverage }> {
     const { data, error } = await supabase.rpc(
-      "admin_list_tournament_account_audit_v2",
+      "admin_list_tournament_account_audit_v3",
       {
         target_tournament_id: tournamentId,
         ...(clubId ? { target_club_id: clubId } : {}),
@@ -87,7 +99,11 @@ export const adminTournamentAccountService = {
         ),
       );
     }
-    return rows(data).map(mapAuditRow);
+    const payload = data as { items: unknown; coverage: TournamentAccountCoverage } | null;
+    if (!payload?.coverage || !Array.isArray(payload.items)) {
+      throw new Error("Indicateurs de couverture indisponibles.");
+    }
+    return { items: rows(payload.items).map(mapAuditRow), coverage: payload.coverage };
   },
 
   async searchCandidates(
