@@ -667,7 +667,9 @@ export function AdminLiveSettingsPage() {
           </button>
         </form>
       )}
-      {settings?.canConnectGoogle && <LiveBroadcastersPanel clubId={settings.clubId} />}
+      {settings?.canConnectGoogle && (
+        <LiveBroadcastersPanel clubId={settings.clubId} />
+      )}
       {settings?.connectionStatus === "connected" && (
         <section className="admin-card admin-live-settings__prepare">
           <h2>
