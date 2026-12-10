@@ -134,11 +134,11 @@ test("le back-office résultats ouvre un tableau de traitement priorisé", async
 
   assert.match(
     adminPage,
-    /type ResultsView = "todo" \| "remaining" \| "today" \| "pending" \| "all"/,
+    /type ResultsView\s*=\s*\|?\s*"todo"\s*\|\s*"remaining"\s*\|\s*"today"\s*\|\s*"pending"\s*\|\s*"validated"\s*\|\s*"all"/,
   );
   assert.match(adminPage, /À traiter/);
   assert.match(adminPage, /Aujourd’hui/);
-  assert.match(adminPage, /Tous les parties/);
+  assert.match(adminPage, /Toutes les parties/);
   assert.match(adminPage, /Joueur ou équipe/);
   assert.match(adminPage, /Toutes les séries/);
   assert.match(adminPage, /Toutes les poules/);
@@ -160,4 +160,36 @@ test("le suivi conserve les séries dont toutes les parties sont à reprogrammer
     /unprogrammedForTournament\.map\(\(match\) => match\.seriesName\)/,
   );
   assert.match(adminPage, /seriesUnprogrammed\.length/);
+});
+
+test("le suivi administratif et le laboratoire conservent leurs actions de score séparées", async () => {
+  const [admin, lab, finals, officialFinals] = await Promise.all([
+    read(
+      "../src/features/admin/tournaments/pages/AdminTournamentResultsPage.tsx",
+    ),
+    read("../src/features/admin/tournaments/components/PlanningLabResults.tsx"),
+    read("../src/features/admin/tournaments/components/PlanningLabFinals.tsx"),
+    read(
+      "../src/features/admin/tournaments/components/AdminTournamentFinalStageControl.tsx",
+    ),
+  ]);
+  assert.match(admin, /tournamentResultsAdminService\.save\(/);
+  assert.match(admin, /tournamentResultsAdminService\.validate\(/);
+  assert.match(admin, /resourceFilter/);
+  assert.match(admin, /phaseFilter/);
+  assert.match(lab, /scoreView/);
+  assert.match(lab, /lab-result-card/);
+  assert.match(lab, /calculateLabScore\(/);
+  assert.doesNotMatch(
+    lab + finals,
+    /supabase|tournamentResultsAdminService|tournamentFinalStageAdminService/,
+  );
+  assert.match(finals, /lab-finals-bracket/);
+  assert.match(finals, /data-winner/);
+  assert.match(officialFinals, /<AdminTournamentFinalFullPlanning/);
+  assert.match(
+    officialFinals,
+    /tournamentFinalStageAdminService\.publishSeries/,
+  );
+  assert.match(officialFinals, /final-stage-round-grid/);
 });

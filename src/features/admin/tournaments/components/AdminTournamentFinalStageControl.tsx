@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminTournamentFinalFullPlanning } from "@/features/admin/tournaments/components/AdminTournamentFinalFullPlanning";
 import {
   tournamentFinalStageAdminService,
@@ -51,14 +51,25 @@ function MatchRow({ match }: { match: TournamentFinalMatch }) {
         : "À programmer";
 
   return (
-    <div className="final-stage-match">
+    <div
+      className="final-stage-match"
+      data-status={
+        match.winnerTeamId
+          ? "played"
+          : match.published
+            ? "published"
+            : match.planned
+              ? "planned"
+              : "ready"
+      }
+    >
       <div className="final-stage-match__teams">
-        <span>
+        <span data-winner={match.winnerTeamId === match.teamAId}>
           {match.seedA ? `N°${match.seedA} · ` : ""}
           {match.teamALabel}
         </span>
         <strong>vs</strong>
-        <span>
+        <span data-winner={match.winnerTeamId === match.teamBId}>
           {match.seedB ? `N°${match.seedB} · ` : ""}
           {match.teamBLabel}
         </span>
@@ -89,6 +100,9 @@ export function AdminTournamentFinalStageControl({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [planningRefreshKey, setPlanningRefreshKey] = useState(0);
+  const planningRef = useRef<HTMLDivElement>(null);
+  const sportingRef = useRef<HTMLDivElement>(null);
+  const [seriesFilter, setSeriesFilter] = useState("");
 
   const load = useCallback(async () => {
     if (!tournamentId) {
@@ -332,6 +346,61 @@ export function AdminTournamentFinalStageControl({
         {stage.generated && <span>Tableau figé</span>}
       </header>
 
+      <div className="final-stage-workspace-metrics">
+        <div>
+          <strong>
+            {stage.series.filter((series) => series.generated).length}/
+            {stage.series.length}
+          </strong>
+          <span>Tableaux générés</span>
+        </div>
+        <div>
+          <strong>
+            {unresolved.filter(({ match }) => !match.planned).length}
+          </strong>
+          <span>Parties jouables à programmer</span>
+        </div>
+        <div>
+          <strong>
+            {unresolved.filter(({ match }) => match.published).length}
+          </strong>
+          <span>Parties publiées sans résultat validé</span>
+        </div>
+        <div>
+          <strong>
+            {
+              stage.series
+                .flatMap((series) => series.matches)
+                .filter((match) => match.resultStatus === "validated").length
+            }
+          </strong>
+          <span>Scores validés en phase finale</span>
+        </div>
+      </div>
+      {stage.generated && (
+        <nav
+          className="final-stage-shortcuts"
+          aria-label="Raccourcis des phases finales"
+        >
+          <button
+            type="button"
+            onClick={() =>
+              planningRef.current?.scrollIntoView({ block: "start" })
+            }
+          >
+            Planning complet
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              sportingRef.current?.scrollIntoView({ block: "start" })
+            }
+          >
+            Tableaux et tours en cours
+          </button>
+        </nav>
+      )}
+
       {error && (
         <p
           className="qualification-alert qualification-alert--error"
@@ -403,8 +472,24 @@ export function AdminTournamentFinalStageControl({
         <>
           <div className="final-stage-readiness">
             {stage.series.map((series) => (
-              <div key={series.seriesId}>
+              <div
+                key={series.seriesId}
+                data-state={
+                  series.generated
+                    ? "generated"
+                    : series.cutoffTie
+                      ? "blocked"
+                      : seriesReadyForGeneration(series)
+                        ? "ready"
+                        : "waiting"
+                }
+              >
                 <strong>{series.seriesName}</strong>
+                <progress
+                  value={series.validatedPoolMatchCount}
+                  max={Math.max(series.poolMatchCount, 1)}
+                  aria-label={`Résultats validés — ${series.seriesName}`}
+                />
                 <span>
                   Résultats : {series.validatedPoolMatchCount}/
                   {series.poolMatchCount}
@@ -413,11 +498,13 @@ export function AdminTournamentFinalStageControl({
                   Qualifiés : {series.qualifierCount || "non configuré"}
                 </span>
                 <span>
-                  {series.cutoffTie
-                    ? "⚠ Égalité à départager à la limite"
-                    : seriesReadyForGeneration(series)
-                      ? "✓ Série prête"
-                      : "En attente"}
+                  {series.generated
+                    ? "Tableau généré"
+                    : series.cutoffTie
+                      ? "⚠ Égalité à départager à la limite"
+                      : seriesReadyForGeneration(series)
+                        ? "✓ Série prête"
+                        : "En attente"}
                 </span>
               </div>
             ))}
@@ -468,139 +555,180 @@ export function AdminTournamentFinalStageControl({
 
       {stage.generated && (
         <>
-          <AdminTournamentFinalFullPlanning
-            tournamentId={tournamentId}
-            refreshKey={planningRefreshKey}
-            onPlanningChanged={load}
-          />
+          <div ref={planningRef} className="final-stage-anchor">
+            <AdminTournamentFinalFullPlanning
+              tournamentId={tournamentId}
+              refreshKey={planningRefreshKey}
+              onPlanningChanged={load}
+            />
+          </div>
 
-          <div className="final-stage-current-round-heading">
+          <div
+            className="final-stage-current-round-heading final-stage-anchor"
+            ref={sportingRef}
+          >
             <p>Déroulement sportif</p>
             <h3>Parties actuellement jouables</h3>
+            <label>
+              Série
+              <select
+                value={seriesFilter}
+                onChange={(event) => setSeriesFilter(event.target.value)}
+              >
+                <option value="">Toutes les séries</option>
+                {stage.series.map((series) => (
+                  <option key={series.seriesId} value={series.seriesId}>
+                    {series.seriesName}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <div className="final-stage-series-list">
-            {stage.series.map((series) => {
-              const matches = currentMatches(series);
-              const currentRound = matches[0]?.round;
-              return (
-                <section key={series.seriesId} className="final-stage-series">
-                  <header>
-                    <div>
-                      <p>{series.seriesName}</p>
-                      <h3>
-                        {currentRound
-                          ? roundLabel(currentRound)
-                          : "Phase finale"}
-                      </h3>
-                    </div>
-                    <span>{series.qualifierCount} qualifiés</span>
-                  </header>
+            {stage.series
+              .filter(
+                (series) => !seriesFilter || series.seriesId === seriesFilter,
+              )
+              .map((series) => {
+                const matches = currentMatches(series);
+                const currentRound = matches[0]?.round;
+                return (
+                  <section key={series.seriesId} className="final-stage-series">
+                    <header>
+                      <div>
+                        <p>{series.seriesName}</p>
+                        <h3>
+                          {currentRound
+                            ? roundLabel(currentRound)
+                            : "Phase finale"}
+                        </h3>
+                      </div>
+                      <span>{series.qualifierCount} qualifiés</span>
+                    </header>
 
-                  <details>
-                    <summary>Classement de qualification</summary>
-                    <div className="final-stage-seeds">
-                      {series.seeds.map((seed) => (
-                        <span key={seed.seed}>
-                          <strong>N°{seed.seed}</strong> {seed.teamLabel}
+                    <details>
+                      <summary>Classement de qualification</summary>
+                      <div className="final-stage-seeds">
+                        {series.seeds.map((seed) => (
+                          <span key={seed.seed}>
+                            <strong>N°{seed.seed}</strong> {seed.teamLabel}
+                          </span>
+                        ))}
+                      </div>
+                    </details>
+
+                    {!series.generated && (
+                      <div>
+                        <span>
+                          {series.validatedPoolMatchCount}/
+                          {series.poolMatchCount} résultats validés
                         </span>
-                      ))}
-                    </div>
-                  </details>
-
-                  {!series.generated && (
-                    <div>
-                      <span>
-                        {series.validatedPoolMatchCount}/{series.poolMatchCount}{" "}
-                        résultats validés
-                      </span>
-                      <button
-                        type="button"
-                        disabled={busy || !seriesReadyForGeneration(series)}
-                        onClick={() => void generateSeries(series)}
-                      >
-                        Générer cette série
-                      </button>
-                    </div>
-                  )}
-                  {series.generated &&
-                    matches.some(
-                      (match) => match.resultStatus !== "validated",
-                    ) && (
-                      <>
                         <button
                           type="button"
-                          disabled={
-                            busy ||
-                            matches.some(
-                              (match) =>
-                                match.resultStatus !== "validated" &&
-                                (!match.planned || match.published),
-                            )
-                          }
-                          onClick={() => void publishSeries(series)}
+                          disabled={busy || !seriesReadyForGeneration(series)}
+                          onClick={() => void generateSeries(series)}
                         >
-                          Publier uniquement {series.seriesName} et notifier
+                          Générer cette série
                         </button>
-                        {matches.some(
-                          (match) =>
-                            match.resultStatus !== "validated" &&
-                            !match.planned,
-                        ) && (
-                          <p className="final-stage-control__hint">
-                            Publication en attente :{" "}
-                            {
-                              matches.filter(
+                      </div>
+                    )}
+                    {series.generated &&
+                      matches.some(
+                        (match) => match.resultStatus !== "validated",
+                      ) && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={
+                              busy ||
+                              matches.some(
                                 (match) =>
                                   match.resultStatus !== "validated" &&
-                                  !match.planned,
-                              ).length
-                            }{" "}
-                            partie(s) restent à programmer pour cette série.
-                          </p>
-                        )}
-                      </>
-                    )}
-                  {series.generated &&
-                    matches.length > 0 &&
-                    matches.every(
-                      (match) => match.resultStatus === "validated",
-                    ) &&
-                    !(
-                      matches.length === 1 && matches[0]?.round === "final"
+                                  (!match.planned || match.published),
+                              )
+                            }
+                            onClick={() => void publishSeries(series)}
+                          >
+                            Publier uniquement {series.seriesName} et notifier
+                          </button>
+                          {matches.some(
+                            (match) =>
+                              match.resultStatus !== "validated" &&
+                              !match.planned,
+                          ) && (
+                            <p className="final-stage-control__hint">
+                              Publication en attente :{" "}
+                              {
+                                matches.filter(
+                                  (match) =>
+                                    match.resultStatus !== "validated" &&
+                                    !match.planned,
+                                ).length
+                              }{" "}
+                              partie(s) restent à programmer pour cette série.
+                            </p>
+                          )}
+                        </>
+                      )}
+                    {series.generated &&
+                      matches.length > 0 &&
+                      matches.every(
+                        (match) => match.resultStatus === "validated",
+                      ) &&
+                      !(
+                        matches.length === 1 && matches[0]?.round === "final"
+                      ) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void advanceSeries(series)}
+                        >
+                          Préparer le tour suivant : {series.seriesName}
+                        </button>
+                      )}
+                    <div className="final-stage-matches">
+                      {matches.map((match) => (
+                        <MatchRow key={match.id} match={match} />
+                      ))}
+                    </div>
+                    {series.matches.some(
+                      (match) =>
+                        match.roundNumber !== series.currentRoundNumber,
                     ) && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void advanceSeries(series)}
-                      >
-                        Préparer le tour suivant : {series.seriesName}
-                      </button>
+                      <details>
+                        <summary>Voir tous les tours créés</summary>
+                        <div className="final-stage-round-grid">
+                          {[
+                            ...new Set(
+                              series.matches.map((match) => match.roundNumber),
+                            ),
+                          ]
+                            .sort((a, b) => a - b)
+                            .map((round) => (
+                              <section key={round}>
+                                <h4>
+                                  {roundLabel(
+                                    series.matches.find(
+                                      (match) => match.roundNumber === round,
+                                    )?.round ?? "",
+                                  )}
+                                </h4>
+                                {series.matches
+                                  .filter(
+                                    (match) => match.roundNumber === round,
+                                  )
+                                  .map((match) => (
+                                    <MatchRow key={match.id} match={match} />
+                                  ))}
+                              </section>
+                            ))}
+                        </div>
+                      </details>
                     )}
-                  {series.generated &&
-                    matches.length > 0 &&
-                    matches.every(
-                      (match) => match.resultStatus === "validated",
-                    ) &&
-                    !(
-                      matches.length === 1 && matches[0]?.round === "final"
-                    ) && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void advanceSeries(series)}
-                      >
-                        Préparer le tour suivant : {series.seriesName}
-                      </button>
-                    )}
-                  <div className="final-stage-matches">
-                    {matches.map((match) => (
-                      <MatchRow key={match.id} match={match} />
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
+                  </section>
+                );
+              })}
           </div>
 
           {hasUnplannedCurrentMatches &&

@@ -3,7 +3,8 @@ import {
   type LabFinalConfig,
   type LabFinalSession,
 } from "./PlanningLabFinals";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
+import "../pages/AdminTournamentResultsPage.css";
 import { TournamentRankings } from "@/features/tournaments/components/TournamentRankings";
 import type { TournamentSportingRules } from "../services/tournamentAdminService";
 import { TournamentScoreEditor } from "@/features/tournaments/components/TournamentScoreEditor";
@@ -50,7 +51,12 @@ export function PlanningLabResults({
   const [finalScheduleError, setFinalScheduleError] = useState("");
   const [editing, setEditing] = useState("");
   const [tournamentId, setTournamentId] = useState("");
-  const [remainingOnly, setRemainingOnly] = useState(true);
+  const [seriesFilter, setSeriesFilter] = useState("");
+  const [resourceFilter, setResourceFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [scoreView, setScoreView] = useState<"remaining" | "validated" | "all">(
+    "remaining",
+  );
   const [error, setError] = useState("");
 
   const poolTournament = new Map(
@@ -62,11 +68,80 @@ export function PlanningLabResults({
     ...match,
     tournamentId: poolTournament.get(match.poolId) ?? "",
   }));
-  const shown = matches.filter(
-    (match) =>
-      (!tournamentId || match.tournamentId === tournamentId) &&
-      (!remainingOnly || !scores[match.id] || editing === match.id),
+  const slotById = new Map(result.slots.map((slot) => [slot.id, slot]));
+  const slotsByMatch = new Map(
+    result.proposal.assignments.map((entry) => [
+      entry.matchId,
+      slotById.get(entry.slotId),
+    ]),
   );
+  const seriesOptions = [
+    ...new Set(
+      matches
+        .filter((match) => !tournamentId || match.tournamentId === tournamentId)
+        .map((match) => match.seriesId),
+    ),
+  ].sort((a, b) =>
+    (seriesNames.get(a) ?? "").localeCompare(seriesNames.get(b) ?? "", "fr", {
+      numeric: true,
+    }),
+  );
+  const resourceOptions = [
+    ...new Set(
+      [...slotsByMatch.values()].flatMap((slot) =>
+        slot ? [slot.resourceName] : [],
+      ),
+    ),
+  ].sort();
+  const palette = [
+    "#2563eb",
+    "#a16207",
+    "#16834e",
+    "#8b5cc7",
+    "#d34f76",
+    "#00839b",
+    "#bb5c24",
+    "#475569",
+  ];
+  const seriesColor = (id: string) =>
+    palette[[...seriesNames.keys()].indexOf(id) % palette.length] ?? palette[0];
+  const normalize = (value: string) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("fr")
+      .trim();
+  const scopedMatches = matches.filter(
+    (match) => !tournamentId || match.tournamentId === tournamentId,
+  );
+  const scopeScored = scopedMatches.filter((match) => scores[match.id]).length;
+  const shown = scopedMatches
+    .filter(
+      (match) =>
+        (!seriesFilter || match.seriesId === seriesFilter) &&
+        (!resourceFilter ||
+          slotsByMatch.get(match.id)?.resourceName === resourceFilter) &&
+        normalize(
+          `${teamLabels.get(match.teamAId) ?? ""} ${teamLabels.get(match.teamBId) ?? ""}`,
+        ).includes(normalize(search)) &&
+        (editing === match.id ||
+          (scoreView === "validated"
+            ? !!scores[match.id]
+            : scoreView === "all" || !scores[match.id])),
+    )
+    .sort(
+      (a, b) =>
+        (slotsByMatch.get(a.id)?.date ?? "").localeCompare(
+          slotsByMatch.get(b.id)?.date ?? "",
+        ) ||
+        (slotsByMatch.get(a.id)?.startsAt ?? "").localeCompare(
+          slotsByMatch.get(b.id)?.startsAt ?? "",
+        ),
+    );
+  const selectScoreView = (value: "remaining" | "validated" | "all") => {
+    setScoreView(value);
+    setEditing("");
+  };
   const missingRules = matches.some(
     (match) => !rulesByTournament.has(match.tournamentId),
   );
@@ -86,7 +161,7 @@ export function PlanningLabResults({
       setFinalSchedule(null);
       setFinalScheduleError("");
       setEditing("");
-      setRemainingOnly(false);
+      selectScoreView("all");
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -250,6 +325,17 @@ export function PlanningLabResults({
             <section key={id}>
               <h3>{base.tournamentName}</h3>
               <TournamentRankings
+                adminView
+                qualifiedTeamIds={
+                  new Set(
+                    generalSeries.flatMap(
+                      (series) =>
+                        finalSessions[series.id]?.seeds.map(
+                          (seed) => seed.teamId,
+                        ) ?? [],
+                    ),
+                  )
+                }
                 rankings={{
                   ...base,
                   rankingMode: "total_points",
@@ -286,10 +372,38 @@ export function PlanningLabResults({
         Les scores sont fictifs, même lorsque les noms des équipes sont réels.
         Ils ne sont jamais transmis aux joueurs.
       </p>
+      <div
+        className="tournament-results-quick-filters"
+        aria-label="Filtres rapides des résultats simulés"
+      >
+        {(
+          [
+            ["remaining", "À saisir", scopedMatches.length - scopeScored],
+            ["validated", "Scores enregistrés", scopeScored],
+            ["all", "Toutes les parties", scopedMatches.length],
+          ] as const
+        ).map(([id, label, value]) => (
+          <button
+            key={id}
+            type="button"
+            className={scoreView === id ? "is-active" : ""}
+            aria-pressed={scoreView === id}
+            onClick={() => selectScoreView(id)}
+          >
+            <strong>{value}</strong>
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
       <p role="status">
-        {Object.keys(scores).length} / {matches.length} scores enregistrés dans
-        la simulation.
+        {scopeScored} / {scopedMatches.length} scores fictifs enregistrés dans
+        la sélection.
       </p>
+      <progress
+        aria-label="Avancement des scores fictifs"
+        value={scopeScored}
+        max={Math.max(scopedMatches.length, 1)}
+      />
       {missingRules && (
         <p role="alert">
           Règlement indisponible pour au moins un tournoi. Les scores concernés
@@ -304,6 +418,8 @@ export function PlanningLabResults({
             value={tournamentId}
             onChange={(event) => {
               setTournamentId(event.target.value);
+              setSeriesFilter("");
+              setResourceFilter("");
               setEditing("");
             }}
           >
@@ -316,13 +432,56 @@ export function PlanningLabResults({
           </select>
         </label>
         <label>
-          <input
-            type="checkbox"
-            checked={remainingOnly}
-            onChange={(event) => setRemainingOnly(event.target.checked)}
-          />
-          Parties sans score uniquement
+          Série
+          <select
+            value={seriesFilter}
+            onChange={(event) => {
+              setSeriesFilter(event.target.value);
+              setEditing("");
+            }}
+          >
+            <option value="">Toutes les séries</option>
+            {seriesOptions.map((id) => (
+              <option key={id} value={id}>
+                {seriesNames.get(id) ?? "Série"}
+              </option>
+            ))}
+          </select>
         </label>
+        <label>
+          Installation
+          <select
+            value={resourceFilter}
+            onChange={(event) => {
+              setResourceFilter(event.target.value);
+              setEditing("");
+            }}
+          >
+            <option value="">Toutes</option>
+            {resourceOptions.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Joueur ou équipe
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Rechercher un nom…"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => {
+            setSearch("");
+            setSeriesFilter("");
+            setResourceFilter("");
+          }}
+        >
+          Effacer les filtres
+        </button>
       </div>
       <div>
         <button
@@ -349,19 +508,41 @@ export function PlanningLabResults({
             setFinalSchedule(null);
             setFinalScheduleError("");
             setEditing("");
-            setRemainingOnly(true);
+            selectScoreView("remaining");
           }}
         >
           Effacer les scores fictifs
         </button>
       </div>
-      <div className="planning-lab__published-matches">
+      <p role="status">{shown.length} rencontre(s) affichée(s).</p>
+      {shown.length === 0 && (
+        <p>Aucune rencontre ne correspond à la sélection.</p>
+      )}
+      <div className="tournament-results-list lab-result-list">
         {shown.map((match) => {
           const rules = rulesByTournament.get(match.tournamentId);
           const score = scores[match.id];
+          const slot = slotsByMatch.get(match.id);
           return (
-            <article key={match.id}>
-              <small>{tournamentNames.get(match.tournamentId)}</small>
+            <article
+              key={match.id}
+              className="admin-card lab-result-card"
+              data-result-status={score ? "validated" : "missing"}
+              style={
+                {
+                  "--result-series": seriesColor(match.seriesId),
+                } as CSSProperties
+              }
+            >
+              <small className="lab-result-card__stage">
+                {tournamentNames.get(match.tournamentId)} ·{" "}
+                {seriesNames.get(match.seriesId) ?? "Série"}
+              </small>
+              <small>
+                {slot
+                  ? `${slot.date} · ${slot.startsAt.slice(0, 5)} · ${slot.resourceName}`
+                  : "Sans créneau"}
+              </small>
               <strong>
                 {teamLabels.get(match.teamAId)} /{" "}
                 {teamLabels.get(match.teamBId)}
