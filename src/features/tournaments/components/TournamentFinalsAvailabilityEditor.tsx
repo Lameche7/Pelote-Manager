@@ -128,14 +128,17 @@ export function TournamentFinalsAvailabilityEditor({
     }),
     [tournament, finalSlots],
   );
+  const selectedCount = new Set(
+    selected.filter((slot) => !blockedDays.has(slot.date)).map(key),
+  ).size;
   const minimumReached =
-    selected.filter((slot) => !blockedDays.has(slot.date)).length >=
-    tournament.minimumFinalsAvailabilitySlots;
+    selectedCount >= tournament.minimumFinalsAvailabilitySlots;
+  const editable = !["completed", "archived", "cancelled"].includes(tournament.status);
 
   async function save() {
     setError("");
     setSuccess("");
-    if (loadingBusy || !conflictsLoaded) return;
+    if (loadingBusy || !conflictsLoaded || !editable) return;
     if (!minimumReached) {
       setError(
         `Veuillez sélectionner au moins ${tournament.minimumFinalsAvailabilitySlots} créneaux de phase finale.`,
@@ -179,10 +182,15 @@ export function TournamentFinalsAvailabilityEditor({
         <strong>Équipe :</strong> {registration.teamLabel}
       </p>
       <p>
-        Les inscriptions sont closes, mais vous pouvez ajuster vos créneaux de
-        phase finale, notamment les mercredis. Vos disponibilités de poules,
-        votre équipe et vos résultats ne seront pas modifiés.
+        Vous pouvez modifier vos disponibilités pendant les phases finales.
+        Les créneaux des poules, les parties déjà programmées, votre équipe et
+        vos résultats ne sont pas modifiés automatiquement.
       </p>
+      <p role="status">
+        <strong>{selectedCount} / {tournament.minimumFinalsAvailabilitySlots} créneaux minimum</strong>
+        {minimumReached ? " — Minimum atteint." : ` — Encore ${tournament.minimumFinalsAvailabilitySlots - selectedCount} créneau(x) à sélectionner.`}
+      </p>
+      {!editable && <p>Ce tournoi est terminé ou annulé. Les disponibilités sont en lecture seule.</p>}
       {previouslySelectedBlocked && (
         <p role="status">
           Certaines dates déjà cochées sont désormais bloquées par une partie
@@ -194,7 +202,7 @@ export function TournamentFinalsAvailabilityEditor({
         tournament={finalGrid}
         variant="finals"
         value={selected}
-        disabled={saving || loadingBusy || !conflictsLoaded}
+        disabled={saving || loadingBusy || !conflictsLoaded || !editable}
         busyDates={[...blockedDays]}
         busyReasons={busyReasons}
         onChange={setSelected}
@@ -212,7 +220,7 @@ export function TournamentFinalsAvailabilityEditor({
       <button
         className="button button--primary"
         type="button"
-        disabled={saving || loadingBusy || !conflictsLoaded || !minimumReached}
+        disabled={saving || loadingBusy || !conflictsLoaded || !minimumReached || !editable}
         onClick={() => void save()}
       >
         {saving
