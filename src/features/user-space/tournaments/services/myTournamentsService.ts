@@ -12,6 +12,7 @@ const rows = (value: unknown): Row[] =>
   Array.isArray(value) ? (value as Row[]) : [];
 
 export type MyTournamentPlayer = {
+  nickname?: string;
   firstName: string;
   lastName: string;
   clubName: string;
@@ -98,6 +99,7 @@ export type MyTournamentOverview = {
 };
 
 const mapPlayer = (row: Row): MyTournamentPlayer => ({
+  nickname: String(row.nickname ?? ""),
   firstName: String(row.first_name ?? ""),
   lastName: String(row.last_name ?? ""),
   clubName: String(row.club_name ?? ""),
