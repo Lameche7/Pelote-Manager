@@ -83,7 +83,10 @@ export const adminTournamentAccountService = {
   async list(
     tournamentId: string,
     clubId?: string,
-  ): Promise<{ items: TournamentAccountAuditRow[]; coverage: TournamentAccountCoverage }> {
+  ): Promise<{
+    items: TournamentAccountAuditRow[];
+    coverage: TournamentAccountCoverage;
+  }> {
     const { data, error } = await supabase.rpc(
       "admin_list_tournament_account_audit_v3",
       {
@@ -99,11 +102,17 @@ export const adminTournamentAccountService = {
         ),
       );
     }
-    const payload = data as { items: unknown; coverage: TournamentAccountCoverage } | null;
+    const payload = data as {
+      items: unknown;
+      coverage: TournamentAccountCoverage;
+    } | null;
     if (!payload?.coverage || !Array.isArray(payload.items)) {
       throw new Error("Indicateurs de couverture indisponibles.");
     }
-    return { items: rows(payload.items).map(mapAuditRow), coverage: payload.coverage };
+    return {
+      items: rows(payload.items).map(mapAuditRow),
+      coverage: payload.coverage,
+    };
   },
 
   async searchCandidates(
