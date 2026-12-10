@@ -22,17 +22,20 @@ const access = {
   youtube_channel_id: "test-channel",
   connection_status: "connected",
 };
-const mock = (grant, calls, admin = false) => async (url, options) => {
-  calls.push(url);
-  assert.equal(options.headers.authorization, "Bearer test-user");
-  if (url.endsWith("/auth/v1/user")) return Response.json({ id: profileId });
-  if (url.endsWith("/admin_get_club_live_settings"))
-    return admin
-      ? Response.json({ ...access, can_connect_google: true })
-      : Response.json({}, { status: 403 });
-  if (url.endsWith("/get_my_live_broadcaster_access")) return Response.json(grant);
-  throw new Error("Unexpected request");
-};
+const mock =
+  (grant, calls, admin = false) =>
+  async (url, options) => {
+    calls.push(url);
+    assert.equal(options.headers.authorization, "Bearer test-user");
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: profileId });
+    if (url.endsWith("/admin_get_club_live_settings"))
+      return admin
+        ? Response.json({ ...access, can_connect_google: true })
+        : Response.json({}, { status: 403 });
+    if (url.endsWith("/get_my_live_broadcaster_access"))
+      return Response.json(grant);
+    throw new Error("Unexpected request");
+  };
 
 test("An explicit broadcaster grant authorizes only the live operator, not Google settings", async () => {
   const calls = [];
@@ -42,12 +45,18 @@ test("An explicit broadcaster grant authorizes only the live operator, not Googl
   assert.equal(result.delegated, true);
   assert.equal(result.canConnectGoogle, false);
   assert.equal(calls.length, 3);
-  await assert.rejects(verifiedLiveClubAdmin(request, env, fetchMock), { status: 403 });
+  await assert.rejects(verifiedLiveClubAdmin(request, env, fetchMock), {
+    status: 403,
+  });
 });
 
 test("Existing administrators do not depend on the delegation migration", async () => {
   const calls = [];
-  const result = await verifiedLiveBroadcaster(request, env, mock(null, calls, true));
+  const result = await verifiedLiveBroadcaster(
+    request,
+    env,
+    mock(null, calls, true),
+  );
   assert.equal(result.delegated, false);
   assert.equal(result.canConnectGoogle, true);
   assert.equal(calls.length, 2);
@@ -59,14 +68,30 @@ test("Missing, expired, wrong-club or disconnected grant fails closed", async ()
     { ...access, club_id: videoId },
     { ...access, connection_status: "awaiting_google_authorization" },
   ]) {
-    await assert.rejects(verifiedLiveBroadcaster(request, env, mock(grant, [])), { status: 403 });
+    await assert.rejects(
+      verifiedLiveBroadcaster(request, env, mock(grant, [])),
+      { status: 403 },
+    );
   }
-  await assert.rejects(verifiedLiveBroadcaster(request, { ...env, PILOTOKI_MEDIA_ENABLED: "false" }, mock(access, [])), { status: 403 });
-  await assert.rejects(verifiedLiveBroadcaster({ headers: {} }, env, mock(access, [])), { status: 401 });
+  await assert.rejects(
+    verifiedLiveBroadcaster(
+      request,
+      { ...env, PILOTOKI_MEDIA_ENABLED: "false" },
+      mock(access, []),
+    ),
+    { status: 403 },
+  );
+  await assert.rejects(
+    verifiedLiveBroadcaster({ headers: {} }, env, mock(access, [])),
+    { status: 401 },
+  );
 });
 
 test("Delegated camera commands cannot access unlinked videos or another club", async () => {
-  for (const rows of [[], [{ id: videoId, status: "scheduled", source_id: null }]]) {
+  for (const rows of [
+    [],
+    [{ id: videoId, status: "scheduled", source_id: null }],
+  ]) {
     const calls = [];
     const auth = mock(access, calls);
     const fetchMock = async (url, options) => {
@@ -77,7 +102,14 @@ test("Delegated camera commands cannot access unlinked videos or another club", 
       return auth(url, options);
     };
     await assert.rejects(
-      handleMediaAction({ ...request, body: { action: "mediamtx_reserve", videoId, confirmed: true } }, env, fetchMock),
+      handleMediaAction(
+        {
+          ...request,
+          body: { action: "mediamtx_reserve", videoId, confirmed: true },
+        },
+        env,
+        fetchMock,
+      ),
       { status: rows.length ? 403 : 404 },
     );
   }
