@@ -5,7 +5,7 @@ import {
   storePreparedVideo,
   synchronizeClubVideos,
   validateBroadcastInput,
-  verifiedLiveClubAdmin,
+  verifiedLiveBroadcaster,
   youtubeCreateBroadcast,
 } from "./_live-youtube-broadcast.mjs";
 import { jsonError, LiveAuthError } from "./_live-google-shared.mjs";
@@ -36,7 +36,7 @@ export default async function handler(request, response) {
     }
     // Club identity and permissions always come from the authenticated session.
     if (request.method === "GET") {
-      const { clubId, channelId } = await verifiedLiveClubAdmin(
+      const { clubId, channelId } = await verifiedLiveBroadcaster(
         request,
         process.env,
       );
@@ -51,7 +51,7 @@ export default async function handler(request, response) {
       return response.status(200).json({ videos, syncWarning });
     }
     if (request.body?.action === "recover_missing") {
-      const { clubId, channelId } = await verifiedLiveClubAdmin(
+      const { clubId, channelId } = await verifiedLiveBroadcaster(
         request,
         process.env,
       );
@@ -64,7 +64,7 @@ export default async function handler(request, response) {
       return response.status(200).json(result);
     }
     if (request.body?.action === "resolve_slot") {
-      const { clubId } = await verifiedLiveClubAdmin(request, process.env);
+      const { clubId } = await verifiedLiveBroadcaster(request, process.env);
       const selection = await resolveVerifiedLiveSlot(
         process.env,
         request,
@@ -76,10 +76,12 @@ export default async function handler(request, response) {
     }
     // No side effect on YouTube before validating both the request and club permissions.
     const input = validateBroadcastInput(request.body);
-    const { clubId, channelId } = await verifiedLiveClubAdmin(
+    const { clubId, channelId, delegated } = await verifiedLiveBroadcaster(
       request,
       process.env,
     );
+    if (delegated && !request.body?.calendarSlot)
+      throw new LiveAuthError(403, "Sélectionnez une partie dans le calendrier.");
     if (request.body?.calendarSlot) {
       const match = await resolveVerifiedLiveSlot(
         process.env,
