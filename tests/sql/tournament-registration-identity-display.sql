@@ -101,7 +101,7 @@ insert into public.profiles values
  ('40000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','Alain','Auteur','actor@example.test'),
  ('40000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000003','Jean','Dupré','network@example.test'),
  ('40000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000004','30000000-0000-4000-8000-000000000004','Jean','Dupré','unconfirmed@example.test'),
- ('40000000-0000-4000-8000-000000000005',null,null,'Jean','Dupré','unrelated@example.test');
+ ('40000000-0000-4000-8000-000000000005',null,null,'Camille','Indépendant','unrelated@example.test');
 insert into auth.users select id,email,case when id='40000000-0000-4000-8000-000000000004' then null else now() end from public.profiles;
 insert into public.tournaments values
  ('50000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','external','2027-01-01','2027-01-31',true),
@@ -145,6 +145,10 @@ begin
     or candidate ? 'email' or candidate ? 'phone' or (candidate->>'has_email')::boolean
     or jsonb_array_length(public.search_tournament_partner_candidates(tournament_id,'dupre je')) <> 1
   then raise exception 'Network search/privacy failed: %',candidate; end if;
+  candidate := public.search_tournament_partner_candidates(tournament_id,'indep ca')->0;
+  if candidate->>'profile_id' is distinct from '40000000-0000-4000-8000-000000000005'
+    or candidate->>'club_name' <> '' or candidate->>'member_id' is not null
+  then raise exception 'Confirmed independent account not found: %',candidate; end if;
   if public.search_tournament_partner_candidates(tournament_id,'alain') <> '[]'::jsonb
     or public.search_tournament_partner_candidates('50000000-0000-4000-8000-000000000002','dupre') <> '[]'::jsonb
     or public.search_tournament_partner_candidates('50000000-0000-4000-8000-000000000003','dupre') <> '[]'::jsonb
@@ -153,6 +157,14 @@ begin
   begin
     perform public.search_tournament_partner_candidates(tournament_id,'dupre');
     raise exception 'Registration access code bypassed';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.tournament_registration_busy_dates_v2(tournament_id,null,'40000000-0000-4000-8000-000000000003','network@example.test');
+    raise exception 'Protected busy dates disclosed';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.save_my_tournament_registration_v5(tournament_id,draft);
+    raise exception 'Protected registration accepted';
   exception when insufficient_privilege then null; end;
   perform set_config('fixture.access_denied','no',true);
   if exists(select 1 from public.tournament_registration_busy_dates_v2(tournament_id,null,'40000000-0000-4000-8000-000000000003','wrong@example.test'))
