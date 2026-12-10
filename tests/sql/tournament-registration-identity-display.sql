@@ -179,3 +179,108 @@ begin
   then raise exception 'True identity/alias/account separation failed: %',actual; end if;
 end $$;
 reset role;
+
+-- Exercise the actual final-stage edit RPC, using independent fixtures.
+alter table public.tournaments add column status text not null default 'in_progress';
+alter table public.tournaments add column finals_starts_on date;
+alter table public.tournaments add column finals_ends_on date;
+alter table public.tournaments add column minimum_finals_availability_slots integer not null default 2;
+alter table public.tournament_teams add column registered_at timestamptz not null default now();
+alter table public.tournament_team_availability_slots add column tournament_id uuid;
+alter table public.tournament_team_availability_slots add column starts_at time;
+alter table public.tournament_team_availability_slots add column ends_at time;
+alter table public.tournament_team_availability_slots
+  add unique(team_id,play_date,starts_at,ends_at);
+create table public.tournament_audit_log(tournament_id uuid,action text,payload jsonb,created_by uuid);
+create table public.fixture_slots(tournament_id uuid,phase text,play_date date,starts_at time,ends_at time);
+create function public.tournament_generated_slots(target_tournament_id uuid)
+returns table(phase text,play_date date,starts_at time,ends_at time) language sql stable as $$
+  select s.phase,s.play_date,s.starts_at,s.ends_at from public.fixture_slots s where s.tournament_id=target_tournament_id
+$$;
+create function public.tournament_team_busy_dates_for_team(target_tournament_id uuid,target_team_id uuid)
+returns table(play_date date,source_title text) language sql stable as $$
+  select '2027-01-15'::date,'Autre tournoi'::text
+$$;
+create function public.assert_tournament_team_finals_availability(target_team_id uuid)
+returns void language plpgsql stable as $$
+begin
+  if (select count(*) from public.tournament_team_availability_slots a
+      join public.fixture_slots s on s.tournament_id=a.tournament_id
+        and s.play_date=a.play_date and s.starts_at=a.starts_at and s.ends_at=a.ends_at
+      where a.team_id=target_team_id and s.phase='finals') < 2
+  then raise exception 'Minimum not reached' using errcode='22023'; end if;
+end $$;
+update public.tournaments set finals_starts_on='2027-01-10',finals_ends_on='2027-01-31',
+  is_open=false where id='50000000-0000-4000-8000-000000000001';
+insert into public.fixture_slots values
+  ('50000000-0000-4000-8000-000000000001','pools','2027-01-09','18:00','19:00'),
+  ('50000000-0000-4000-8000-000000000001','finals','2027-01-12','18:00','19:00'),
+  ('50000000-0000-4000-8000-000000000001','finals','2027-01-13','18:00','19:00'),
+  ('50000000-0000-4000-8000-000000000001','finals','2027-01-14','18:00','19:00'),
+  ('50000000-0000-4000-8000-000000000001','finals','2027-01-15','18:00','19:00');
+insert into public.tournament_team_availability_slots(team_id,tournament_id,play_date,starts_at,ends_at)
+  select t.id,t.tournament_id,'2027-01-09','18:00','19:00' from public.tournament_teams t
+  where t.tournament_id='50000000-0000-4000-8000-000000000001';
+create function public.fixture_team_id() returns uuid language sql stable security definer set search_path='' as $$
+  select t.id from public.tournament_teams t where t.tournament_id='50000000-0000-4000-8000-000000000001' and t.submitted_by='40000000-0000-4000-8000-000000000001'
+$$;
+\ir ../../supabase/migrations/20261210132500_tournament_finals_availability_edit_guard.sql
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000003',false);
+do $$
+declare
+  tid uuid := public.fixture_team_id();
+  tournament_id uuid := '50000000-0000-4000-8000-000000000001';
+  a jsonb := '{"date":"2027-01-12","starts_at":"18:00","ends_at":"19:00"}';
+  b jsonb := '{"date":"2027-01-13","starts_at":"18:00","ends_at":"19:00"}';
+  c jsonb := '{"date":"2027-01-14","starts_at":"18:00","ends_at":"19:00"}';
+  duplicate jsonb := '{"date":"2027-01-12","starts_at":"18:00:00","ends_at":"19:00:00"}';
+  busy jsonb := '{"date":"2027-01-15","starts_at":"18:00","ends_at":"19:00"}';
+  pool jsonb := '{"date":"2027-01-09","starts_at":"18:00","ends_at":"19:00"}';
+begin
+  -- A linked partner can edit during finals, exactly at the minimum.
+  perform public.update_my_tournament_team_finals_availability(tournament_id,tid,jsonb_build_array(a,b));
+  begin
+    perform public.update_my_tournament_team_finals_availability(tournament_id,tid,jsonb_build_array(a));
+    raise exception 'Below minimum accepted';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.update_my_tournament_team_finals_availability(tournament_id,tid,jsonb_build_array(a,duplicate,b));
+    raise exception 'Equivalent typed slot duplicated';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.update_my_tournament_team_finals_availability(tournament_id,tid,jsonb_build_array(a,b,busy));
+    raise exception 'Conflict accepted';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.update_my_tournament_team_finals_availability(tournament_id,tid,jsonb_build_array(a,pool));
+    raise exception 'Pool slot accepted in finals';
+  exception when invalid_parameter_value then null; end;
+  perform public.update_my_tournament_team_finals_availability(tournament_id,tid,jsonb_build_array(a,b,c));
+end $$;
+select set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000005',false);
+do $$ begin
+  begin
+    perform public.update_my_tournament_team_finals_availability('50000000-0000-4000-8000-000000000001',public.fixture_team_id(),'[]'::jsonb);
+    raise exception 'Unrelated actor accepted';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$ begin
+  if (select count(*) from public.tournament_team_availability_slots a where a.team_id=public.fixture_team_id()) <> 4
+    or not exists(select 1 from public.tournament_team_availability_slots a where a.team_id=public.fixture_team_id() and a.play_date='2027-01-09')
+    or (select count(*) from public.tournament_audit_log) <> 2
+  then raise exception 'Pool availability changed or invalid update committed'; end if;
+end $$;
+update public.tournaments set status='completed' where id='50000000-0000-4000-8000-000000000001';
+set role authenticated;
+select set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000001',false);
+do $$ begin
+  begin
+    perform public.update_my_tournament_team_finals_availability('50000000-0000-4000-8000-000000000001',public.fixture_team_id(),
+      '[{"date":"2027-01-12","starts_at":"18:00","ends_at":"19:00"},{"date":"2027-01-13","starts_at":"18:00","ends_at":"19:00"}]'::jsonb);
+    raise exception 'Completed tournament accepted';
+  exception when invalid_parameter_value then null; end;
+end $$;
+reset role;
