@@ -114,7 +114,10 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
     true,
   );
   if (delegated && !video.source_id)
-    throw new LiveAuthError(403, "Seules les parties du calendrier sont autorisées.");
+    throw new LiveAuthError(
+      403,
+      "Seules les parties du calendrier sont autorisées.",
+    );
   const control = (command, extra = {}) =>
     mediaControl(env, command, clubId, video.id, extra, fetchImpl);
   if (action === "mediamtx_status") return control("status");
