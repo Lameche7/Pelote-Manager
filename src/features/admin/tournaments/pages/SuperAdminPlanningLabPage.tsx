@@ -1621,7 +1621,9 @@ export function SuperAdminPlanningLabPage({
                               ?.players.map((player, index) => (
                                 <span key={index}>
                                   {index > 0 ? " / " : ""}
-                                  {player.nickname?.trim() || `${player.firstName} ${player.lastName}`} (
+                                  {player.nickname?.trim() ||
+                                    `${player.firstName} ${player.lastName}`}{" "}
+                                  (
                                   {displayPoolClubName(player.clubName) ||
                                     "Sans club renseigné"}
                                   )
