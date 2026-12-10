@@ -44,7 +44,8 @@ function fixture({
     calls.push({ url: value, method, body: options.body });
     if (value.includes("/rest/v1/pilotoki_live_videos?") && method === "GET") {
       const params = new URL(value).searchParams;
-      if (params.get("select") === "id,club_id,youtube_video_id,title,status")
+      if (params.get("select") ===
+        "id,club_id,youtube_video_id,title,status,source_id")
         return response([
           {
             id: videoId,
@@ -52,6 +53,7 @@ function fixture({
             youtube_video_id: oldYoutubeId,
             title: "Partie de championnat",
             status: "scheduled",
+            source_id: matchId,
           },
         ]);
       return response(matchCorrect ? [{ id: videoId }] : []);
