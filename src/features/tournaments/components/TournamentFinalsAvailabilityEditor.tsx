@@ -133,7 +133,9 @@ export function TournamentFinalsAvailabilityEditor({
   ).size;
   const minimumReached =
     selectedCount >= tournament.minimumFinalsAvailabilitySlots;
-  const editable = !["completed", "archived", "cancelled"].includes(tournament.status);
+  const editable = !["completed", "archived", "cancelled"].includes(
+    tournament.status,
+  );
 
   async function save() {
     setError("");
@@ -182,15 +184,25 @@ export function TournamentFinalsAvailabilityEditor({
         <strong>Équipe :</strong> {registration.teamLabel}
       </p>
       <p>
-        Vous pouvez modifier vos disponibilités pendant les phases finales.
-        Les créneaux des poules, les parties déjà programmées, votre équipe et
-        vos résultats ne sont pas modifiés automatiquement.
+        Vous pouvez modifier vos disponibilités pendant les phases finales. Les
+        créneaux des poules, les parties déjà programmées, votre équipe et vos
+        résultats ne sont pas modifiés automatiquement.
       </p>
       <p role="status">
-        <strong>{selectedCount} / {tournament.minimumFinalsAvailabilitySlots} créneaux minimum</strong>
-        {minimumReached ? " — Minimum atteint." : ` — Encore ${tournament.minimumFinalsAvailabilitySlots - selectedCount} créneau(x) à sélectionner.`}
+        <strong>
+          {selectedCount} / {tournament.minimumFinalsAvailabilitySlots} créneaux
+          minimum
+        </strong>
+        {minimumReached
+          ? " — Minimum atteint."
+          : ` — Encore ${tournament.minimumFinalsAvailabilitySlots - selectedCount} créneau(x) à sélectionner.`}
       </p>
-      {!editable && <p>Ce tournoi est terminé ou annulé. Les disponibilités sont en lecture seule.</p>}
+      {!editable && (
+        <p>
+          Ce tournoi est terminé ou annulé. Les disponibilités sont en lecture
+          seule.
+        </p>
+      )}
       {previouslySelectedBlocked && (
         <p role="status">
           Certaines dates déjà cochées sont désormais bloquées par une partie
@@ -220,7 +232,13 @@ export function TournamentFinalsAvailabilityEditor({
       <button
         className="button button--primary"
         type="button"
-        disabled={saving || loadingBusy || !conflictsLoaded || !minimumReached || !editable}
+        disabled={
+          saving ||
+          loadingBusy ||
+          !conflictsLoaded ||
+          !minimumReached ||
+          !editable
+        }
         onClick={() => void save()}
       >
         {saving
