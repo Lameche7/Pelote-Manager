@@ -55,7 +55,9 @@ export function PilotokiLiveMatchLaunchPage() {
             access?.club_id !== clubId ||
             import.meta.env.VITE_PILOTOKI_MEDIA_ENABLED !== "true"
           )
-            throw new Error("La diffusion n'est pas autorisée pour ce club. Vérifiez vos droits.");
+            throw new Error(
+              "La diffusion n'est pas autorisée pour ce club. Vérifiez vos droits.",
+            );
           if (active) setDelegated(true);
         }
         if (!hasCalendarSlot)
@@ -254,7 +256,9 @@ export function PilotokiLiveMatchLaunchPage() {
               disabled={preparing || !consent || !authorized}
               onClick={() => void start(true)}
             >
-              {delegated ? "Diffuser la partie" : "Diffuser avec MediaMTX (test)"}
+              {delegated
+                ? "Diffuser la partie"
+                : "Diffuser avec MediaMTX (test)"}
             </button>
           )}
           {error && <p role="alert">{error}</p>}
