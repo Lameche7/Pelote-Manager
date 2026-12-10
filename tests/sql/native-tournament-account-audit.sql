@@ -387,3 +387,49 @@ do $$ begin
   then raise exception 'Optimized audit changed results'; end if;
 end $$;
 drop table audit_before_optimization;
+
+-- A partner may own two accounts, with their secondary email stored on the
+-- other player's row. Exclude both confirmed and unconfirmed partner accounts
+-- from suggestions and reject explicit manual linking to the wrong player.
+\ir ../../supabase/migrations/20261210161000_exclude_partner_duplicate_accounts.sql
+insert into public.tournaments values (public.fixture_id(23),public.fixture_id(10));
+insert into public.tournament_series values (public.fixture_id(33),public.fixture_id(23),'Partenaires');
+insert into public.profiles values
+  (public.fixture_id(114),'primary@example.test','Christian','Partenaire','Christian',null),
+  (public.fixture_id(115),'secondary@example.test','Christian','Partenaire','Christian 2',null),
+  (public.fixture_id(116),'realplayer@example.test','Stef','Joueur','Stef',null);
+insert into auth.users select id,email,case when id<>public.fixture_id(115) then now() end
+  from public.profiles where id in (public.fixture_id(114),public.fixture_id(115),public.fixture_id(116));
+insert into public.tournament_teams values
+  (public.fixture_id(70),public.fixture_id(23),public.fixture_id(33),'accepted',public.fixture_id(114));
+insert into public.tournament_team_players(id,team_id,tournament_id,first_name,last_name,email,role,display_order) values
+  (public.fixture_id(71),public.fixture_id(70),public.fixture_id(23),'Stef','Joueur','secondary@example.test','front',0),
+  (public.fixture_id(72),public.fixture_id(70),public.fixture_id(23),'Christian','Partenaire','primary@example.test','back',1);
+set role authenticated;
+select set_config('request.jwt.claim.sub',public.fixture_id(1)::text,false);
+do $$
+declare audit jsonb; candidates jsonb;
+begin
+  candidates:=public.admin_search_native_tournament_account_candidates(public.fixture_id(23),public.fixture_id(71),public.fixture_id(10),'');
+  if jsonb_array_length(candidates)<>1 or candidates->0->>'id'<>public.fixture_id(116)::text
+  then raise exception 'Wrong partner proposed or correct player excluded %',candidates; end if;
+  audit:=public.admin_list_tournament_account_audit_v3(public.fixture_id(23),public.fixture_id(10));
+  if audit->'coverage'->>'coveredTeams'<>'1' or audit->'coverage'->>'needsLink'<>'1'
+  then raise exception 'Partner exclusion changed team coverage or priority %',audit; end if;
+end $$;
+reset role;
+update auth.users set email_confirmed_at=now() where id=public.fixture_id(115);
+set role authenticated;
+select set_config('request.jwt.claim.sub',public.fixture_id(1)::text,false);
+do $$ begin
+  if jsonb_array_length(public.admin_search_native_tournament_account_candidates(public.fixture_id(23),public.fixture_id(71),public.fixture_id(10),'secondary@example.test'))<>0
+  then raise exception 'Confirmed duplicate partner suggested'; end if;
+  begin
+    perform public.admin_link_native_tournament_account(public.fixture_id(23),public.fixture_id(71),public.fixture_id(115),public.fixture_id(10));
+    raise exception 'Confirmed duplicate partner linked to wrong player';
+  exception when invalid_parameter_value then null; end;
+  perform public.admin_link_native_tournament_account(public.fixture_id(23),public.fixture_id(71),public.fixture_id(116),public.fixture_id(10));
+  if public.admin_list_tournament_account_audit_v3(public.fixture_id(23),public.fixture_id(10))->'coverage'->>'coveredParticipations'<>'2'
+  then raise exception 'Correct player link failed'; end if;
+end $$;
+reset role;
