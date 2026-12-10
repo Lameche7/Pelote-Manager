@@ -87,6 +87,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   normalized_search text := public.normalize_member_identity(coalesce(search_text, ''));
+  search_parts text[];
 begin
   if auth.uid() is null then raise exception 'Authentication required' using errcode = '42501'; end if;
   if char_length(normalized_search) < 2 or char_length(normalized_search) > 100 then
@@ -103,6 +104,12 @@ begin
   ) then
     perform pilotoki_private.require_tournament_registration_access(target_tournament_id);
   end if;
+  select coalesce(array_agg(part), '{}'::text[]) into search_parts
+  from (
+    select public.normalize_member_identity(token) as part
+    from regexp_split_to_table(btrim(coalesce(search_text, '')), '[[:space:]]+') token
+  ) tokens
+  where part <> '';
   return coalesce((
     select jsonb_agg(to_jsonb(candidate) order by candidate.rank, candidate.last_name, candidate.first_name, candidate.candidate_id)
     from (
@@ -114,6 +121,11 @@ begin
       from pilotoki_private.tournament_partner_candidates(target_tournament_id) c
       where strpos(public.normalize_member_identity(concat_ws(' ', c.first_name, c.last_name)), normalized_search) > 0
          or strpos(public.normalize_member_identity(concat_ws(' ', c.last_name, c.first_name)), normalized_search) > 0
+         or (cardinality(search_parts) > 1 and not exists (
+           select 1 from unnest(search_parts) part
+           where strpos(public.normalize_member_identity(c.first_name), part) = 0
+             and strpos(public.normalize_member_identity(c.last_name), part) = 0
+         ))
       order by rank, c.last_name, c.first_name, c.candidate_id
       limit 15
     ) candidate
