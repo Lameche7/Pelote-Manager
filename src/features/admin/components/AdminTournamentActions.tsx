@@ -5,6 +5,10 @@ import { ROUTES } from "@/shared/config";
 import { adminTournamentRescheduleService } from "@/features/admin/tournaments/services/adminTournamentRescheduleService";
 import { tournamentResultsAdminService } from "@/features/admin/tournaments/services/tournamentResultsAdminService";
 import { adminTournamentUnprogrammedService } from "@/features/admin/tournaments/services/adminTournamentUnprogrammedService";
+import {
+  pendingTournamentResults,
+  pendingTournamentResultsLink,
+} from "@/features/admin/tournaments/domain/pendingTournamentResults";
 
 export function AdminTournamentActions({
   clubId,
@@ -37,30 +41,7 @@ export function AdminTournamentActions({
     ])
       .then(([workspaces, unprogrammed]) => {
         if (!active) return;
-        setResults(
-          workspaces
-            .map((workspace) => {
-              const pending = new Set(
-                workspace.matches
-                  .filter((match) => match.result?.status === "pending_validation")
-                  .map((match) => match.id),
-              );
-              for (const match of unprogrammed) {
-                if (
-                  match.tournamentId === workspace.id &&
-                  match.result?.status === "pending_validation"
-                ) {
-                  pending.add(match.matchId);
-                }
-              }
-              return {
-                id: workspace.id,
-                name: workspace.name,
-                count: pending.size,
-              };
-            })
-            .filter((item) => item.count > 0),
-        );
+        setResults(pendingTournamentResults(workspaces, unprogrammed));
       })
       .catch(() => {
         if (active) setResultsFailed(true);
@@ -108,26 +89,25 @@ export function AdminTournamentActions({
       ) : (
         results.length > 0 && (
           <div className="admin-dashboard__action-list">
-            {results.map((item) => {
-              const base = linkTo(ROUTES.adminTournamentResults);
-              const params = new URLSearchParams({
-                tournament: item.id,
-                view: "pending",
-              });
-              return (
-                <Link
-                  key={item.id}
-                  to={base + (base.includes("?") ? "&" : "?") + params.toString()}
-                >
-                  <strong>{item.count}</strong>
-                  <span>
-                    {item.count === 1 ? "Résultat à valider" : "Résultats à valider"}
-                    {" · "}{item.name}
-                  </span>
-                  <ChevronRight aria-hidden="true" size={18} />
-                </Link>
-              );
-            })}
+            {results.map((item) => (
+              <Link
+                key={item.id}
+                to={pendingTournamentResultsLink(
+                  linkTo(ROUTES.adminTournamentResults),
+                  item.id,
+                )}
+              >
+                <strong>{item.count}</strong>
+                <span>
+                  {item.count === 1
+                    ? "Résultat à valider"
+                    : "Résultats à valider"}
+                  {" · "}
+                  {item.name}
+                </span>
+                <ChevronRight aria-hidden="true" size={18} />
+              </Link>
+            ))}
           </div>
         )
       )}
@@ -137,10 +117,9 @@ export function AdminTournamentActions({
         <p role="status">Chargement des demandes…</p>
       ) : (
         <div className="admin-dashboard__action-list">
-          {counts.approved === 0 && counts.pending === 0 &&
-            results?.length === 0 && (
-              <p>Aucune action en attente.</p>
-            )}
+          {counts.approved === 0 &&
+            counts.pending === 0 &&
+            results?.length === 0 && <p>Aucune action en attente.</p>}
           {counts.approved > 0 && (
             <Link to={linkTo(ROUTES.adminTournamentReschedules)}>
               <strong>{counts.approved}</strong>
