@@ -14,6 +14,22 @@ const rows = (value: unknown): Row[] =>
 
 const knownErrors: Record<string, string> = {
   Forbidden: "Vous n’avez pas le droit de gérer cette phase finale.",
+  "Tournoi introuvable dans ce club": "Tournoi introuvable dans ce club.",
+  "Série introuvable": "La série sélectionnée n’est plus disponible.",
+  "Rencontre incomplète ou terminée":
+    "La rencontre est incomplète ou son résultat est déjà validé.",
+  "Rencontre non préprogrammée manuellement":
+    "Préprogrammez manuellement la rencontre avant de la publier.",
+  "Terrain non autorisé pour le tournoi":
+    "Le terrain sélectionné n’est pas autorisé pour ce tournoi.",
+  "Horaire de rencontre invalide ou passé":
+    "Choisissez un créneau valide situé dans le futur.",
+  "Créneau déjà occupé dans le calendrier":
+    "Ce créneau est déjà occupé dans le calendrier.",
+  "Créneau déjà affecté à une autre rencontre":
+    "Ce créneau est déjà affecté à une autre rencontre.",
+  "Ordre sportif des rencontres non respecté":
+    "Ordre sportif non respecté : vérifiez les créneaux des tours précédents ou suivants.",
   "Tournament not found": "Tournoi introuvable.",
   "Tournament pools are not in progress or completed":
     "La phase finale ne peut être préparée qu’après publication du planning des poules.",
