@@ -81,7 +81,10 @@ export default async function handler(request, response) {
       process.env,
     );
     if (delegated && !request.body?.calendarSlot)
-      throw new LiveAuthError(403, "Sélectionnez une partie dans le calendrier.");
+      throw new LiveAuthError(
+        403,
+        "Sélectionnez une partie dans le calendrier.",
+      );
     if (request.body?.calendarSlot) {
       const match = await resolveVerifiedLiveSlot(
         process.env,
