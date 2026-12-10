@@ -36,6 +36,7 @@ import {
 import {
   googleAccessToken,
   verifiedLiveClubAdmin,
+  verifiedLiveBroadcaster,
   synchronizeClubVideos,
 } from "./_live-youtube-broadcast.mjs";
 import {
@@ -209,10 +210,18 @@ export default async function handler(request, response) {
         .json(await upstreamConnectionStatus(process.env));
     }
     const videoId = request.body?.videoId;
-    const { clubId, channelId, canConnectGoogle } = await verifiedLiveClubAdmin(
-      request,
-      process.env,
-    );
+    const mediaPrepare = request.body?.action === "mediamtx_prepare";
+    const { clubId, channelId, canConnectGoogle, delegated } = mediaPrepare
+      ? await verifiedLiveBroadcaster(request, process.env)
+      : await verifiedLiveClubAdmin(request, process.env);
+    if (
+      mediaPrepare &&
+      (process.env.PILOTOKI_MEDIA_ENABLED !== "true" ||
+        process.env.PILOTOKI_MEDIA_PILOT_CLUB_ID !== clubId ||
+        (!canConnectGoogle && !delegated) ||
+        request.body?.confirmed !== true)
+    )
+      throw new LiveAuthError(403, "Préparation MediaMTX non autorisée.");
     if (request.body?.action === "reuse_upstream") {
       if (!canConnectGoogle)
         throw new LiveAuthError(403, "Régie réservée au club pilote.");
@@ -339,6 +348,8 @@ export default async function handler(request, response) {
       return response.status(200).json({ binding: result });
     }
     const video = await getClubVideo(process.env, clubId, videoId);
+    if (delegated && !video.source_id)
+      throw new LiveAuthError(403, "Seules les parties du calendrier sont autorisées.");
     if (await existingIngest(process.env, video.id)) {
       return response.status(200).json({
         status: "configured",
