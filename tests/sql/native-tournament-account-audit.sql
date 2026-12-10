@@ -168,3 +168,115 @@ do $$ begin
     or public.get_my_tournament_registration_v4(public.fixture_id(20))#>>'{players,1,email}' <> 'new@example.test'
   then raise exception 'Manual linkage would block a subsequent registration edit'; end if;
 end $$;
+
+
+-- Coverage uses the real production team-access predicate, not a mock
+-- that treats a name match as permission.
+CREATE OR REPLACE FUNCTION public.tournament_profile_is_linked_to_team(target_team_id uuid, target_profile_id uuid DEFAULT auth.uid())
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with actor as (
+    select profile.id, profile.email
+    from public.profiles as profile
+    where profile.id = target_profile_id
+  )
+  select exists (
+    select 1
+    from public.tournament_teams as team
+    join public.tournaments as tournament on tournament.id = team.tournament_id
+    cross join actor
+    where team.id = target_team_id
+      and team.status in ('pending', 'accepted')
+      and (
+        team.submitted_by = actor.id
+        or exists (
+          select 1
+          from public.tournament_team_players as player
+          left join public.tournament_external_player_identities as identity
+            on identity.id = player.external_identity_id
+          where player.team_id = team.id
+            and (
+              (
+                player.member_id is not null
+                and player.member_id = public.profile_club_member_id(
+                  actor.id,
+                  tournament.club_id
+                )
+              )
+              or (
+                identity.status = 'verified'
+                and identity.profile_id = actor.id
+              )
+              or (
+                player.external_identity_id is null
+                and nullif(btrim(actor.email), '') is not null
+                and nullif(btrim(player.email), '') is not null
+                and lower(btrim(player.email)) = lower(btrim(actor.email))
+              )
+            )
+        )
+      )
+  );
+$function$;
+\ir ../../supabase/migrations/20261210152000_tournament_account_coverage.sql
+
+insert into public.profiles values
+  (public.fixture_id(106),'partner@example.test','Nicolas','Exemple','Nicolas',null),
+  (public.fixture_id(107),'own@example.test','Christophe','Exemple','Christophe',null);
+insert into auth.users select id,email,now() from public.profiles where id in (public.fixture_id(106),public.fixture_id(107));
+insert into public.tournament_teams values
+  (public.fixture_id(45),public.fixture_id(20),public.fixture_id(30),'accepted',public.fixture_id(106));
+insert into public.tournament_team_players(id,team_id,tournament_id,first_name,last_name,email,role,display_order) values
+  (public.fixture_id(58),public.fixture_id(45),public.fixture_id(20),'Nicolas','Exemple','partner@example.test','front',0),
+  (public.fixture_id(59),public.fixture_id(45),public.fixture_id(20),'Christophe','Exemple','partner@example.test','back',1);
+
+do $$ begin
+  if has_function_privilege('anon','public.admin_list_tournament_account_audit_v3(uuid,uuid)','execute')
+    or has_function_privilege('authenticated','pilotoki_private.native_tournament_account_candidates(uuid,uuid,uuid)','execute')
+  then raise exception 'Coverage exposes unauthorized functions'; end if;
+end $$;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub',public.fixture_id(1)::text,false);
+do $$
+declare
+  audit jsonb;
+  candidate jsonb;
+  stats jsonb;
+begin
+  audit:=public.admin_list_tournament_account_audit_v3(public.fixture_id(20),public.fixture_id(10));
+  stats:=audit->'coverage';
+  if stats->>'totalTeams'<>'4' or stats->>'coveredTeams'<>'3'
+    or stats->>'totalParticipations'<>'8' or stats->>'coveredParticipations'<>'4'
+    or stats->>'needsLink'<>'2'
+  then raise exception 'Incorrect coverage %',stats; end if;
+  select a into candidate from jsonb_array_elements(audit->'items') a
+    where a->>'playerId'=public.fixture_id(59)::text;
+  if candidate->>'sharedEmail'<>'true' or candidate->>'needsLink'<>'true'
+    or candidate->'candidates'->0->>'id'<>public.fixture_id(107)::text
+    or jsonb_array_length(candidate->'candidates')<>1
+  then raise exception 'Partner account was suggested or exact identity missing %',candidate; end if;
+  begin
+    perform public.admin_link_native_tournament_account(public.fixture_id(20),public.fixture_id(59),public.fixture_id(106),public.fixture_id(10));
+    raise exception 'Incorrect partner link allowed';
+  exception when invalid_parameter_value then null; end;
+  perform public.admin_link_native_tournament_account(public.fixture_id(20),public.fixture_id(59),public.fixture_id(107),public.fixture_id(10));
+  stats:=public.admin_list_tournament_account_audit_v3(public.fixture_id(20),public.fixture_id(10))->'coverage';
+  if stats->>'coveredTeams'<>'3' or stats->>'coveredParticipations'<>'5' or stats->>'needsLink'<>'1'
+  then raise exception 'Coverage not updated after explicit link %',stats; end if;
+  begin
+    perform public.admin_list_tournament_account_audit_v3(public.fixture_id(21),public.fixture_id(10));
+    raise exception 'Other club coverage visible';
+  exception when sqlstate 'P0002' then null; end;
+end $$;
+select set_config('request.jwt.claim.sub',public.fixture_id(999)::text,false);
+do $$ begin
+  begin
+    perform public.admin_list_tournament_account_audit_v3(public.fixture_id(20),public.fixture_id(10));
+    raise exception 'Non-admin coverage visible';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
