@@ -182,7 +182,9 @@ export function TournamentRegistrationForm({
   const hasDraft = Boolean(draft);
   const partnerMemberId = draft?.partnerMemberId ?? null;
   const partnerProfileId = draft?.partnerProfileId ?? null;
-  const partnerAccountEmail = partnerProfileId ? draft?.partnerEmail ?? "" : "";
+  const partnerAccountEmail = partnerProfileId
+    ? (draft?.partnerEmail ?? "")
+    : "";
   const partnerSelected = Boolean(partnerMemberId || partnerProfileId);
 
   useEffect(() => {
@@ -267,7 +269,14 @@ export function TournamentRegistrationForm({
     return () => {
       active = false;
     };
-  }, [identity, partnerMemberId, partnerProfileId, partnerAccountEmail, tournament.id, onError]);
+  }, [
+    identity,
+    partnerMemberId,
+    partnerProfileId,
+    partnerAccountEmail,
+    tournament.id,
+    onError,
+  ]);
 
   const partnerRole = draft ? oppositeRole(draft.submitterRole) : "back";
   const poolAvailabilitySlots =
@@ -650,8 +659,8 @@ export function TournamentRegistrationForm({
             />
             <small>
               Saisissez son vrai nom ou prénom pour retrouver sa fiche licencié
-              ou son compte Pilotoki. Si aucun résultat ne correspond, renseignez
-              ses coordonnées manuellement.
+              ou son compte Pilotoki. Si aucun résultat ne correspond,
+              renseignez ses coordonnées manuellement.
             </small>
           </label>
 
@@ -667,9 +676,15 @@ export function TournamentRegistrationForm({
 
         {searchingPartner && <p role="status">Recherche…</p>}
         {partnerSearchError && <p role="alert">{partnerSearchError}</p>}
-        {partnerSearchCompleted && !partnerSearchError && !partnerSelected && partnerSuggestions.length === 0 && (
-          <p role="status">Aucun joueur trouvé. Vérifiez le nom ou poursuivez en saisie manuelle.</p>
-        )}
+        {partnerSearchCompleted &&
+          !partnerSearchError &&
+          !partnerSelected &&
+          partnerSuggestions.length === 0 && (
+            <p role="status">
+              Aucun joueur trouvé. Vérifiez le nom ou poursuivez en saisie
+              manuelle.
+            </p>
+          )}
         {partnerSuggestions.length > 0 && (
           <div className="public-partner-suggestions">
             {partnerSuggestions.map((member) => (
@@ -682,7 +697,12 @@ export function TournamentRegistrationForm({
                 <strong>
                   {member.firstName} {member.lastName}
                 </strong>
-                <span>{member.clubName || "Club à renseigner"}{member.isNetworkAccount ? " · Compte Pilotoki" : " · Fiche licencié"}</span>
+                <span>
+                  {member.clubName || "Club à renseigner"}
+                  {member.isNetworkAccount
+                    ? " · Compte Pilotoki"
+                    : " · Fiche licencié"}
+                </span>
                 <small>
                   {member.hasEmail ? "E-mail renseigné" : "E-mail à saisir"} ·{" "}
                   {member.hasPhone
@@ -696,7 +716,11 @@ export function TournamentRegistrationForm({
 
         {partnerSelected && (
           <div className="public-partner-selected">
-            <span>{draft.partnerProfileId ? "Compte Pilotoki sélectionné. Confirmez son adresse e-mail de connexion." : "Licencié sélectionné dans la base du club."}</span>
+            <span>
+              {draft.partnerProfileId
+                ? "Compte Pilotoki sélectionné. Confirmez son adresse e-mail de connexion."
+                : "Licencié sélectionné dans la base du club."}
+            </span>
             <button
               type="button"
               disabled={saving}
@@ -768,7 +792,9 @@ export function TournamentRegistrationForm({
           </label>
 
           <label>
-            {draft.partnerProfileId ? "E-mail de connexion Pilotoki du partenaire" : "E-mail du partenaire"}{" "}
+            {draft.partnerProfileId
+              ? "E-mail de connexion Pilotoki du partenaire"
+              : "E-mail du partenaire"}{" "}
             {!partnerEmailFromMember && <RequiredFieldMark />}
             <input
               required={!partnerEmailFromMember}
@@ -810,10 +836,13 @@ export function TournamentRegistrationForm({
       <div className="public-registration-team-summary">
         <strong>Série : {selectedSeries?.name ?? "—"}</strong>
         <span>
-          J1 : {draft.submitterNickname.trim() || `${draft.submitterFirstName} ${draft.submitterLastName}`} ·{" "}
-          {draft.submitterClubName || "club à renseigner"} &nbsp;|&nbsp; J2 :{" "}
-          {draft.partnerNickname.trim() || `${draft.partnerFirstName || "—"} ${draft.partnerLastName}`} ·{" "}
-          {draft.partnerClubName || "club à renseigner"}
+          J1 :{" "}
+          {draft.submitterNickname.trim() ||
+            `${draft.submitterFirstName} ${draft.submitterLastName}`}{" "}
+          · {draft.submitterClubName || "club à renseigner"} &nbsp;|&nbsp; J2 :{" "}
+          {draft.partnerNickname.trim() ||
+            `${draft.partnerFirstName || "—"} ${draft.partnerLastName}`}{" "}
+          · {draft.partnerClubName || "club à renseigner"}
         </span>
       </div>
 
