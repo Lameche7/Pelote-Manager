@@ -170,18 +170,39 @@ begin
     left join public.tournament_external_player_identities i on i.id=p.external_identity_id
     where p.tournament_id=target_tournament_id
   ), confirmed_profiles as materialized (
-    select pr.id from public.profiles pr join auth.users u on u.id=pr.id
+    select pr.id,pr.email from public.profiles pr join auth.users u on u.id=pr.id
     where u.email_confirmed_at is not null and nullif(btrim(u.email),'') is not null
       and lower(btrim(u.email))=lower(btrim(pr.email))
   ), confirmed_players as (
     select distinct p.team_id,p.profile_id
     from player_matches p join confirmed_profiles cp on cp.id=p.profile_id
     where public.tournament_profile_is_linked_to_team(p.team_id,p.profile_id)
-  ), covered_teams as (
-    select t.id from active_teams t join confirmed_profiles cp on cp.id=t.submitted_by
-    where public.tournament_profile_is_linked_to_team(t.id,t.submitted_by)
+  ), team_players as materialized (
+    select p.team_id,p.member_id,p.external_identity_id,p.email
+    from public.tournament_team_players p
+    join active_teams t on t.id=p.team_id
+  ), member_profiles as materialized (
+    select cp.id,public.profile_club_member_id(cp.id,current_club) as member_id
+    from confirmed_profiles cp
+    where exists(select 1 from team_players p where p.member_id is not null)
+  ), team_access_candidates as (
+    -- Team access is independent of identifying the actual player.
+    select t.id as team_id,cp.id as profile_id
+    from active_teams t join confirmed_profiles cp on cp.id=t.submitted_by
     union
-    select team_id from confirmed_players
+    select team_id,profile_id from confirmed_players
+    union
+    select p.team_id,cp.id
+    from team_players p
+    join confirmed_profiles cp on lower(btrim(cp.email))=lower(btrim(p.email))
+    where p.external_identity_id is null and nullif(btrim(p.email),'') is not null
+    union
+    select p.team_id,mp.id
+    from team_players p join member_profiles mp on mp.member_id=p.member_id
+  ), covered_teams as (
+    select distinct c.team_id
+    from team_access_candidates c
+    where public.tournament_profile_is_linked_to_team(c.team_id,c.profile_id)
   )
   select jsonb_build_object(
     'totalTeams',(select count(*) from active_teams),
