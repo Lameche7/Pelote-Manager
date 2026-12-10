@@ -19,6 +19,7 @@ export type TournamentAccountCandidate = {
 
 export type TournamentAccountAuditRow = {
   externalIdentityId: string;
+  playerId: string | null;
   firstName: string;
   lastName: string;
   status: "recognized" | "pending_confirmation" | "probable" | "unmatched";
@@ -49,6 +50,7 @@ const mapCandidate = (row: Row): TournamentAccountCandidate => ({
 
 const mapAuditRow = (row: Row): TournamentAccountAuditRow => ({
   externalIdentityId: String(row.externalIdentityId ?? ""),
+  playerId: row.playerId ? String(row.playerId) : null,
   firstName: String(row.firstName ?? ""),
   lastName: String(row.lastName ?? ""),
   status: row.status as TournamentAccountAuditRow["status"],
@@ -71,9 +73,7 @@ export const adminTournamentAccountService = {
     clubId?: string,
   ): Promise<TournamentAccountAuditRow[]> {
     const { data, error } = await supabase.rpc(
-      clubId
-        ? "admin_list_tournament_account_audit_for_club"
-        : "admin_list_tournament_account_audit",
+      "admin_list_tournament_account_audit_v2",
       {
         target_tournament_id: tournamentId,
         ...(clubId ? { target_club_id: clubId } : {}),
@@ -116,6 +116,48 @@ export const adminTournamentAccountService = {
       );
     }
     return rows(data).map(mapCandidate);
+  },
+
+  async searchNativeCandidates(
+    playerId: string,
+    tournamentId: string,
+    searchTerm = "",
+    clubId?: string,
+  ): Promise<TournamentAccountCandidate[]> {
+    const { data, error } = await supabase.rpc(
+      "admin_search_native_tournament_account_candidates",
+      {
+        target_tournament_id: tournamentId,
+        target_player_id: playerId,
+        target_club_id: clubId ?? null,
+        search_term: searchTerm,
+      },
+    );
+    if (error) {
+      throw new Error(
+        getSupabaseErrorMessage(error, "Impossible de rechercher les comptes."),
+      );
+    }
+    return rows(data).map(mapCandidate);
+  },
+
+  async linkNative(
+    playerId: string,
+    tournamentId: string,
+    profileId: string,
+    clubId?: string,
+  ): Promise<void> {
+    const { error } = await supabase.rpc("admin_link_native_tournament_account", {
+      target_tournament_id: tournamentId,
+      target_player_id: playerId,
+      target_profile_id: profileId,
+      target_club_id: clubId ?? null,
+    });
+    if (error) {
+      throw new Error(
+        getSupabaseErrorMessage(error, "Impossible de rattacher ce compte."),
+      );
+    }
   },
 
   async link(
