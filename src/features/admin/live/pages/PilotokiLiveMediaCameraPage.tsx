@@ -49,7 +49,7 @@ function gatherIce(peer: RTCPeerConnection): Promise<void> {
     const timer = window.setTimeout(() => {
       peer.removeEventListener("icegatheringstatechange", changed);
       reject(new Error("Collecte des adresses réseau incomplète."));
-    }, 8000);
+    }, 12000);
     function changed() {
       if (peer.iceGatheringState !== "complete") return;
       window.clearTimeout(timer);
@@ -184,7 +184,11 @@ export function PilotokiLiveMediaCameraPage() {
           settings.height > settings.width
         )
           throw new Error("Placez le téléphone en paysage puis recommencez.");
-        const peer = new RTCPeerConnection();
+        // Discover a public-facing candidate on mobile networks behind NAT.
+        const peer = new RTCPeerConnection({
+          iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+          bundlePolicy: "max-bundle",
+        });
         connection.current = peer;
         const vt = peer.addTransceiver(video, {
           direction: "sendonly",
@@ -228,7 +232,7 @@ export function PilotokiLiveMediaCameraPage() {
           type: "answer",
           sdp: await response.text(),
         });
-        for (let attempt = 0; attempt < 12; attempt++) {
+        for (let attempt = 0; attempt < 20; attempt++) {
           if (!active.current) return;
           const state = await command(videoId, "mediamtx_status");
           if (state.cameraReady) {
@@ -238,12 +242,27 @@ export function PilotokiLiveMediaCameraPage() {
             );
             return;
           }
+          if (peer.connectionState === "failed") break;
           await wait(1000);
         }
-        throw new Error("Le serveur ne confirme pas encore la caméra.");
+        throw new Error(
+          "Connexion vidéo non confirmée (ICE : " +
+            peer.iceConnectionState +
+            "). Vérifiez le réseau puis recommencez.",
+        );
       } catch (reason) {
         closeCamera();
-        if (reserved && active.current) setPhase("uncertain");
+        if (reserved && active.current) {
+          try {
+            // No publish command was issued. The API still checks YouTube and
+            // exact ownership before releasing any reservation.
+            await command(videoId, "mediamtx_abort");
+            setPhase("idle");
+            setMessage("Caméra non connectée. Régie libérée pour un nouvel essai.");
+          } catch {
+            setPhase("uncertain");
+          }
+        }
         throw reason;
       }
     });
