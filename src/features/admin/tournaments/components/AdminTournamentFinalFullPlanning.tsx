@@ -578,47 +578,41 @@ export function AdminTournamentFinalFullPlanning({
           "Sélectionnez une rencontre modifiable et un créneau compatible.",
         );
       }
+      const warnings = [
+        quickOutsideRoundWindow ? "Ce créneau dépasse la période habituelle du tour." : "",
+        !quickCommon ? "Les disponibilités déclarées ne sont pas communes." : "",
+      ].filter(Boolean);
       if (
-        quickOutsideRoundWindow &&
+        warnings.length > 0 &&
         !window.confirm(
-          "Ce créneau est en dehors de la période prévue pour ce tour. Vous pouvez le préprogrammer exceptionnellement, sous réserve de respecter le calendrier des tours suivants. Confirmer cette dérogation administrateur ?",
+          warnings.join("\n") + "\nConfirmer la programmation officielle et la notification des joueurs ?",
         )
       )
         return "Programmation annulée.";
-      // A slot without common availability is an explicit organizer override.
-      if (
-        !quickCommon &&
-        !window.confirm(
-          "Ce créneau n'est pas déclaré disponible par toutes les équipes concernées. Confirmer la préprogrammation provisoire ? Elle ne sera publiée que si les deux équipes ont confirmé ce créneau.",
-        )
-      )
-        return "Programmation annulée.";
-      await tournamentFinalStageAdminService.saveFullPlanning(
+      await tournamentFinalStageAdminService.setExceptionalManualSlot(
         tournamentId,
-        [
-          {
-            seriesId: quickNode.seriesId,
-            roundNumber: quickNode.roundNumber,
-            displayOrder: quickNode.displayOrder,
-            slotId: quickSlot.id,
-            source: "manual",
-          },
-        ],
-        workspace.slots,
+        {
+          seriesId: quickNode.seriesId,
+          roundNumber: quickNode.roundNumber,
+          displayOrder: quickNode.displayOrder,
+          resourceId: quickSlot.resourceId,
+          playDate: quickSlot.date,
+          startsAt: quickSlot.startsAt,
+          endsAt: quickSlot.endsAt,
+        },
       );
-      const published =
-        await tournamentFinalStageAdminService.publishReadyManualFinal(
-          tournamentId,
-          quickNode.seriesId,
-          quickNode.roundNumber,
-          quickNode.displayOrder,
-        );
+      const result = await tournamentFinalStageAdminService.forcePublishManualFinal(
+        tournamentId,
+        quickNode.seriesId,
+        quickNode.roundNumber,
+        quickNode.displayOrder,
+      );
       setQuickNodeId("");
       setQuickSlotId("");
       setQuickFocusDate(null);
-      return published
-        ? "Rencontre publiée dans le calendrier : les notifications habituelles ont été déclenchées."
-        : "Créneau préprogrammé, sans publication : disponibilités communes ou conditions de publication non réunies.";
+      return result.published
+        ? `Rencontre publiée. ${result.recipientCount} destinataire(s) de notification enregistré(s).`
+        : "Publication non confirmée : vérifiez la rencontre avant de réessayer.";
     });
 
   const addFinalDaySlot = () =>
@@ -1122,7 +1116,7 @@ export function AdminTournamentFinalFullPlanning({
         {quickOutsideRoundWindow && !quickError && (
           <p role="status">
             ⚠ Ce créneau dépasse la période habituelle de ce tour. Vous pouvez
-            confirmer une dérogation de programmation manuelle.
+            confirmer une dérogation de programmation manuelle et publier la rencontre.
           </p>
         )}
         {quickNode && quickSlot && (
@@ -1145,7 +1139,7 @@ export function AdminTournamentFinalFullPlanning({
           }
           onClick={() => void saveQuickAssignment()}
         >
-          {busy ? "Enregistrement…" : "Préprogrammer la rencontre ici"}
+          {busy ? "Enregistrement…" : "Programmer et notifier les joueurs"}
         </button>
       </section>
 
