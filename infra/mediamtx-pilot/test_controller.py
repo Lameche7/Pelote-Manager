@@ -72,6 +72,45 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.call("release")[0], 200)
         self.assertFalse(controller.authorize(data, controller.SESSION, time.time()))
 
+    def test_reconnect_preserves_session_and_revokes_old_grant(self):
+        _, old = self.call("reserve")
+        session = controller.SESSION
+        deadline = session["deadline"]
+        proc = Mock()
+        proc.poll.return_value = None
+        session["process"] = proc
+        session["rotation"] = 90
+        with patch.object(controller, "read_path", return_value={}), patch.object(controller.subprocess, "Popen") as start:
+            self.assertEqual(self.call("reconnect", OTHER)[0], 409)
+            self.assertEqual(self.call("reconnect", clubId=OTHER)[0], 409)
+            code, new = self.call("reconnect")
+            self.assertEqual(code, 200)
+            self.assertEqual(new["path"], old["path"])
+            self.assertNotEqual(new["cameraToken"], old["cameraToken"])
+            self.assertEqual(new["rotation"], 90)
+            self.assertEqual(session["deadline"], deadline)
+            self.assertIs(session["process"], proc)
+            self.assertTrue(new["relayRunning"])
+            grant = {"action": "publish", "protocol": "webrtc", "path": new["path"]}
+            self.assertFalse(controller.authorize({**grant, "token": old["cameraToken"]}, session, time.time()))
+            self.assertTrue(controller.authorize({**grant, "token": new["cameraToken"]}, session, time.time()))
+            start.assert_not_called()
+            proc.terminate.assert_not_called()
+            self.disconnect_mock.assert_not_called()
+
+    def test_reconnect_refuses_active_or_uncertain_publisher(self):
+        self.assertEqual(self.call("reconnect")[0], 409)
+        _, old = self.call("reserve")
+        for camera in ({"source": {"id": OTHER}}, {"online": True}, {"available": True}):
+            with patch.object(controller, "read_path", return_value=camera):
+                self.assertEqual(self.call("reconnect")[0], 409)
+        with patch.object(controller, "read_path", side_effect=OSError):
+            with self.assertRaises(OSError):
+                self.call("reconnect")
+        self.assertEqual(controller.SESSION["token"], old["cameraToken"])
+        controller.SESSION["deadline"] = time.time() - 1
+        self.assertEqual(self.call("reconnect")[0], 409)
+
     def test_read_only_local_rtsp(self):
         _, result = self.call("reserve")
         data = {"action": "read", "protocol": "rtsp", "path": result["path"], "ip": "127.0.0.1"}
