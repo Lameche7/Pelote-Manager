@@ -143,7 +143,10 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
     if (![0, 90, 180, 270].includes(rotation))
       throw new LiveAuthError(400, "Orientation caméra invalide.");
     if (rotation !== 0 && !state.rotationSupported)
-      throw new LiveAuthError(409, "La régie ne prend pas en charge la rotation.");
+      throw new LiveAuthError(
+        409,
+        "La régie ne prend pas en charge la rotation.",
+      );
     if (video.status !== "scheduled" || !state.cameraReady)
       throw new LiveAuthError(409, "Caméra non prête ou direct déjà publié.");
     // Refuse to send any media if the exact stream binding changed, or is active
