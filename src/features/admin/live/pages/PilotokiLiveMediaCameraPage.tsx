@@ -6,7 +6,14 @@ const ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ORIGIN = "https://media.pelotemanager.fr";
 
+const QUALITY = {
+  "720p30": { width: 1280, height: 720, fps: 30, bitrate: 4_000_000 },
+  "1080p30": { width: 1920, height: 1080, fps: 30, bitrate: 10_000_000 },
+  "1080p60": { width: 1920, height: 1080, fps: 60, bitrate: 12_000_000 },
+} as const;
+
 type Relay = {
+  quality?: keyof typeof QUALITY;
   reserved?: boolean;
   cameraReady?: boolean;
   relayRunning?: boolean;
@@ -75,12 +82,14 @@ export function PilotokiLiveMediaCameraPage() {
   >("idle");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [capture, setCapture] = useState("");
 
   const closeCamera = () => {
     connection.current?.close();
     connection.current = null;
     local.current?.getTracks().forEach((track) => track.stop());
     local.current = null;
+    setCapture("");
     if (preview.current) preview.current.srcObject = null;
   };
 
@@ -157,13 +166,14 @@ export function PilotokiLiveMediaCameraPage() {
           !/^[A-Za-z0-9_-]{43}$/.test(access.cameraToken ?? "")
         )
           throw new Error("Autorisation caméra invalide.");
+        const profile = QUALITY[access.quality ?? "720p30"] ?? QUALITY["720p30"];
         setMessage("Connexion de la caméra et du microphone…");
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-            frameRate: { ideal: 30 },
+            width: { ideal: profile.width, max: profile.width },
+            height: { ideal: profile.height, max: profile.height },
+            frameRate: { ideal: profile.fps, max: profile.fps },
           },
           audio: { echoCancellation: false, noiseSuppression: false },
         });
@@ -178,6 +188,10 @@ export function PilotokiLiveMediaCameraPage() {
         if (!video || !audio)
           throw new Error("La caméra et le microphone sont nécessaires.");
         const settings = video.getSettings();
+        if ("contentHint" in video) video.contentHint = "motion";
+        setCapture(
+          `Capture négociée : ${settings.width ?? "?"} × ${settings.height ?? "?"} · ${settings.frameRate ? Math.round(settings.frameRate) : "?"} i/s. Objectif sortie : ${profile.height}p${profile.fps}.`,
+        );
         if (
           settings.width &&
           settings.height &&
@@ -193,7 +207,7 @@ export function PilotokiLiveMediaCameraPage() {
         const vt = peer.addTransceiver(video, {
           direction: "sendonly",
           streams: [stream],
-          sendEncodings: [{ maxBitrate: 4_000_000, maxFramerate: 30 }],
+          sendEncodings: [{ maxBitrate: profile.bitrate, maxFramerate: profile.fps }],
         });
         const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
         const h264 = codecs.filter(
@@ -338,6 +352,7 @@ export function PilotokiLiveMediaCameraPage() {
             aria-label="Aperçu caméra"
             style={{ width: "100%", background: "#111", borderRadius: 12 }}
           />
+          {capture && <p role="status">{capture}</p>}
           {phase === "idle" && (
             <>
               <label>
