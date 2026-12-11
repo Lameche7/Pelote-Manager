@@ -75,6 +75,7 @@ export async function mediaControl(
     cameraReady: data.cameraReady,
     relayRunning: data.relayRunning,
     relayFailed: data.relayFailed,
+    rotationSupported: data.rotationSupported === true,
   };
   if (action === "reserve") {
     if (
@@ -138,6 +139,11 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
     );
   const ingest = await loadYoutubeIngest(env, video.id, fetchImpl);
   if (action === "mediamtx_start") {
+    const rotation = request.body?.rotation ?? 0;
+    if (![0, 90, 180, 270].includes(rotation))
+      throw new LiveAuthError(400, "Orientation caméra invalide.");
+    if (rotation !== 0 && !state.rotationSupported)
+      throw new LiveAuthError(409, "La régie ne prend pas en charge la rotation.");
     if (video.status !== "scheduled" || !state.cameraReady)
       throw new LiveAuthError(409, "Caméra non prête ou direct déjà publié.");
     // Refuse to send any media if the exact stream binding changed, or is active
@@ -185,7 +191,10 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
           "Flux YouTube déjà actif ou non vérifiable.",
         );
     }
-    return control("start", { destination: decryptYoutubeIngest(env, ingest) });
+    return control("start", {
+      destination: decryptYoutubeIngest(env, ingest),
+      rotation,
+    });
   }
   const token = await googleAccessToken(env, channelId, fetchImpl);
   if (action === "mediamtx_abort") {
