@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/infrastructure/supabase/client";
 import { useLiveWakeLock } from "./useLiveWakeLock";
+import { PilotokiLiveHealthPanel } from "./PilotokiLiveHealthPanel";
 
 const ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -20,6 +21,9 @@ type Relay = {
   recoverySupported?: boolean;
   rotation?: number;
   broadcastLive?: boolean;
+  youtubeBroadcast?: string;
+  youtubeSignal?: string;
+  youtubeHealth?: string;
   reserved?: boolean;
   cameraReady?: boolean;
   relayRunning?: boolean;
@@ -557,6 +561,16 @@ export function PilotokiLiveMediaCameraPage() {
                 ? "Maintien de l’écran allumé : actif."
                 : "Maintien de l’écran non garanti : gardez le navigateur ouvert et désactivez la veille automatique du téléphone."}
             </p>
+          )}
+          {phase !== "idle" && phase !== "done" && (
+            <PilotokiLiveHealthPanel
+              key={videoId}
+              videoId={videoId}
+              expectedLive={phase === "live" || phase === "feeding"}
+              streamRef={local}
+              peerRef={connection}
+              read={command}
+            />
           )}
           {phase === "camera" && (
             <section aria-label="Vérification de l'orientation">
