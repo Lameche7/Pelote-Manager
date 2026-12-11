@@ -44,11 +44,7 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
       pending = true;
       try {
         const next = await navigator.wakeLock.request("screen");
-        if (
-          disposed ||
-          suspended ||
-          document.visibilityState !== "visible"
-        ) {
+        if (disposed || suspended || document.visibilityState !== "visible") {
           await next.release();
           return;
         }
