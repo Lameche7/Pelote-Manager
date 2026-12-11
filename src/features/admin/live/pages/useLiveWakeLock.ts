@@ -17,6 +17,7 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
 
     let disposed = false;
     let pending = false;
+    let retryRequested = false;
     let suspended = false;
     let sentinel: WakeLockSentinel | null = null;
 
@@ -36,12 +37,16 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
       if (
         disposed ||
         suspended ||
-        pending ||
         sentinel ||
         document.visibilityState !== "visible"
       )
         return;
+      if (pending) {
+        retryRequested = true;
+        return;
+      }
       pending = true;
+      retryRequested = false;
       try {
         const next = await navigator.wakeLock.request("screen");
         if (disposed || suspended || document.visibilityState !== "visible") {
@@ -63,6 +68,10 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
         if (!disposed) setStatus("unavailable");
       } finally {
         pending = false;
+        if (retryRequested) {
+          retryRequested = false;
+          void acquire();
+        }
       }
     };
 
