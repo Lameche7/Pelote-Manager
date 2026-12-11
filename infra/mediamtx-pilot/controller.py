@@ -116,10 +116,35 @@ def disconnect_camera(path):
                 raise
 
 
+def report_process_exit(session):
+    process = session.get("process")
+    if process is None or session.get("exit_reported"):
+        return
+    code = process.poll()
+    if code is None:
+        return
+    session["exit_reported"] = True
+    # FFmpeg argv, stderr and destination may contain the YouTube stream key.
+    # Record only the numeric exit code and the known reservation identifiers.
+    try:
+        print(json.dumps({
+            "event": "pilotoki_relay_exit",
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "clubId": session["club"],
+            "videoId": session["video"],
+            "exitCode": code,
+            "reason": "requested_stop" if session.get("stop_requested") else "unexpected_exit",
+        }), flush=True)
+    except OSError:
+        pass
+
+
 def expire_loop():
     while True:
         time.sleep(5)
         with LOCK:
+            if SESSION:
+                report_process_exit(SESSION)
             if SESSION and expired(SESSION, time.time()):
                 stop_process(SESSION)
                 try:
@@ -132,15 +157,18 @@ def expire_loop():
 def stop_process(session):
     process = session.get("process")
     if process and process.poll() is None:
+        session["stop_requested"] = True
         process.terminate()
         try:
             process.wait(timeout=3)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait(timeout=3)
+    report_process_exit(session)
 
 
 def status(session):
+    report_process_exit(session)
     process = session.get("process")
     return {
         "reserved": True,
@@ -211,10 +239,13 @@ def control(data):
             if now - SESSION.get("last_recovery", 0) < 10:
                 return 409, {"error": "recovery cooldown"}
             SESSION["last_recovery"] = now
+            report_process_exit(SESSION)
             SESSION["process"] = subprocess.Popen(
                 ffmpeg_args(SESSION["path"], destination, rotation=SESSION["rotation"]),
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
+            SESSION["exit_reported"] = False
+            SESSION["stop_requested"] = False
             return 200, status(SESSION)
         if action == "start":
             rotation = data.get("rotation", 0)
