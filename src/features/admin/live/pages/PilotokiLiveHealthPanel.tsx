@@ -89,8 +89,7 @@ export function PilotokiLiveHealthPanel({
               value.type === "outbound-rtp" &&
               (value.kind ?? value.mediaType) === "video" &&
               typeof value.framesEncoded === "number" &&
-              (!sample ||
-                value.framesEncoded > (sample.framesEncoded ?? 0))
+              (!sample || value.framesEncoded > (sample.framesEncoded ?? 0))
             )
               sample = value as VideoSample;
           });
@@ -102,7 +101,11 @@ export function PilotokiLiveHealthPanel({
           previous = undefined;
         }
       } else previous = undefined;
-      if (!cancelled && peerRef.current === peer && streamRef.current === stream)
+      if (
+        !cancelled &&
+        peerRef.current === peer &&
+        streamRef.current === stream
+      )
         setLocal({
           camera: trackState(stream?.getVideoTracks()[0]),
           microphone: trackState(stream?.getAudioTracks()[0]),
@@ -228,7 +231,11 @@ export function PilotokiLiveHealthPanel({
   return (
     <section
       aria-label="Surveillance de la diffusion"
-      style={{ border: "1px solid currentColor", borderRadius: 12, padding: 12 }}
+      style={{
+        border: "1px solid currentColor",
+        borderRadius: 12,
+        padding: 12,
+      }}
     >
       <h2>État de la diffusion</h2>
       <dl>
