@@ -58,6 +58,7 @@ test("MediaMTX returns only the reserved camera grant and sanitized state", asyn
   );
   assert.equal(result.whipUrl, `https://media.pelotemanager.fr/${path}/whip`);
   assert.equal(result.cameraToken, "a".repeat(43));
+  assert.equal(result.quality, "720p30");
   assert.equal("destination" in result, false);
 });
 
@@ -84,4 +85,23 @@ test("Provider errors never expose raw bodies or credentials", async () => {
     })),
     /Passerelle occupée/,
   );
+});
+
+test("MediaMTX forwards only known camera quality profiles", async () => {
+  for (const [quality, expected] of [
+    ["1080p60", "1080p60"],
+    ["1080p30", "1080p30"],
+    ["unknown", "720p30"],
+  ]) {
+    const result = await mediaControl(env, "reserve", clubId, videoId, {}, async () => ({
+      ok: true,
+      json: async () => ({
+        ...state,
+        quality,
+        path: `pilotoki-${videoId}-0123456789abcdef`,
+        cameraToken: "a".repeat(43),
+      }),
+    }));
+    assert.equal(result.quality, expected);
+  }
 });
