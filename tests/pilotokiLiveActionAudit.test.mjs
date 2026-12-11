@@ -30,7 +30,9 @@ test("live audit records actor, requested action and acknowledgement", async () 
 
 test("uncertain command outcomes never expose provider errors", async () => {
   const events = [];
-  const error = Object.assign(new Error("secret upstream URL"), { status: 503 });
+  const error = Object.assign(new Error("secret upstream URL"), {
+    status: 503,
+  });
   await assert.rejects(
     auditMediaAction(
       context,
