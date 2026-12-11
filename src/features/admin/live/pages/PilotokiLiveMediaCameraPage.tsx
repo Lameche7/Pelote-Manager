@@ -85,7 +85,7 @@ export function PilotokiLiveMediaCameraPage() {
   const connection = useRef<RTCPeerConnection | null>(null);
   const active = useRef(true);
   const lock = useRef(false);
-  const autoAllowed = useRef(false);
+  const autoAllowed = useRef<string | null>(null);
   const autoAttempts = useRef(0);
   const failureSince = useRef(0);
   const reconnectRef = useRef<(() => Promise<void>) | null>(null);
@@ -133,7 +133,7 @@ export function PilotokiLiveMediaCameraPage() {
     active.current = true;
     return () => {
       active.current = false;
-      autoAllowed.current = false;
+      autoAllowed.current = null;
       closeCamera();
     };
   }, []);
@@ -326,7 +326,7 @@ export function PilotokiLiveMediaCameraPage() {
         return;
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw new Error("Caméra indisponible : ouvrez Pilotoki en HTTPS.");
-      if (automatic && !autoAllowed.current) return;
+      if (automatic && autoAllowed.current !== videoId) return;
       const peer = connection.current;
       if (
         peer &&
@@ -339,7 +339,7 @@ export function PilotokiLiveMediaCameraPage() {
       if (!active.current) return;
       setPhase("uncertain");
       closeCamera();
-      autoAllowed.current = true;
+      autoAllowed.current = videoId;
       if (!automatic) autoAttempts.current = 0;
       setMessage("Reconnexion de la caméra en cours…");
       try {
@@ -357,7 +357,12 @@ export function PilotokiLiveMediaCameraPage() {
   useEffect(() => {
     if (!reconnectSupported || !ID.test(videoId)) return;
     const timer = window.setInterval(() => {
-      if (!autoAllowed.current || lock.current || !navigator.onLine) return;
+      if (
+        autoAllowed.current !== videoId ||
+        lock.current ||
+        !navigator.onLine
+      )
+        return;
       const peer = connection.current;
       if (peer?.connectionState === "connected") {
         failureSince.current = 0;
@@ -370,7 +375,12 @@ export function PilotokiLiveMediaCameraPage() {
         return;
       if (!failureSince.current) failureSince.current = Date.now();
       if (Date.now() - failureSince.current < 12000) return;
-      if (autoAttempts.current >= 4) return;
+      if (autoAttempts.current >= 4) {
+        setError(
+          "Reconnexion automatique interrompue après quatre essais. Utilisez la reconnexion manuelle.",
+        );
+        return;
+      }
       autoAttempts.current += 1;
       failureSince.current = Date.now();
       void reconnectRef.current?.();
@@ -387,6 +397,8 @@ export function PilotokiLiveMediaCameraPage() {
         )
       )
         return;
+      if (local.current && !landscape)
+        throw new Error("Vérifiez que la caméra est en paysage.");
       const state = await command(videoId, "mediamtx_status");
       if (!state.relayFailed || !state.cameraReady)
         throw new Error("Le relais doit être en panne et la caméra prête.");
@@ -413,11 +425,11 @@ export function PilotokiLiveMediaCameraPage() {
         if (!active.current) return;
         await connectCamera(access);
         if (!active.current) return;
-        autoAllowed.current = true;
+        autoAllowed.current = videoId;
         autoAttempts.current = 0;
         failureSince.current = 0;
       } catch (reason) {
-        autoAllowed.current = false;
+        autoAllowed.current = null;
         closeCamera();
         if (reserved && active.current) {
           try {
@@ -481,7 +493,7 @@ export function PilotokiLiveMediaCameraPage() {
         )
       )
         return;
-      autoAllowed.current = false;
+      autoAllowed.current = null;
       const result = await command(videoId, "mediamtx_finish");
       if (!result.completed) throw new Error("Fin du direct non confirmée.");
       closeCamera();
@@ -491,7 +503,7 @@ export function PilotokiLiveMediaCameraPage() {
 
   const abort = () =>
     perform(async () => {
-      autoAllowed.current = false;
+      autoAllowed.current = null;
       await command(videoId, "mediamtx_abort");
       closeCamera();
       setPhase("idle");
