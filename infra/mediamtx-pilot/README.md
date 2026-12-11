@@ -53,10 +53,10 @@ The screen reports negotiated capture dimensions/FPS, not measured network
 quality. A 60 FPS output does not create genuine new frames if capture is 30 FPS.
 
 | Profile | Output H.264 bitrate | Browser bitrate ceiling |
-|---|---:|---:|
-| 720p30 | 4 Mbps | 4 Mbps |
-| 1080p30 | 14 Mbps | 10 Mbps |
-| 1080p60 | 17 Mbps | 12 Mbps |
+| ------- | -------------------: | ----------------------: |
+| 720p30  |               4 Mbps |                  4 Mbps |
+| 1080p30 |              14 Mbps |                 10 Mbps |
+| 1080p60 |              17 Mbps |                 12 Mbps |
 
 Before enabling Full HD, test server CPU headroom on an idle relay, using
 synthetic video and no YouTube credentials:
