@@ -20,6 +20,7 @@ VIDEO_PROFILES = {
     "1080p30": (1920, 1080, 30, 14000),
     "1080p60": (1920, 1080, 60, 17000),
 }
+ROTATION_FILTERS = {0: "", 90: "transpose=clock,", 180: "hflip,vflip,", 270: "transpose=cclock,"}
 VIDEO_QUALITY = os.environ.get("PILOTOKI_VIDEO_QUALITY", "720p30")
 if VIDEO_QUALITY not in VIDEO_PROFILES:
     raise ValueError("Invalid PILOTOKI_VIDEO_QUALITY")
@@ -57,7 +58,9 @@ def authorize(data, session, now):
     return True
 
 
-def ffmpeg_args(path, destination, quality=None):
+def ffmpeg_args(path, destination, quality=None, rotation=0):
+    if type(rotation) is not int or rotation not in ROTATION_FILTERS:
+        raise ValueError("invalid camera rotation")
     width, height, fps, bitrate = VIDEO_PROFILES[quality or VIDEO_QUALITY]
     if not re.fullmatch(r"pilotoki-" + UUID.pattern + r"-[a-f0-9]{16}", path) or not DEST.fullmatch(destination):
         raise ValueError("invalid relay target")
@@ -65,7 +68,7 @@ def ffmpeg_args(path, destination, quality=None):
         "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "quiet",
         "-rtsp_transport", "tcp", "-i", "rtsp://127.0.0.1:8554/" + path,
         "-t", str(MAX_DURATION), "-map", "0:v:0", "-map", "0:a:0",
-        "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}",
+        "-vf", f"{ROTATION_FILTERS[rotation]}scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}",
         "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
         "-b:v", f"{bitrate}k", "-maxrate", f"{bitrate}k", "-bufsize", f"{2 * bitrate}k",
         "-g", str(2 * fps), "-keyint_min", str(2 * fps), "-sc_threshold", "0",
@@ -141,6 +144,7 @@ def status(session):
     return {
         "reserved": True,
         "quality": VIDEO_QUALITY,
+        "rotationSupported": True,
         "cameraReady": not expired(session, time.time()) and camera_ready(session["path"]),
         "relayRunning": process is not None and process.poll() is None,
         "relayFailed": process is not None and process.poll() is not None,
@@ -179,21 +183,27 @@ def control(data):
         if action == "status":
             return 200, status(SESSION)
         if action == "start":
+            rotation = data.get("rotation", 0)
+            if type(rotation) is not int or rotation not in ROTATION_FILTERS:
+                return 400, {"error": "invalid rotation"}
             path = SESSION["path"]
             if not camera_ready(path):
                 return 409, {"error": "camera not ready"}
             previous = SESSION["process"]
             if previous is not None:
                 if previous.poll() is None:
+                    if rotation != SESSION.get("rotation", 0):
+                        return 409, {"error": "rotation fixed during relay"}
                     return 200, status(SESSION)
                 return 409, {"error": "relay exited; inspect before retry"}
             destination = data.get("destination")
             if not isinstance(destination, str) or not DEST.fullmatch(destination):
                 return 400, {"error": "invalid destination"}
             SESSION["process"] = subprocess.Popen(
-                ffmpeg_args(path, destination),
+                ffmpeg_args(path, destination, rotation=rotation),
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
+            SESSION["rotation"] = rotation
             return 200, status(SESSION)
         if action == "release":
             stop_process(SESSION)
