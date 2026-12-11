@@ -21,6 +21,24 @@ class ControllerTests(unittest.TestCase):
     def call(self, action, video=VIDEO, **extra):
         return controller.control({"action": action, "clubId": CLUB, "videoId": video, **extra})
 
+    def test_video_quality_profiles(self):
+        path = "pilotoki-" + VIDEO + "-0123456789abcdef"
+        dest = "rtmps://a.rtmps.youtube.com:443/live2/test-key"
+        for name, width, height, fps, rate in (
+            ("720p30", 1280, 720, 30, 4000),
+            ("1080p30", 1920, 1080, 30, 14000),
+            ("1080p60", 1920, 1080, 60, 17000),
+        ):
+            with self.subTest(name=name):
+                args = controller.ffmpeg_args(path, dest, name)
+                self.assertIn(f"scale={width}:{height}:", args[args.index("-vf") + 1])
+                self.assertTrue(args[args.index("-vf") + 1].endswith(f"fps={fps}"))
+                self.assertEqual(args[args.index("-b:v") + 1], f"{rate}k")
+                self.assertEqual(args[args.index("-g") + 1], str(2 * fps))
+                self.assertEqual(args[-1], dest)
+        with self.assertRaises(KeyError):
+            controller.ffmpeg_args(path, dest, "unknown")
+
     def test_isolation_and_expiry(self):
         code, result = self.call("reserve")
         self.assertEqual(code, 200)
