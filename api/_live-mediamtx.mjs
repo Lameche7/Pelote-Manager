@@ -21,6 +21,7 @@ export const mediaActions = [
   "mediamtx_status",
   "mediamtx_reconnect",
   "mediamtx_start",
+  "mediamtx_recover",
   "mediamtx_publish",
   "mediamtx_finish",
   "mediamtx_abort",
@@ -78,6 +79,7 @@ export async function mediaControl(
     relayFailed: data.relayFailed,
     rotationSupported: data.rotationSupported === true,
     reconnectSupported: data.reconnectSupported === true,
+    recoverySupported: data.recoverySupported === true,
     rotation: [0, 90, 180, 270].includes(data.rotation) ? data.rotation : 0,
   };
   if (action === "reserve" || action === "reconnect") {
@@ -173,8 +175,11 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
       broadcastLive: item.status.lifeCycleStatus === "live",
     };
   }
-  if (action === "mediamtx_start") {
-    const rotation = request.body?.rotation ?? 0;
+  if (action === "mediamtx_start" || action === "mediamtx_recover") {
+    const recovering = action === "mediamtx_recover";
+    const rotation = recovering ? state.rotation : (request.body?.rotation ?? 0);
+    if (recovering && (!state.recoverySupported || !state.relayFailed))
+      throw new LiveAuthError(409, "Aucun relais en panne à récupérer.");
     if (![0, 90, 180, 270].includes(rotation))
       throw new LiveAuthError(400, "Orientation caméra invalide.");
     if (rotation !== 0 && !state.rotationSupported)
@@ -182,7 +187,7 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
         409,
         "La régie ne prend pas en charge la rotation.",
       );
-    if (video.status !== "scheduled" || !state.cameraReady)
+    if ((!recovering && video.status !== "scheduled") || !state.cameraReady)
       throw new LiveAuthError(409, "Caméra non prête ou direct déjà publié.");
     // Refuse to send any media if the exact stream binding changed, or is active
     // elsewhere. YouTube auto-start may be enabled: this command is explicit.
@@ -204,7 +209,9 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
     if (
       item?.id !== video.youtube_video_id ||
       item?.contentDetails?.boundStreamId !== ingest.youtube_stream_id ||
-      !["ready", "testing"].includes(item?.status?.lifeCycleStatus) ||
+      !(recovering ? ["ready", "testing", "live"] : ["ready", "testing"]).includes(
+        item?.status?.lifeCycleStatus,
+      ) ||
       !["public", "unlisted"].includes(item?.status?.privacyStatus)
     )
       throw new LiveAuthError(409, "Liaison YouTube non vérifiable.");
@@ -229,10 +236,13 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
           "Flux YouTube déjà actif ou non vérifiable.",
         );
     }
-    return control("start", {
+    const result = await control(recovering ? "recover" : "start", {
       destination: decryptYoutubeIngest(env, ingest),
       rotation,
     });
+    return recovering
+      ? { ...result, broadcastLive: item.status.lifeCycleStatus === "live" }
+      : result;
   }
   const token = await googleAccessToken(env, channelId, fetchImpl);
   if (action === "mediamtx_abort") {
