@@ -221,13 +221,10 @@ export function RefereeingPage() {
       setBusy("");
     }
   };
-  const isFinished = (x: RefereeingMatch) => {
+  const hasStarted = (x: RefereeingMatch) => {
     if (!x.play_date || !x.play_time) return false;
     const start = new Date(`${x.play_date}T${x.play_time.slice(0, 5)}:00`);
-    return (
-      !Number.isNaN(start.getTime()) &&
-      Date.now() >= start.getTime() + 60 * 60 * 1000
-    );
+    return !Number.isNaN(start.getTime()) && Date.now() >= start.getTime();
   };
   const totalLicensed = participation[0]?.total_licensed ?? 0,
     differentReferees = participation[0]?.different_referees ?? 0,
@@ -321,7 +318,7 @@ export function RefereeingPage() {
       )}
       {x.is_mine && !x.has_result && x.source_type === "tournament" && (
         <button
-          disabled={busy === x.match_id || !isFinished(x)}
+          disabled={busy === x.match_id || !hasStarted(x)}
           onClick={() => void openTournamentScore(x)}
         >
           Saisie Résultat
@@ -329,10 +326,10 @@ export function RefereeingPage() {
       )}
       {x.is_mine && !x.has_result && x.source_type === "championship" && (
         <button
-          disabled={busy === x.match_id || !isFinished(x)}
+          disabled={busy === x.match_id || !hasStarted(x)}
           onClick={() => openChampionshipScore(x)}
         >
-          {isFinished(x) ? "Saisir le résultat" : "Saisie Résultat"}
+          {hasStarted(x) ? "Saisir le résultat" : "Saisie Résultat"}
         </button>
       )}
       {x.is_mine && (
