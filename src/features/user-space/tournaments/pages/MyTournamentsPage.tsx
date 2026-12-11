@@ -995,7 +995,8 @@ export function MyTournamentsPage() {
                 : `${actionRequiredCount} scores sont à saisir`}
             </strong>
             <span>
-              Les parties dont le score peut être saisi sont affichées en premier.
+              Les parties dont le score peut être saisi sont affichées en
+              premier.
             </span>
           </div>
         )}
