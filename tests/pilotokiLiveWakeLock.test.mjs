@@ -103,3 +103,37 @@ test("wake lock refusal or missing support is visible and non-fatal", async () =
   );
   assert.equal(idle.status(), "idle");
 });
+
+test("return during a pending stale release reacquires without a gesture", async () => {
+  const first = sentinel();
+  const second = sentinel();
+  let resolveRequest;
+  let resolveRelease;
+  let requests = 0;
+  first.release = () =>
+    new Promise((done) => {
+      resolveRelease = () => {
+        first.released = true;
+        done();
+      };
+    });
+  const app = mount(() => {
+    requests++;
+    return requests === 1
+      ? new Promise((done) => (resolveRequest = done))
+      : Promise.resolve(second);
+  });
+  app.document.visibilityState = "hidden";
+  app.document.dispatchEvent(new Event("visibilitychange"));
+  resolveRequest(first);
+  await flush();
+  app.document.visibilityState = "visible";
+  app.document.dispatchEvent(new Event("visibilitychange"));
+  resolveRelease();
+  await flush();
+  assert.equal(first.released, true);
+  assert.equal(requests, 2);
+  assert.equal(app.status(), "active");
+  app.cleanup();
+  assert.equal(second.released, true);
+});
