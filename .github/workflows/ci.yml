@@ -7,6 +7,30 @@ on:
     branches: [main]
 
 jobs:
+  score-entry-timing-sql:
+    name: Saisie dès le début du créneau (PostgreSQL éphémère)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester les horaires et les droits de la migration
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/score-entry-from-match-start.sql
+
   native-tournament-account-audit-sql:
     name: Comptes joueurs inscrits (PostgreSQL éphémère)
     runs-on: ubuntu-latest
