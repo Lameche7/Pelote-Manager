@@ -187,8 +187,7 @@ export function PilotokiLiveMediaCameraPage() {
     setReconnectSupported(access.reconnectSupported === true);
     setRotationSupported(access.rotationSupported === true);
     setOrientationConfirmed(false);
-    const profile =
-      QUALITY[access.quality ?? "720p30"] ?? QUALITY["720p30"];
+    const profile = QUALITY[access.quality ?? "720p30"] ?? QUALITY["720p30"];
     setMessage("Connexion de la caméra et du microphone…");
     const stream = await navigator.mediaDevices.getUserMedia({
       video: {
@@ -230,9 +229,7 @@ export function PilotokiLiveMediaCameraPage() {
     const vt = peer.addTransceiver(video, {
       direction: "sendonly",
       streams: [stream],
-      sendEncodings: [
-        { maxBitrate: profile.bitrate, maxFramerate: profile.fps },
-      ],
+      sendEncodings: [{ maxBitrate: profile.bitrate, maxFramerate: profile.fps }],
     });
     const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
     const h264 = codecs.filter(
@@ -278,7 +275,9 @@ export function PilotokiLiveMediaCameraPage() {
       if (state.cameraReady) {
         if (state.relayFailed || (access.broadcastLive && !state.relayRunning)) {
           setPhase("uncertain");
-          setMessage("Caméra reçue. Le relais YouTube doit être récupéré séparément.");
+          setMessage(
+            "Caméra reçue. Le relais YouTube doit être récupéré séparément.",
+          );
         } else if (state.relayRunning) {
           setPhase(access.broadcastLive ? "live" : "feeding");
           setMessage("Caméra reconnectée. Vérifiez le rendu sur YouTube.");
@@ -303,7 +302,14 @@ export function PilotokiLiveMediaCameraPage() {
   const reconnect = () =>
     perform(async () => {
       if (!reconnectSupported || !ID.test(videoId)) return;
-      if (!window.confirm("Reconnecter la caméra sans terminer le direct YouTube ?")) return;
+      if (
+        !window.confirm(
+          "Reconnecter la caméra sans terminer le direct YouTube ? Confirmez les autorisations de captation et de diffusion.",
+        )
+      )
+        return;
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
+        throw new Error("Caméra indisponible : ouvrez Pilotoki en HTTPS.");
       setPhase("uncertain");
       closeCamera();
       setMessage("Reconnexion de la caméra en cours…");
@@ -534,11 +540,16 @@ export function PilotokiLiveMediaCameraPage() {
                 : "Vérifier le direct YouTube"}
             </button>
           )}
-          {reconnectSupported && ["camera", "live", "feeding", "uncertain"].includes(phase) && (
-            <button type="button" disabled={busy} onClick={() => void reconnect()}>
-              Reconnecter la caméra (sans terminer le direct)
-            </button>
-          )}
+          {reconnectSupported &&
+            ["camera", "live", "feeding", "uncertain"].includes(phase) && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void reconnect()}
+              >
+                Reconnecter la caméra (sans terminer le direct)
+              </button>
+            )}
           {["live", "feeding", "uncertain"].includes(phase) && (
             <button type="button" disabled={busy} onClick={() => void finish()}>
               Terminer le direct et préparer le replay
