@@ -166,7 +166,8 @@ export function PilotokiLiveMediaCameraPage() {
           !/^[A-Za-z0-9_-]{43}$/.test(access.cameraToken ?? "")
         )
           throw new Error("Autorisation caméra invalide.");
-        const profile = QUALITY[access.quality ?? "720p30"] ?? QUALITY["720p30"];
+        const profile =
+          QUALITY[access.quality ?? "720p30"] ?? QUALITY["720p30"];
         setMessage("Connexion de la caméra et du microphone…");
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
@@ -207,7 +208,9 @@ export function PilotokiLiveMediaCameraPage() {
         const vt = peer.addTransceiver(video, {
           direction: "sendonly",
           streams: [stream],
-          sendEncodings: [{ maxBitrate: profile.bitrate, maxFramerate: profile.fps }],
+          sendEncodings: [
+            { maxBitrate: profile.bitrate, maxFramerate: profile.fps },
+          ],
         });
         const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
         const h264 = codecs.filter(
