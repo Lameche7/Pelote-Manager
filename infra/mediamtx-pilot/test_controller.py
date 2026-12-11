@@ -39,6 +39,27 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             controller.ffmpeg_args(path, dest, "unknown")
 
+    def test_rotation_allowlist_and_order(self):
+        path = "pilotoki-" + VIDEO + "-0123456789abcdef"
+        dest = "rtmps://a.rtmps.youtube.com:443/live2/test-key"
+        for rotation, prefix in ((0, "scale="), (90, "transpose=clock,scale="),
+                                 (180, "hflip,vflip,scale="), (270, "transpose=cclock,scale=")):
+            args = controller.ffmpeg_args(path, dest, "1080p60", rotation)
+            self.assertTrue(args[args.index("-vf") + 1].startswith(prefix))
+        self.call("reserve")
+        for rotation in ("90", True, 45, "movie=secret", []):
+            with patch.object(controller.subprocess, "Popen") as start:
+                self.assertEqual(self.call("start", destination=dest, rotation=rotation)[0], 400)
+                start.assert_not_called()
+        with patch.object(controller.subprocess, "Popen") as start:
+            proc = Mock()
+            proc.poll.return_value = None
+            start.return_value = proc
+            self.assertEqual(self.call("start", destination=dest, rotation=90)[0], 200)
+            self.assertEqual(self.call("start", destination=dest, rotation=270)[0], 409)
+            self.assertEqual(self.call("start", destination=dest, rotation=90)[0], 200)
+            start.assert_called_once()
+
     def test_isolation_and_expiry(self):
         code, result = self.call("reserve")
         self.assertEqual(code, 200)

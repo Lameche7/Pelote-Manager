@@ -14,6 +14,7 @@ const QUALITY = {
 
 type Relay = {
   quality?: keyof typeof QUALITY;
+  rotationSupported?: boolean;
   reserved?: boolean;
   cameraReady?: boolean;
   relayRunning?: boolean;
@@ -25,7 +26,11 @@ type Relay = {
   error?: string;
 };
 
-async function command(videoId: string, action?: string): Promise<Relay> {
+async function command(
+  videoId: string,
+  action?: string,
+  rotation?: number,
+): Promise<Relay> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("Reconnectez-vous à Pilotoki.");
@@ -35,7 +40,7 @@ async function command(videoId: string, action?: string): Promise<Relay> {
       authorization: `Bearer ${token}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify({ videoId, action, confirmed: true }),
+    body: JSON.stringify({ videoId, action, confirmed: true, rotation }),
     cache: "no-store",
   });
   const result = (await response.json()) as Relay;
@@ -83,6 +88,24 @@ export function PilotokiLiveMediaCameraPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [capture, setCapture] = useState("");
+  const [rotation, setRotation] = useState(0);
+  const [rotationSupported, setRotationSupported] = useState(false);
+  const [orientationConfirmed, setOrientationConfirmed] = useState(false);
+  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const sideways = rotation === 90 || rotation === 270;
+  const landscape =
+    dimensions.width > 0 &&
+    dimensions.height > 0 &&
+    (sideways
+      ? dimensions.height > dimensions.width
+      : dimensions.width > dimensions.height);
+
+  const updatePreviewDimensions = () => {
+    const element = preview.current;
+    if (!element) return;
+    setDimensions({ width: element.videoWidth, height: element.videoHeight });
+    setOrientationConfirmed(false);
+  };
 
   const closeCamera = () => {
     connection.current?.close();
@@ -90,6 +113,8 @@ export function PilotokiLiveMediaCameraPage() {
     local.current?.getTracks().forEach((track) => track.stop());
     local.current = null;
     setCapture("");
+    setDimensions({ width: 0, height: 0 });
+    setOrientationConfirmed(false);
     if (preview.current) preview.current.srcObject = null;
   };
 
@@ -166,6 +191,9 @@ export function PilotokiLiveMediaCameraPage() {
           !/^[A-Za-z0-9_-]{43}$/.test(access.cameraToken ?? "")
         )
           throw new Error("Autorisation caméra invalide.");
+        setRotation(0);
+        setRotationSupported(access.rotationSupported === true);
+        setOrientationConfirmed(false);
         const profile =
           QUALITY[access.quality ?? "720p30"] ?? QUALITY["720p30"];
         setMessage("Connexion de la caméra et du microphone…");
@@ -194,6 +222,7 @@ export function PilotokiLiveMediaCameraPage() {
           `Capture négociée : ${settings.width ?? "?"} × ${settings.height ?? "?"} · ${settings.frameRate ? Math.round(settings.frameRate) : "?"} i/s. Objectif sortie : ${profile.height}p${profile.fps}.`,
         );
         if (
+          !access.rotationSupported &&
           settings.width &&
           settings.height &&
           settings.height > settings.width
@@ -289,8 +318,12 @@ export function PilotokiLiveMediaCameraPage() {
   const publish = () =>
     perform(async () => {
       if (phase === "camera") {
+        if (!landscape || !orientationConfirmed)
+          throw new Error(
+            "Vérifiez le cadrage paysage avant de lancer le direct.",
+          );
         setPhase("uncertain");
-        const result = await command(videoId, "mediamtx_start");
+        const result = await command(videoId, "mediamtx_start", rotation);
         if (!result.relayRunning)
           throw new Error("Relais YouTube non confirmé.");
         setPhase("feeding");
@@ -321,6 +354,12 @@ export function PilotokiLiveMediaCameraPage() {
 
   const finish = () =>
     perform(async () => {
+      if (
+        !window.confirm(
+          "Terminer définitivement ce direct YouTube ? Cette action ne permet pas de reprendre le même direct.",
+        )
+      )
+        return;
       const result = await command(videoId, "mediamtx_finish");
       if (!result.completed) throw new Error("Fin du direct non confirmée.");
       closeCamera();
@@ -347,15 +386,85 @@ export function PilotokiLiveMediaCameraPage() {
         <p role="alert">Sélectionnez une partie préparée.</p>
       ) : (
         <>
-          <video
-            ref={preview}
-            autoPlay
-            playsInline
-            muted
-            aria-label="Aperçu caméra"
-            style={{ width: "100%", background: "#111", borderRadius: 12 }}
-          />
+          <div
+            style={{
+              width: "100%",
+              aspectRatio: "16 / 9",
+              position: "relative",
+              overflow: "hidden",
+              background: "#111",
+              borderRadius: 12,
+            }}
+          >
+            <video
+              ref={preview}
+              autoPlay
+              playsInline
+              muted
+              aria-label="Aperçu local de la caméra"
+              onLoadedMetadata={updatePreviewDimensions}
+              onResize={updatePreviewDimensions}
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                width: sideways ? "56.25%" : "100%",
+                height: sideways ? "177.7778%" : "100%",
+                objectFit: "contain",
+                transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+              }}
+            />
+          </div>
           {capture && <p role="status">{capture}</p>}
+          {phase === "camera" && (
+            <section aria-label="Vérification de l'orientation">
+              <p>
+                Vérifiez que le terrain et les joueurs sont à l'endroit dans
+                l'aperçu local. Cet aperçu ne confirme pas encore le rendu
+                YouTube.
+              </p>
+              {rotationSupported && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  {[
+                    [0, "Original"],
+                    [90, "Pivoter à droite"],
+                    [270, "Pivoter à gauche"],
+                    [180, "Retourner"],
+                  ].map(([angle, label]) => (
+                    <button
+                      key={angle}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={rotation === angle}
+                      onClick={() => {
+                        setRotation(Number(angle));
+                        setOrientationConfirmed(false);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!landscape && (
+                <p role="alert">
+                  Le format de l'image n'est pas encore en paysage. Orientez le
+                  téléphone ou corrigez l'image si elle est tournée.
+                </p>
+              )}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={orientationConfirmed}
+                  disabled={busy || !landscape}
+                  onChange={(event) =>
+                    setOrientationConfirmed(event.target.checked)
+                  }
+                />
+                L'image est à l'endroit et en paysage.
+              </label>
+            </section>
+          )}
           {phase === "idle" && (
             <>
               <label>
@@ -378,7 +487,10 @@ export function PilotokiLiveMediaCameraPage() {
           {(phase === "camera" || phase === "feeding") && (
             <button
               type="button"
-              disabled={busy}
+              disabled={
+                busy ||
+                (phase === "camera" && (!landscape || !orientationConfirmed))
+              }
               onClick={() => void publish()}
             >
               {phase === "camera"

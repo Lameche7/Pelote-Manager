@@ -59,6 +59,7 @@ test("MediaMTX returns only the reserved camera grant and sanitized state", asyn
   assert.equal(result.whipUrl, `https://media.pelotemanager.fr/${path}/whip`);
   assert.equal(result.cameraToken, "a".repeat(43));
   assert.equal(result.quality, "720p30");
+  assert.equal(result.rotationSupported, false);
   assert.equal("destination" in result, false);
 });
 
@@ -110,5 +111,26 @@ test("MediaMTX forwards only known camera quality profiles", async () => {
       }),
     );
     assert.equal(result.quality, expected);
+  }
+});
+
+test("MediaMTX advertises rotation only when the relay explicitly supports it", async () => {
+  for (const [rotationSupported, expected] of [
+    [true, true],
+    ["true", false],
+    [undefined, false],
+  ]) {
+    const result = await mediaControl(
+      env,
+      "status",
+      clubId,
+      videoId,
+      {},
+      async () => ({
+        ok: true,
+        json: async () => ({ ...state, rotationSupported }),
+      }),
+    );
+    assert.equal(result.rotationSupported, expected);
   }
 });
