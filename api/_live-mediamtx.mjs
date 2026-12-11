@@ -1,5 +1,6 @@
 // Server-only bridge to the isolated, explicitly enabled OVH media relay.
 import { LiveAuthError, required } from "./_live-google-shared.mjs";
+import { auditMediaAction } from "./_live-media-audit.mjs";
 import { getClubVideo } from "./_live-youtube-ingest.mjs";
 import {
   googleAccessToken,
@@ -175,7 +176,7 @@ export async function inspectYoutubeMediaHealth(
 export async function handleMediaAction(request, env, fetchImpl = fetch) {
   if (env.PILOTOKI_MEDIA_ENABLED !== "true")
     throw new LiveAuthError(503, "Passerelle MediaMTX non activée.");
-  const { clubId, channelId, canConnectGoogle, delegated } =
+  const { clubId, channelId, canConnectGoogle, delegated, userId } =
     await verifiedLiveBroadcaster(request, env, fetchImpl);
   if (
     (!canConnectGoogle && !delegated) ||
@@ -202,6 +203,24 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
       403,
       "Seules les parties du calendrier sont autorisées.",
     );
+  return auditMediaAction(
+    { action, clubId, videoId: video.id, userId, delegated },
+    () =>
+      executeMediaAction(request, env, fetchImpl, {
+        action,
+        clubId,
+        channelId,
+        video,
+      }),
+  );
+}
+
+async function executeMediaAction(
+  request,
+  env,
+  fetchImpl,
+  { action, clubId, channelId, video },
+) {
   const control = (command, extra = {}) =>
     mediaControl(env, command, clubId, video.id, extra, fetchImpl);
   if (action === "mediamtx_status") return control("status");
