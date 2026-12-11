@@ -319,7 +319,9 @@ export function PilotokiLiveMediaCameraPage() {
     perform(async () => {
       if (phase === "camera") {
         if (!landscape || !orientationConfirmed)
-          throw new Error("Vérifiez le cadrage paysage avant de lancer le direct.");
+          throw new Error(
+            "Vérifiez le cadrage paysage avant de lancer le direct.",
+          );
         setPhase("uncertain");
         const result = await command(videoId, "mediamtx_start", rotation);
         if (!result.relayRunning)
@@ -352,7 +354,12 @@ export function PilotokiLiveMediaCameraPage() {
 
   const finish = () =>
     perform(async () => {
-      if (!window.confirm("Terminer définitivement ce direct YouTube ? Cette action ne permet pas de reprendre le même direct.")) return;
+      if (
+        !window.confirm(
+          "Terminer définitivement ce direct YouTube ? Cette action ne permet pas de reprendre le même direct.",
+        )
+      )
+        return;
       const result = await command(videoId, "mediamtx_finish");
       if (!result.completed) throw new Error("Fin du direct non confirmée.");
       closeCamera();
@@ -413,7 +420,8 @@ export function PilotokiLiveMediaCameraPage() {
             <section aria-label="Vérification de l'orientation">
               <p>
                 Vérifiez que le terrain et les joueurs sont à l'endroit dans
-                l'aperçu local. Cet aperçu ne confirme pas encore le rendu YouTube.
+                l'aperçu local. Cet aperçu ne confirme pas encore le rendu
+                YouTube.
               </p>
               {rotationSupported && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -440,8 +448,8 @@ export function PilotokiLiveMediaCameraPage() {
               )}
               {!landscape && (
                 <p role="alert">
-                  Le format de l'image n'est pas encore en paysage.
-                  Orientez le téléphone ou corrigez l'image si elle est tournée.
+                  Le format de l'image n'est pas encore en paysage. Orientez le
+                  téléphone ou corrigez l'image si elle est tournée.
                 </p>
               )}
               <label>
@@ -479,7 +487,10 @@ export function PilotokiLiveMediaCameraPage() {
           {(phase === "camera" || phase === "feeding") && (
             <button
               type="button"
-              disabled={busy || (phase === "camera" && (!landscape || !orientationConfirmed))}
+              disabled={
+                busy ||
+                (phase === "camera" && (!landscape || !orientationConfirmed))
+              }
               onClick={() => void publish()}
             >
               {phase === "camera"
