@@ -516,15 +516,25 @@ export function PilotokiLiveMediaCameraPage() {
 
   return (
     <main className="admin-page" style={{ maxWidth: 700, margin: "0 auto" }}>
-      <h1>Caméra Pilotoki — MediaMTX</h1>
-      <p>
-        Mode expérimental. Gardez le téléphone en paysage, alimenté et le
-        navigateur ouvert.
-      </p>
+      <h1>Caméra Pilotoki Live</h1>
+      <p>Gardez le téléphone en paysage, alimenté et le navigateur ouvert.</p>
       {!ID.test(videoId) ? (
         <p role="alert">Sélectionnez une partie préparée.</p>
       ) : (
         <>
+          <p role="status" style={{ fontWeight: 700 }}>
+            {phase === "live"
+              ? "Direct lancé — réception à vérifier ci-dessous"
+              : phase === "feeding"
+                ? "Connexion à YouTube en cours"
+                : phase === "camera"
+                  ? "Caméra connectée — vérifiez le cadrage"
+                  : phase === "uncertain"
+                    ? "État à vérifier — régie réservée ou incertaine"
+                    : phase === "done"
+                      ? "Direct terminé"
+                      : "Prêt à connecter la caméra"}
+          </p>
           <div
             style={{
               width: "100%",
@@ -561,16 +571,6 @@ export function PilotokiLiveMediaCameraPage() {
                 ? "Maintien de l’écran allumé : actif."
                 : "Maintien de l’écran non garanti : gardez le navigateur ouvert et désactivez la veille automatique du téléphone."}
             </p>
-          )}
-          {phase !== "idle" && phase !== "done" && (
-            <PilotokiLiveHealthPanel
-              key={videoId}
-              videoId={videoId}
-              expectedLive={phase === "live" || phase === "feeding"}
-              streamRef={local}
-              peerRef={connection}
-              read={command}
-            />
           )}
           {phase === "camera" && (
             <section aria-label="Vérification de l'orientation">
@@ -674,23 +674,67 @@ export function PilotokiLiveMediaCameraPage() {
                 Récupérer le relais YouTube
               </button>
             )}
-          {["live", "feeding", "uncertain"].includes(phase) && (
-            <button type="button" disabled={busy} onClick={() => void finish()}>
-              Terminer le direct et préparer le replay
-            </button>
-          )}
-          {["camera", "uncertain", "feeding"].includes(phase) && (
-            <button type="button" disabled={busy} onClick={() => void abort()}>
-              Libérer la régie si YouTube n'est pas en direct
-            </button>
-          )}
           {busy && <p role="status">Commande en cours…</p>}
           {message && <p role="status">{message}</p>}
           {error && <p role="alert">{error}</p>}
+          {phase !== "idle" && phase !== "done" && (
+            <PilotokiLiveHealthPanel
+              key={videoId}
+              videoId={videoId}
+              expectedLive={phase === "live" || phase === "feeding"}
+              streamRef={local}
+              peerRef={connection}
+              read={command}
+            />
+          )}
+          {["camera", "live", "feeding", "uncertain"].includes(phase) && (
+            <section
+              aria-label="Arrêt de la diffusion"
+              style={{ borderTop: "1px solid currentColor", marginTop: 16 }}
+            >
+              <h2>Fin de la diffusion</h2>
+              <p>
+                Ne terminez le direct que lorsque la partie est finie. Pour
+                une coupure réseau, utilisez les commandes de récupération.
+              </p>
+              {["live", "feeding", "uncertain"].includes(phase) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void finish()}
+                  style={{ border: "2px solid #b91c1c", borderRadius: 8 }}
+                >
+                  Terminer définitivement le direct
+                </button>
+              )}
+              {["camera", "uncertain", "feeding"].includes(phase) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void abort()}
+                >
+                  Libérer la régie hors direct
+                </button>
+              )}
+            </section>
+          )}
         </>
       )}
       <p>
-        <Link to="/admin/parametres/live">Retour à Pilotoki Live</Link>
+        <Link
+          to="/admin/parametres/live"
+          onClick={(event) => {
+            if (
+              (busy || (phase !== "idle" && phase !== "done")) &&
+              !window.confirm(
+                "Quitter la page peut interrompre la caméra. Le direct YouTube ne sera pas terminé automatiquement. Quitter quand même ?",
+              )
+            )
+              event.preventDefault();
+          }}
+        >
+          Retour à Pilotoki Live
+        </Link>
       </p>
     </main>
   );
