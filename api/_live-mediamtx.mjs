@@ -177,7 +177,9 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
   }
   if (action === "mediamtx_start" || action === "mediamtx_recover") {
     const recovering = action === "mediamtx_recover";
-    const rotation = recovering ? state.rotation : (request.body?.rotation ?? 0);
+    const rotation = recovering
+      ? state.rotation
+      : (request.body?.rotation ?? 0);
     if (recovering && (!state.recoverySupported || !state.relayFailed))
       throw new LiveAuthError(409, "Aucun relais en panne à récupérer.");
     if (![0, 90, 180, 270].includes(rotation))
