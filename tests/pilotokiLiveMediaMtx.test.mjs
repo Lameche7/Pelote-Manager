@@ -203,3 +203,60 @@ test("Camera recovery does not close local capture before server approval", () =
   assert.ok(!recovery.includes("mediamtx_finish"));
   assert.ok(!recovery.includes("mediamtx_abort"));
 });
+
+test("MediaMTX recovery returns only sanitized relay state", async () => {
+  const result = await mediaControl(
+    env,
+    "recover",
+    clubId,
+    videoId,
+    { destination: "test-only" },
+    async (url, options) => {
+      assert.deepEqual(JSON.parse(options.body), {
+        action: "recover",
+        clubId,
+        videoId,
+        destination: "test-only",
+      });
+      return {
+        ok: true,
+        json: async () => ({
+          ...state,
+          cameraReady: true,
+          relayRunning: true,
+          recoverySupported: true,
+          rotation: 90,
+          destination: "must-not-return",
+          cameraToken: "must-not-return",
+        }),
+      };
+    },
+  );
+  assert.equal(result.recoverySupported, true);
+  assert.equal(result.relayRunning, true);
+  assert.equal(result.rotation, 90);
+  assert.equal("destination" in result, false);
+  assert.equal("cameraToken" in result, false);
+});
+
+test("Automatic camera recovery is bounded and scoped to prior consent", () => {
+  const page = readFileSync(
+    new URL(
+      "../src/features/admin/live/pages/PilotokiLiveMediaCameraPage.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.ok(page.includes("autoAllowed.current !== videoId"));
+  assert.ok(page.includes("autoAttempts.current >= 4"));
+  assert.ok(page.includes("failureSince.current < 12000"));
+  assert.ok(page.includes("window.clearInterval(timer)"));
+  const finish = page.slice(
+    page.indexOf("  const finish ="),
+    page.indexOf("  const abort ="),
+  );
+  assert.ok(
+    finish.indexOf("autoAllowed.current = null") <
+      finish.indexOf('command(videoId, "mediamtx_finish")'),
+  );
+});

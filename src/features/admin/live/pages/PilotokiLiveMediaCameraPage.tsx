@@ -16,6 +16,7 @@ type Relay = {
   quality?: keyof typeof QUALITY;
   rotationSupported?: boolean;
   reconnectSupported?: boolean;
+  recoverySupported?: boolean;
   rotation?: number;
   broadcastLive?: boolean;
   reserved?: boolean;
@@ -45,6 +46,7 @@ async function command(
     },
     body: JSON.stringify({ videoId, action, confirmed: true, rotation }),
     cache: "no-store",
+    signal: AbortSignal.timeout(25000),
   });
   const result = (await response.json()) as Relay;
   if (!response.ok)
@@ -83,6 +85,10 @@ export function PilotokiLiveMediaCameraPage() {
   const connection = useRef<RTCPeerConnection | null>(null);
   const active = useRef(true);
   const lock = useRef(false);
+  const autoAllowed = useRef<string | null>(null);
+  const autoAttempts = useRef(0);
+  const failureSince = useRef(0);
+  const reconnectRef = useRef<(() => Promise<void>) | null>(null);
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
   const [phase, setPhase] = useState<
@@ -94,6 +100,7 @@ export function PilotokiLiveMediaCameraPage() {
   const [rotation, setRotation] = useState(0);
   const [rotationSupported, setRotationSupported] = useState(false);
   const [reconnectSupported, setReconnectSupported] = useState(false);
+  const [recoverySupported, setRecoverySupported] = useState(false);
   const [orientationConfirmed, setOrientationConfirmed] = useState(false);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const sideways = rotation === 90 || rotation === 270;
@@ -126,6 +133,7 @@ export function PilotokiLiveMediaCameraPage() {
     active.current = true;
     return () => {
       active.current = false;
+      autoAllowed.current = null;
       closeCamera();
     };
   }, []);
@@ -137,6 +145,7 @@ export function PilotokiLiveMediaCameraPage() {
       .then((result) => {
         if (!cancelled && result.reserved) {
           setReconnectSupported(result.reconnectSupported === true);
+          setRecoverySupported(result.recoverySupported === true);
           setPhase("uncertain");
           setMessage(
             "Une régie est déjà réservée. Vérifiez le direct avant toute nouvelle captation.",
@@ -185,6 +194,7 @@ export function PilotokiLiveMediaCameraPage() {
       throw new Error("Autorisation caméra invalide.");
     setRotation(access.rotation ?? 0);
     setReconnectSupported(access.reconnectSupported === true);
+    setRecoverySupported(access.recoverySupported === true);
     setRotationSupported(access.rotationSupported === true);
     setOrientationConfirmed(false);
     const profile = QUALITY[access.quality ?? "720p30"] ?? QUALITY["720p30"];
@@ -304,10 +314,11 @@ export function PilotokiLiveMediaCameraPage() {
     );
   };
 
-  const reconnect = () =>
+  const reconnect = (automatic = false) =>
     perform(async () => {
       if (!reconnectSupported || !ID.test(videoId)) return;
       if (
+        !automatic &&
         !window.confirm(
           "Reconnecter la caméra sans terminer le direct YouTube ? Confirmez les autorisations de captation et de diffusion.",
         )
@@ -315,6 +326,7 @@ export function PilotokiLiveMediaCameraPage() {
         return;
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw new Error("Caméra indisponible : ouvrez Pilotoki en HTTPS.");
+      if (automatic && autoAllowed.current !== videoId) return;
       const peer = connection.current;
       if (
         peer &&
@@ -327,6 +339,8 @@ export function PilotokiLiveMediaCameraPage() {
       if (!active.current) return;
       setPhase("uncertain");
       closeCamera();
+      autoAllowed.current = videoId;
+      if (!automatic) autoAttempts.current = 0;
       setMessage("Reconnexion de la caméra en cours…");
       try {
         await connectCamera(access);
@@ -334,6 +348,61 @@ export function PilotokiLiveMediaCameraPage() {
         closeCamera();
         throw reason;
       }
+    });
+
+  useEffect(() => {
+    reconnectRef.current = () => reconnect(true);
+  });
+
+  useEffect(() => {
+    if (!reconnectSupported || !ID.test(videoId)) return;
+    const timer = window.setInterval(() => {
+      if (autoAllowed.current !== videoId || lock.current || !navigator.onLine)
+        return;
+      const peer = connection.current;
+      if (peer?.connectionState === "connected") {
+        failureSince.current = 0;
+        return;
+      }
+      if (
+        peer &&
+        !["failed", "disconnected", "closed"].includes(peer.connectionState)
+      )
+        return;
+      if (!failureSince.current) failureSince.current = Date.now();
+      if (Date.now() - failureSince.current < 12000) return;
+      if (autoAttempts.current >= 4) {
+        setError(
+          "Reconnexion automatique interrompue après quatre essais. Utilisez la reconnexion manuelle.",
+        );
+        return;
+      }
+      autoAttempts.current += 1;
+      failureSince.current = Date.now();
+      void reconnectRef.current?.();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [reconnectSupported, videoId]);
+
+  const recoverRelay = () =>
+    perform(async () => {
+      if (!recoverySupported || !ID.test(videoId)) return;
+      if (
+        !window.confirm(
+          "Relancer le relais de cette rencontre sans créer un autre direct YouTube ?",
+        )
+      )
+        return;
+      if (local.current && !landscape)
+        throw new Error("Vérifiez que la caméra est en paysage.");
+      const state = await command(videoId, "mediamtx_status");
+      if (!state.relayFailed || !state.cameraReady)
+        throw new Error("Le relais doit être en panne et la caméra prête.");
+      const result = await command(videoId, "mediamtx_recover");
+      if (!result.relayRunning)
+        throw new Error("Redémarrage du relais non confirmé.");
+      setPhase(result.broadcastLive ? "live" : "feeding");
+      setMessage("Relais redémarré. Vérifiez la réception sur YouTube.");
     });
 
   const start = () =>
@@ -351,7 +420,12 @@ export function PilotokiLiveMediaCameraPage() {
         reserved = true;
         if (!active.current) return;
         await connectCamera(access);
+        if (!active.current) return;
+        autoAllowed.current = videoId;
+        autoAttempts.current = 0;
+        failureSince.current = 0;
       } catch (reason) {
+        autoAllowed.current = null;
         closeCamera();
         if (reserved && active.current) {
           try {
@@ -415,6 +489,7 @@ export function PilotokiLiveMediaCameraPage() {
         )
       )
         return;
+      autoAllowed.current = null;
       const result = await command(videoId, "mediamtx_finish");
       if (!result.completed) throw new Error("Fin du direct non confirmée.");
       closeCamera();
@@ -424,6 +499,7 @@ export function PilotokiLiveMediaCameraPage() {
 
   const abort = () =>
     perform(async () => {
+      autoAllowed.current = null;
       await command(videoId, "mediamtx_abort");
       closeCamera();
       setPhase("idle");
@@ -561,6 +637,16 @@ export function PilotokiLiveMediaCameraPage() {
                 onClick={() => void reconnect()}
               >
                 Reconnecter la caméra (sans terminer le direct)
+              </button>
+            )}
+          {recoverySupported &&
+            ["live", "feeding", "uncertain"].includes(phase) && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void recoverRelay()}
+              >
+                Récupérer le relais YouTube
               </button>
             )}
           {["live", "feeding", "uncertain"].includes(phase) && (

@@ -1,5 +1,6 @@
 """Single-camera Pilotoki relay. Private control plane, no shell execution."""
 import hmac
+import hashlib
 import json
 import os
 import re
@@ -146,6 +147,7 @@ def status(session):
         "quality": VIDEO_QUALITY,
         "rotationSupported": True,
         "reconnectSupported": True,
+        "recoverySupported": True,
         "rotation": session.get("rotation", 0),
         "cameraReady": not expired(session, time.time()) and camera_ready(session["path"]),
         "relayRunning": process is not None and process.poll() is None,
@@ -194,6 +196,26 @@ def control(data):
             # Revoke the old camera grant before issuing a new one.
             SESSION["token"] = secrets.token_urlsafe(32)
             return 200, {**status(SESSION), "path": SESSION["path"], "cameraToken": SESSION["token"]}
+        if action == "recover":
+            previous = SESSION["process"]
+            if previous is None or previous.poll() is None:
+                return 409, {"error": "no failed relay to recover"}
+            if not camera_ready(SESSION["path"]):
+                return 409, {"error": "camera not ready"}
+            destination = data.get("destination")
+            if not isinstance(destination, str) or not DEST.fullmatch(destination):
+                return 400, {"error": "invalid destination"}
+            digest = hashlib.sha256(destination.encode()).hexdigest()
+            if not equal(digest, SESSION.get("destination_digest")):
+                return 409, {"error": "relay destination changed"}
+            if now - SESSION.get("last_recovery", 0) < 10:
+                return 409, {"error": "recovery cooldown"}
+            SESSION["last_recovery"] = now
+            SESSION["process"] = subprocess.Popen(
+                ffmpeg_args(SESSION["path"], destination, rotation=SESSION["rotation"]),
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            return 200, status(SESSION)
         if action == "start":
             rotation = data.get("rotation", 0)
             if type(rotation) is not int or rotation not in ROTATION_FILTERS:
@@ -216,6 +238,7 @@ def control(data):
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
             SESSION["rotation"] = rotation
+            SESSION["destination_digest"] = hashlib.sha256(destination.encode()).hexdigest()
             return 200, status(SESSION)
         if action == "release":
             stop_process(SESSION)
