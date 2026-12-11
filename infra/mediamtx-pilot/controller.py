@@ -1,6 +1,7 @@
 """Single-camera Pilotoki relay. Private control plane, no shell execution."""
 import hmac
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -14,6 +15,14 @@ from pathlib import Path
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 DEST = re.compile(r"rtmps://[ab]\.rtmps\.youtube\.com(?::443)?/live2/[A-Za-z0-9_-]{1,200}")
 MAX_DURATION = 4 * 60 * 60
+VIDEO_PROFILES = {
+    "720p30": (1280, 720, 30, 4000),
+    "1080p30": (1920, 1080, 30, 14000),
+    "1080p60": (1920, 1080, 60, 17000),
+}
+VIDEO_QUALITY = os.environ.get("PILOTOKI_VIDEO_QUALITY", "720p30")
+if VIDEO_QUALITY not in VIDEO_PROFILES:
+    raise ValueError("Invalid PILOTOKI_VIDEO_QUALITY")
 CONTROL_TOKEN = Path("/run/secrets/control_token").read_text().strip() if __name__ == "__main__" else ""
 LOCK = threading.RLock()
 SESSION = None
@@ -48,17 +57,18 @@ def authorize(data, session, now):
     return True
 
 
-def ffmpeg_args(path, destination):
+def ffmpeg_args(path, destination, quality=None):
+    width, height, fps, bitrate = VIDEO_PROFILES[quality or VIDEO_QUALITY]
     if not re.fullmatch(r"pilotoki-" + UUID.pattern + r"-[a-f0-9]{16}", path) or not DEST.fullmatch(destination):
         raise ValueError("invalid relay target")
     return [
         "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "quiet",
         "-rtsp_transport", "tcp", "-i", "rtsp://127.0.0.1:8554/" + path,
         "-t", str(MAX_DURATION), "-map", "0:v:0", "-map", "0:a:0",
-        "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30",
+        "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}",
         "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-        "-b:v", "4000k", "-maxrate", "4000k", "-bufsize", "8000k",
-        "-g", "60", "-keyint_min", "60", "-sc_threshold", "0",
+        "-b:v", f"{bitrate}k", "-maxrate", f"{bitrate}k", "-bufsize", f"{2 * bitrate}k",
+        "-g", str(2 * fps), "-keyint_min", str(2 * fps), "-sc_threshold", "0",
         "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
         "-f", "flv", "-tls_verify", "1", destination,
     ]
@@ -130,6 +140,7 @@ def status(session):
     process = session.get("process")
     return {
         "reserved": True,
+        "quality": VIDEO_QUALITY,
         "cameraReady": not expired(session, time.time()) and camera_ready(session["path"]),
         "relayRunning": process is not None and process.poll() is None,
         "relayFailed": process is not None and process.poll() is not None,
