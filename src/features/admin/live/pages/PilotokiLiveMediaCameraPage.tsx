@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/infrastructure/supabase/client";
+import { useLiveWakeLock } from "./useLiveWakeLock";
 
 const ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -103,6 +104,9 @@ export function PilotokiLiveMediaCameraPage() {
   const [recoverySupported, setRecoverySupported] = useState(false);
   const [orientationConfirmed, setOrientationConfirmed] = useState(false);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const wakeEnabled =
+    ID.test(videoId) && phase !== "done" && (busy || phase !== "idle");
+  const wakeStatus = useLiveWakeLock(wakeEnabled);
   const sideways = rotation === 90 || rotation === 270;
   const landscape =
     dimensions.width > 0 &&
@@ -547,6 +551,13 @@ export function PilotokiLiveMediaCameraPage() {
             />
           </div>
           {capture && <p role="status">{capture}</p>}
+          {wakeEnabled && (
+            <p role="status">
+              {wakeStatus === "active"
+                ? "Maintien de l’écran allumé : actif."
+                : "Maintien de l’écran non garanti : gardez le navigateur ouvert et désactivez la veille automatique du téléphone."}
+            </p>
+          )}
           {phase === "camera" && (
             <section aria-label="Vérification de l'orientation">
               <p>
