@@ -47,7 +47,7 @@ test("la validation du score suit les règles sportives configurées", async () 
   );
 });
 
-test("un participant ne peut saisir qu'après la fin prévue de sa partie", async () => {
+test("le moteur historique contrôle l’identité et la saisie des participants", async () => {
   const migration = await read(migrationPath);
 
   assert.match(
