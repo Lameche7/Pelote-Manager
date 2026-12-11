@@ -10,7 +10,7 @@ export function privilegedHeaders(env) {
   };
 }
 
-export async function verifiedLiveClubAdmin(request, env, fetchImpl = fetch) {
+async function verifiedLiveUser(request, env, fetchImpl) {
   const url = required(env, "VITE_SUPABASE_URL");
   const anonKey = required(env, "VITE_SUPABASE_ANON_KEY");
   const bearer = request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
@@ -25,6 +25,10 @@ export async function verifiedLiveClubAdmin(request, env, fetchImpl = fetch) {
   if (!/^[0-9a-f-]{36}$/i.test(user?.id ?? ""))
     throw new LiveAuthError(401, "Compte invalide.");
 
+  return { url, headers, userId: user.id };
+}
+
+async function liveAdminSettings({ url, headers, userId }, fetchImpl) {
   // The RPC checks membership + settings.manage for the active club.
   const settingsResponse = await fetchImpl(
     `${url}/rest/v1/rpc/admin_get_club_live_settings`,
@@ -49,17 +53,26 @@ export async function verifiedLiveClubAdmin(request, env, fetchImpl = fetch) {
       "La chaîne Pilotoki n'est pas connectée à Google.",
     );
   return {
+    userId,
     clubId: settings.club_id,
     channelId: settings.youtube_channel_id,
     canConnectGoogle: settings.can_connect_google === true,
   };
 }
 
+export async function verifiedLiveClubAdmin(request, env, fetchImpl = fetch) {
+  return liveAdminSettings(
+    await verifiedLiveUser(request, env, fetchImpl),
+    fetchImpl,
+  );
+}
+
 // Only call this helper from explicitly allowed broadcasting operations.
 // Administrative settings, Google connection, and Upstream keep their own gate.
 export async function verifiedLiveBroadcaster(request, env, fetchImpl = fetch) {
+  const identity = await verifiedLiveUser(request, env, fetchImpl);
   try {
-    const admin = await verifiedLiveClubAdmin(request, env, fetchImpl);
+    const admin = await liveAdminSettings(identity, fetchImpl);
     return { ...admin, delegated: false };
   } catch (error) {
     if (!(error instanceof LiveAuthError) || error.status !== 403) throw error;
@@ -93,6 +106,7 @@ export async function verifiedLiveBroadcaster(request, env, fetchImpl = fetch) {
   )
     throw new LiveAuthError(403, "Vous n'êtes pas autorisé à diffuser.");
   return {
+    userId: identity.userId,
     clubId: access.club_id,
     channelId: access.youtube_channel_id,
     canConnectGoogle: false,

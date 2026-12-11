@@ -43,6 +43,7 @@ test("An explicit broadcaster grant authorizes only the live operator, not Googl
   const result = await verifiedLiveBroadcaster(request, env, fetchMock);
   assert.equal(result.clubId, clubId);
   assert.equal(result.delegated, true);
+  assert.equal(result.userId, profileId);
   assert.equal(result.canConnectGoogle, false);
   assert.equal(calls.length, 3);
   await assert.rejects(verifiedLiveClubAdmin(request, env, fetchMock), {
@@ -58,6 +59,7 @@ test("Existing administrators do not depend on the delegation migration", async 
     mock(null, calls, true),
   );
   assert.equal(result.delegated, false);
+  assert.equal(result.userId, profileId);
   assert.equal(result.canConnectGoogle, true);
   assert.equal(calls.length, 2);
 });
