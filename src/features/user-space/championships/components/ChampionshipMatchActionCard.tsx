@@ -100,6 +100,19 @@ const matchEndTimestamp = (match: MyChampionshipMatch): number | null => {
   return Number.isNaN(endOfDay) ? null : endOfDay;
 };
 
+// Keep the end-of-match rules for scheduling separate from score entry.
+const matchStartTimestamp = (match: MyChampionshipMatch): number | null => {
+  if (match.reservation?.startsAt) {
+    const start = new Date(match.reservation.startsAt).getTime();
+    if (!Number.isNaN(start)) return start;
+  }
+  const { date, time } = dateTimeParts(match);
+  if (!date) return null;
+  if (!time) return matchEndTimestamp(match);
+  const start = new Date(`${date}T${time.slice(0, 5)}:00`).getTime();
+  return Number.isNaN(start) ? null : start;
+};
+
 const phoneHref = (phone: string) => `tel:${phone.replace(/[^+\d]/gu, "")}`;
 
 export function ChampionshipMatchActionCard({
@@ -159,6 +172,9 @@ export function ChampionshipMatchActionCard({
     match.status === "played" ||
     officialResult ||
     (endTimestamp !== null && endTimestamp <= Date.now());
+  const startTimestamp = matchStartTimestamp(match);
+  const scoreEntryAvailable =
+    finished || (startTimestamp !== null && startTimestamp <= Date.now());
   const winningScore = settings?.winningScore ?? null;
   const configuredResult = Boolean(
     settings?.inputMode && winningScore !== null,
@@ -225,7 +241,7 @@ export function ChampionshipMatchActionCard({
 
   const canSubmitResult =
     !readOnly &&
-    finished &&
+    scoreEntryAvailable &&
     !officialResult &&
     !["forfeit", "cancelled"].includes(match.status) &&
     configuredResult;
@@ -254,8 +270,8 @@ export function ChampionshipMatchActionCard({
 
   const resultReason = officialResult
     ? "Résultat officiel"
-    : !finished
-      ? "Disponible après la partie"
+    : !scoreEntryAvailable
+      ? "Disponible dès le début du créneau"
       : !configuredResult
         ? "Format de score non paramétré"
         : match.submission?.status === "pending"
