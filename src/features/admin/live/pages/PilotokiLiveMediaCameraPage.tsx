@@ -229,7 +229,9 @@ export function PilotokiLiveMediaCameraPage() {
     const vt = peer.addTransceiver(video, {
       direction: "sendonly",
       streams: [stream],
-      sendEncodings: [{ maxBitrate: profile.bitrate, maxFramerate: profile.fps }],
+      sendEncodings: [
+        { maxBitrate: profile.bitrate, maxFramerate: profile.fps },
+      ],
     });
     const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
     const h264 = codecs.filter(
@@ -273,7 +275,10 @@ export function PilotokiLiveMediaCameraPage() {
       if (!active.current) return;
       const state = await command(videoId, "mediamtx_status");
       if (state.cameraReady) {
-        if (state.relayFailed || (access.broadcastLive && !state.relayRunning)) {
+        if (
+          state.relayFailed ||
+          (access.broadcastLive && !state.relayRunning)
+        ) {
           setPhase("uncertain");
           setMessage(
             "Caméra reçue. Le relais YouTube doit être récupéré séparément.",
@@ -310,12 +315,20 @@ export function PilotokiLiveMediaCameraPage() {
         return;
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw new Error("Caméra indisponible : ouvrez Pilotoki en HTTPS.");
+      const peer = connection.current;
+      if (
+        peer &&
+        ["new", "connecting", "connected"].includes(peer.connectionState)
+      )
+        throw new Error("La caméra est encore connectée ou en connexion.");
+      // Obtain an authorized replacement before touching the local capture.
+      // Refused requests must leave the current peer and tracks untouched.
+      const access = await command(videoId, "mediamtx_reconnect");
+      if (!active.current) return;
       setPhase("uncertain");
       closeCamera();
       setMessage("Reconnexion de la caméra en cours…");
       try {
-        const access = await command(videoId, "mediamtx_reconnect");
-        if (!active.current) return;
         await connectCamera(access);
       } catch (reason) {
         closeCamera();
