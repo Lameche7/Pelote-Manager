@@ -93,15 +93,22 @@ test("MediaMTX forwards only known camera quality profiles", async () => {
     ["1080p30", "1080p30"],
     ["unknown", "720p30"],
   ]) {
-    const result = await mediaControl(env, "reserve", clubId, videoId, {}, async () => ({
-      ok: true,
-      json: async () => ({
-        ...state,
-        quality,
-        path: `pilotoki-${videoId}-0123456789abcdef`,
-        cameraToken: "a".repeat(43),
+    const result = await mediaControl(
+      env,
+      "reserve",
+      clubId,
+      videoId,
+      {},
+      async () => ({
+        ok: true,
+        json: async () => ({
+          ...state,
+          quality,
+          path: `pilotoki-${videoId}-0123456789abcdef`,
+          cameraToken: "a".repeat(43),
+        }),
       }),
-    }));
+    );
     assert.equal(result.quality, expected);
   }
 });
