@@ -32,12 +32,14 @@ export function measureVideo(
       : null;
   const bytes = rate(sample.bytesSent, previous?.bytesSent);
   return {
-    width: valid(sample.frameWidth) && sample.frameWidth > 0
-      ? sample.frameWidth
-      : null,
-    height: valid(sample.frameHeight) && sample.frameHeight > 0
-      ? sample.frameHeight
-      : null,
+    width:
+      valid(sample.frameWidth) && sample.frameWidth > 0
+        ? sample.frameWidth
+        : null,
+    height:
+      valid(sample.frameHeight) && sample.frameHeight > 0
+        ? sample.frameHeight
+        : null,
     fps: valid(sample.framesPerSecond)
       ? sample.framesPerSecond
       : rate(sample.framesEncoded, previous?.framesEncoded),
