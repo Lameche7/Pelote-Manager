@@ -206,12 +206,13 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
     );
     const data = reply.ok ? await reply.json() : null;
     const item = data?.items?.length === 1 ? data.items[0] : null;
+    const allowedStates = recovering
+      ? ["ready", "testing", "live"]
+      : ["ready", "testing"];
     if (
       item?.id !== video.youtube_video_id ||
       item?.contentDetails?.boundStreamId !== ingest.youtube_stream_id ||
-      !(recovering ? ["ready", "testing", "live"] : ["ready", "testing"]).includes(
-        item?.status?.lifeCycleStatus,
-      ) ||
+      !allowedStates.includes(item?.status?.lifeCycleStatus) ||
       !["public", "unlisted"].includes(item?.status?.privacyStatus)
     )
       throw new LiveAuthError(409, "Liaison YouTube non vérifiable.");
