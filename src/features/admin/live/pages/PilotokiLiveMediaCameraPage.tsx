@@ -357,11 +357,7 @@ export function PilotokiLiveMediaCameraPage() {
   useEffect(() => {
     if (!reconnectSupported || !ID.test(videoId)) return;
     const timer = window.setInterval(() => {
-      if (
-        autoAllowed.current !== videoId ||
-        lock.current ||
-        !navigator.onLine
-      )
+      if (autoAllowed.current !== videoId || lock.current || !navigator.onLine)
         return;
       const peer = connection.current;
       if (peer?.connectionState === "connected") {
