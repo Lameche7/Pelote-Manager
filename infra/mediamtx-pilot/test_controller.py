@@ -143,6 +143,24 @@ class ControllerTests(unittest.TestCase):
             old.terminate.assert_not_called()
             self.disconnect_mock.assert_not_called()
 
+    def test_relay_exit_is_logged_once_without_credentials(self):
+        self.call("reserve")
+        session = controller.SESSION
+        proc = Mock()
+        proc.poll.return_value = 1
+        session["process"] = proc
+        with patch("builtins.print") as output:
+            controller.report_process_exit(session)
+            controller.report_process_exit(session)
+            output.assert_called_once()
+            record = controller.json.loads(output.call_args.args[0])
+            self.assertEqual(record["videoId"], VIDEO)
+            self.assertEqual(record["clubId"], CLUB)
+            self.assertEqual(record["exitCode"], 1)
+            self.assertEqual(record["reason"], "unexpected_exit")
+            self.assertNotIn(session["token"], output.call_args.args[0])
+            self.assertNotIn(session["path"], output.call_args.args[0])
+
     def test_read_only_local_rtsp(self):
         _, result = self.call("reserve")
         data = {"action": "read", "protocol": "rtsp", "path": result["path"], "ip": "127.0.0.1"}
