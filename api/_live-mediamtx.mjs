@@ -19,6 +19,7 @@ const ORIGIN = "https://media.pelotemanager.fr";
 export const mediaActions = [
   "mediamtx_reserve",
   "mediamtx_status",
+  "mediamtx_health",
   "mediamtx_reconnect",
   "mediamtx_start",
   "mediamtx_recover",
@@ -100,6 +101,77 @@ export async function mediaControl(
   return result;
 }
 
+// Read-only provider telemetry. Return only known states; never raw provider
+// error bodies, OAuth credentials, ingest addresses or stream identifiers.
+export async function inspectYoutubeMediaHealth(
+  token,
+  videoId,
+  streamId,
+  fetchImpl = fetch,
+) {
+  const unknown = {
+    youtubeBroadcast: "unknown",
+    youtubeSignal: "unknown",
+    youtubeHealth: "unknown",
+  };
+  const read = async (resource, id, part) => {
+    const reply = await fetchImpl(
+      "https://www.googleapis.com/youtube/v3/" +
+        resource +
+        "?" +
+        new URLSearchParams({ part, id }),
+      {
+        headers: { authorization: `Bearer ${token}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!reply.ok) return null;
+    const data = await reply.json();
+    return data?.items?.length === 1 && data.items[0]?.id === id
+      ? data.items[0]
+      : null;
+  };
+  try {
+    const broadcast = await read(
+      "liveBroadcasts",
+      videoId,
+      "status,contentDetails",
+    );
+    if (broadcast?.contentDetails?.boundStreamId !== streamId) return unknown;
+    const lifecycle = broadcast.status?.lifeCycleStatus;
+    const youtubeBroadcast = [
+      "created",
+      "ready",
+      "testing",
+      "liveStarting",
+      "live",
+      "complete",
+      "revoked",
+    ].includes(lifecycle)
+      ? lifecycle
+      : "unknown";
+    try {
+      const stream = await read("liveStreams", streamId, "status");
+      const signal = stream?.status?.streamStatus;
+      const health = stream?.status?.healthStatus?.status;
+      return {
+        youtubeBroadcast,
+        youtubeSignal: ["active", "inactive", "ready", "error"].includes(signal)
+          ? signal
+          : "unknown",
+        youtubeHealth: ["good", "ok", "bad", "noData"].includes(health)
+          ? health
+          : "unknown",
+      };
+    } catch {
+      return { ...unknown, youtubeBroadcast };
+    }
+  } catch {
+    return unknown;
+  }
+}
+
 export async function handleMediaAction(request, env, fetchImpl = fetch) {
   if (env.PILOTOKI_MEDIA_ENABLED !== "true")
     throw new LiveAuthError(503, "Passerelle MediaMTX non activée.");
@@ -113,7 +185,10 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
   const action = request.body?.action;
   if (!mediaActions.includes(action))
     throw new LiveAuthError(400, "Commande vidéo inconnue.");
-  if (action !== "mediamtx_status" && request.body?.confirmed !== true)
+  if (
+    !["mediamtx_status", "mediamtx_health"].includes(action) &&
+    request.body?.confirmed !== true
+  )
     throw new LiveAuthError(400, "Confirmation explicite requise.");
   const video = await getClubVideo(
     env,
@@ -130,6 +205,32 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
   const control = (command, extra = {}) =>
     mediaControl(env, command, clubId, video.id, extra, fetchImpl);
   if (action === "mediamtx_status") return control("status");
+  if (action === "mediamtx_health") {
+    const unknown = {
+      youtubeBroadcast: "unknown",
+      youtubeSignal: "unknown",
+      youtubeHealth: "unknown",
+    };
+    // Report OVH unavailability independently, never mistake it for a
+    // stopped camera or relay. Avoid provider calls without a reservation.
+    const state = await control("status");
+    if (!state.reserved) return { ...state, ...unknown };
+    try {
+      const ingest = await loadYoutubeIngest(env, video.id, fetchImpl);
+      const token = await googleAccessToken(env, channelId, fetchImpl);
+      return {
+        ...state,
+        ...(await inspectYoutubeMediaHealth(
+          token,
+          video.youtube_video_id,
+          ingest.youtube_stream_id,
+          fetchImpl,
+        )),
+      };
+    } catch {
+      return { ...state, ...unknown };
+    }
+  }
   if (action === "mediamtx_reserve") {
     if (video.status !== "scheduled")
       throw new LiveAuthError(409, "Ce direct est déjà en cours.");
