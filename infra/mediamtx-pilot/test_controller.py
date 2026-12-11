@@ -111,6 +111,38 @@ class ControllerTests(unittest.TestCase):
         controller.SESSION["deadline"] = time.time() - 1
         self.assertEqual(self.call("reconnect")[0], 409)
 
+    def test_recover_only_failed_relay_with_original_target_and_rotation(self):
+        target = "rtmps://a.rtmps.youtube.com:443/live2/test-key"
+        self.call("reserve")
+        session = controller.SESSION
+        deadline = session["deadline"]
+        old = Mock()
+        old.poll.return_value = None
+        new = Mock()
+        new.poll.return_value = None
+        with patch.object(controller.subprocess, "Popen", side_effect=[old, new]) as start:
+            self.assertEqual(self.call("recover", destination=target)[0], 409)
+            self.assertEqual(self.call("start", destination=target, rotation=90)[0], 200)
+            self.assertEqual(self.call("recover", destination=target)[0], 409)
+            old.poll.return_value = 1
+            self.assertEqual(self.call("recover", OTHER, destination=target)[0], 409)
+            self.assertEqual(self.call("recover", clubId=OTHER, destination=target)[0], 409)
+            self.assertEqual(self.call("recover", destination=target + "-changed")[0], 409)
+            with patch.object(controller, "camera_ready", return_value=False):
+                self.assertEqual(self.call("recover", destination=target)[0], 409)
+            self.assertEqual(self.call("recover", destination=target, rotation=270)[0], 200)
+            self.assertIs(session["process"], new)
+            self.assertEqual(session["deadline"], deadline)
+            self.assertEqual(session["rotation"], 90)
+            self.assertEqual(start.call_count, 2)
+            args = start.call_args.args[0]
+            self.assertTrue(args[args.index("-vf") + 1].startswith("transpose=clock,"))
+            new.poll.return_value = 1
+            self.assertEqual(self.call("recover", destination=target)[0], 409)
+            self.assertEqual(start.call_count, 2)
+            old.terminate.assert_not_called()
+            self.disconnect_mock.assert_not_called()
+
     def test_read_only_local_rtsp(self):
         _, result = self.call("reserve")
         data = {"action": "read", "protocol": "rtsp", "path": result["path"], "ip": "127.0.0.1"}
