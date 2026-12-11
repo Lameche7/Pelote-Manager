@@ -41,3 +41,53 @@ For a new event, while stopped, remove or securely archive the private runtime d
 The final integrated multiclub implementation will need per-match short-lived publish authorization, server-only destination control, health monitoring and explicit finish/reconnect handling. Do not expose this single-path pilot as a permanent club service.
 
 References: https://mediamtx.org/docs/publish/web-browsers ; https://mediamtx.org/docs/features/authentication ; https://mediamtx.org/docs/features/hooks ; https://mediamtx.org/docs/forward/ffmpeg ; https://support.google.com/youtube/answer/2853702 .
+
+## Integrated relay: Full HD quality
+
+The original 720p30 / 4 Mbps profile remains the default. The integrated
+controller selects one allowlisted profile using the server-only
+`PILOTOKI_VIDEO_QUALITY` environment variable. The browser requests the
+matching capture settings (ideal, not guaranteed) after receiving its
+authorized reservation; older controllers keep the 720p30 default.
+The screen reports negotiated capture dimensions/FPS, not measured network
+quality. A 60 FPS output does not create genuine new frames if capture is 30 FPS.
+
+| Profile | Output H.264 bitrate | Browser bitrate ceiling |
+|---|---:|---:|
+| 720p30 | 4 Mbps | 4 Mbps |
+| 1080p30 | 14 Mbps | 10 Mbps |
+| 1080p60 | 17 Mbps | 12 Mbps |
+
+Before enabling Full HD, test server CPU headroom on an idle relay, using
+synthetic video and no YouTube credentials:
+
+```sh
+sudo docker compose -p pilotoki-media-next -f integrated.compose.yaml exec -T controller \
+  ffmpeg -hide_banner -f lavfi -i testsrc2=size=1920x1080:rate=60 \
+  -t 20 -c:v libx264 -preset veryfast -pix_fmt yuv420p \
+  -b:v 17000k -maxrate 17000k -bufsize 34000k -g 120 \
+  -keyint_min 120 -sc_threshold 0 -f null -
+```
+
+Check speed comfortably above 1x (aim for at least 1.5x in this synthetic
+test); it is only a preliminary CPU benchmark, not an end-to-end guarantee.
+Test real capture with sound and motion for at least 15–20 minutes, including
+the phone's sustained upload, heat and dropped frames. Allow ample network
+headroom over the target upload ceiling. The 1080p60 encoder may duplicate
+frames when the source provides fewer than 60 FPS.
+
+**Only while no live or reserved session exists**, update the integrated
+directory from the reviewed release (preserve runtime/control_token and all
+private configuration). Set or update the single `PILOTOKI_VIDEO_QUALITY`
+entry in the integrated directory's existing Compose `.env` file to
+`1080p60`, then recreate only the controller:
+
+```sh
+sudo docker compose -p pilotoki-media-next -f integrated.compose.yaml config --quiet
+sudo docker compose -p pilotoki-media-next -f integrated.compose.yaml up -d --no-deps --build controller
+```
+
+Deploy the matching web app first or alongside the controller. An older web
+app would still request 720p30 capture. To revert, change the same setting to
+`1080p30` or `720p30` and recreate only the idle controller. Never restart
+during a broadcast. This change does not add automatic reconnection.
