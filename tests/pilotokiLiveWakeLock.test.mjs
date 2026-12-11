@@ -97,6 +97,9 @@ test("wake lock refusal or missing support is visible and non-fatal", async () =
   denied.cleanup();
   const unsupported = mount(null);
   assert.equal(unsupported.status(), "unavailable");
-  const idle = mount(() => assert.fail("idle must not request wake lock"), false);
+  const idle = mount(
+    () => assert.fail("idle must not request wake lock"),
+    false,
+  );
   assert.equal(idle.status(), "idle");
 });
