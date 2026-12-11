@@ -84,6 +84,9 @@ export async function mediaControl(
       throw new LiveAuthError(503, "Autorisation caméra invalide.");
     return {
       ...result,
+      quality: ["720p30", "1080p30", "1080p60"].includes(data.quality)
+        ? data.quality
+        : "720p30",
       cameraToken: data.cameraToken,
       whipUrl: ORIGIN + "/" + data.path + "/whip",
     };

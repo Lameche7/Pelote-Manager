@@ -13,6 +13,8 @@ services:
       context: .
       dockerfile: Controller.Dockerfile
     network_mode: "service:mediamtx"
+    environment:
+      PILOTOKI_VIDEO_QUALITY: ${PILOTOKI_VIDEO_QUALITY:-720p30}
     depends_on:
       - mediamtx
     restart: unless-stopped
