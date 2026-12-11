@@ -694,8 +694,8 @@ export function PilotokiLiveMediaCameraPage() {
             >
               <h2>Fin de la diffusion</h2>
               <p>
-                Ne terminez le direct que lorsque la partie est finie. Pour
-                une coupure réseau, utilisez les commandes de récupération.
+                Ne terminez le direct que lorsque la partie est finie. Pour une
+                coupure réseau, utilisez les commandes de récupération.
               </p>
               {["live", "feeding", "uncertain"].includes(phase) && (
                 <button
