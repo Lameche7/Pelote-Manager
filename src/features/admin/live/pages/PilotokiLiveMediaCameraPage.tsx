@@ -15,6 +15,9 @@ const QUALITY = {
 type Relay = {
   quality?: keyof typeof QUALITY;
   rotationSupported?: boolean;
+  reconnectSupported?: boolean;
+  rotation?: number;
+  broadcastLive?: boolean;
   reserved?: boolean;
   cameraReady?: boolean;
   relayRunning?: boolean;
@@ -90,6 +93,7 @@ export function PilotokiLiveMediaCameraPage() {
   const [capture, setCapture] = useState("");
   const [rotation, setRotation] = useState(0);
   const [rotationSupported, setRotationSupported] = useState(false);
+  const [reconnectSupported, setReconnectSupported] = useState(false);
   const [orientationConfirmed, setOrientationConfirmed] = useState(false);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const sideways = rotation === 90 || rotation === 270;
@@ -132,6 +136,7 @@ export function PilotokiLiveMediaCameraPage() {
     void command(videoId, "mediamtx_status")
       .then((result) => {
         if (!cancelled && result.reserved) {
+          setReconnectSupported(result.reconnectSupported === true);
           setPhase("uncertain");
           setMessage(
             "Une régie est déjà réservée. Vérifiez le direct avant toute nouvelle captation.",
@@ -164,6 +169,154 @@ export function PilotokiLiveMediaCameraPage() {
     }
   };
 
+  const connectCamera = async (access: Relay) => {
+    const expected = new RegExp(
+      "^" +
+        ORIGIN.replaceAll(".", "\\.") +
+        "/pilotoki-" +
+        videoId +
+        "-[a-f0-9]{16}/whip$",
+    );
+    if (
+      typeof access.whipUrl !== "string" ||
+      !expected.test(access.whipUrl) ||
+      !/^[A-Za-z0-9_-]{43}$/.test(access.cameraToken ?? "")
+    )
+      throw new Error("Autorisation caméra invalide.");
+    setRotation(access.rotation ?? 0);
+    setReconnectSupported(access.reconnectSupported === true);
+    setRotationSupported(access.rotationSupported === true);
+    setOrientationConfirmed(false);
+    const profile =
+      QUALITY[access.quality ?? "720p30"] ?? QUALITY["720p30"];
+    setMessage("Connexion de la caméra et du microphone…");
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: profile.width, max: profile.width },
+        height: { ideal: profile.height, max: profile.height },
+        frameRate: { ideal: profile.fps, max: profile.fps },
+      },
+      audio: { echoCancellation: false, noiseSuppression: false },
+    });
+    if (!active.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    local.current = stream;
+    if (preview.current) preview.current.srcObject = stream;
+    const video = stream.getVideoTracks()[0];
+    const audio = stream.getAudioTracks()[0];
+    if (!video || !audio)
+      throw new Error("La caméra et le microphone sont nécessaires.");
+    const settings = video.getSettings();
+    if ("contentHint" in video) video.contentHint = "motion";
+    setCapture(
+      `Capture négociée : ${settings.width ?? "?"} × ${settings.height ?? "?"} · ${settings.frameRate ? Math.round(settings.frameRate) : "?"} i/s. Objectif sortie : ${profile.height}p${profile.fps}.`,
+    );
+    if (
+      !access.rotationSupported &&
+      settings.width &&
+      settings.height &&
+      settings.height > settings.width
+    )
+      throw new Error("Placez le téléphone en paysage puis recommencez.");
+    // Discover a public-facing candidate on mobile networks behind NAT.
+    const peer = new RTCPeerConnection({
+      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+      bundlePolicy: "max-bundle",
+    });
+    connection.current = peer;
+    const vt = peer.addTransceiver(video, {
+      direction: "sendonly",
+      streams: [stream],
+      sendEncodings: [
+        { maxBitrate: profile.bitrate, maxFramerate: profile.fps },
+      ],
+    });
+    const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
+    const h264 = codecs.filter(
+      (codec) => codec.mimeType.toLowerCase() === "video/h264",
+    );
+    if (h264.length) vt.setCodecPreferences(h264);
+    peer.addTransceiver(audio, {
+      direction: "sendonly",
+      streams: [stream],
+    });
+    peer.onconnectionstatechange = () => {
+      if (
+        active.current &&
+        connection.current === peer &&
+        ["failed", "disconnected"].includes(peer.connectionState)
+      )
+        setError(
+          "Connexion caméra interrompue. Vérifiez le réseau et la régie.",
+        );
+    };
+    await peer.setLocalDescription(await peer.createOffer());
+    await gatherIce(peer);
+    if (!active.current) return;
+    const response = await fetch(access.whipUrl, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${access.cameraToken}`,
+        "content-type": "application/sdp",
+      },
+      body: peer.localDescription?.sdp,
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (response.status !== 201)
+      throw new Error("MediaMTX a refusé la caméra.");
+    await peer.setRemoteDescription({
+      type: "answer",
+      sdp: await response.text(),
+    });
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if (!active.current) return;
+      const state = await command(videoId, "mediamtx_status");
+      if (state.cameraReady) {
+        if (state.relayFailed || (access.broadcastLive && !state.relayRunning)) {
+          setPhase("uncertain");
+          setMessage("Caméra reçue. Le relais YouTube doit être récupéré séparément.");
+        } else if (state.relayRunning) {
+          setPhase(access.broadcastLive ? "live" : "feeding");
+          setMessage("Caméra reconnectée. Vérifiez le rendu sur YouTube.");
+        } else {
+          setPhase("camera");
+          setMessage(
+            "Caméra reçue par le serveur. Aucun envoi vers YouTube pour l'instant.",
+          );
+        }
+        return;
+      }
+      if (peer.connectionState === "failed") break;
+      await wait(1000);
+    }
+    throw new Error(
+      "Connexion vidéo non confirmée (ICE : " +
+        peer.iceConnectionState +
+        "). Vérifiez le réseau puis recommencez.",
+    );
+  };
+
+  const reconnect = () =>
+    perform(async () => {
+      if (!reconnectSupported || !ID.test(videoId)) return;
+      if (!window.confirm("Reconnecter la caméra sans terminer le direct YouTube ?")) return;
+      setPhase("uncertain");
+      closeCamera();
+      setMessage("Reconnexion de la caméra en cours…");
+      try {
+        const access = await command(videoId, "mediamtx_reconnect");
+        if (!active.current) return;
+        await connectCamera(access);
+      } catch (reason) {
+        closeCamera();
+        throw reason;
+      }
+    });
+
   const start = () =>
     perform(async () => {
       if (!consent || phase !== "idle" || !ID.test(videoId)) return;
@@ -178,124 +331,7 @@ export function PilotokiLiveMediaCameraPage() {
         const access = await command(videoId, "mediamtx_reserve");
         reserved = true;
         if (!active.current) return;
-        const expected = new RegExp(
-          "^" +
-            ORIGIN.replaceAll(".", "\\.") +
-            "/pilotoki-" +
-            videoId +
-            "-[a-f0-9]{16}/whip$",
-        );
-        if (
-          typeof access.whipUrl !== "string" ||
-          !expected.test(access.whipUrl) ||
-          !/^[A-Za-z0-9_-]{43}$/.test(access.cameraToken ?? "")
-        )
-          throw new Error("Autorisation caméra invalide.");
-        setRotation(0);
-        setRotationSupported(access.rotationSupported === true);
-        setOrientationConfirmed(false);
-        const profile =
-          QUALITY[access.quality ?? "720p30"] ?? QUALITY["720p30"];
-        setMessage("Connexion de la caméra et du microphone…");
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: profile.width, max: profile.width },
-            height: { ideal: profile.height, max: profile.height },
-            frameRate: { ideal: profile.fps, max: profile.fps },
-          },
-          audio: { echoCancellation: false, noiseSuppression: false },
-        });
-        if (!active.current) {
-          stream.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        local.current = stream;
-        if (preview.current) preview.current.srcObject = stream;
-        const video = stream.getVideoTracks()[0];
-        const audio = stream.getAudioTracks()[0];
-        if (!video || !audio)
-          throw new Error("La caméra et le microphone sont nécessaires.");
-        const settings = video.getSettings();
-        if ("contentHint" in video) video.contentHint = "motion";
-        setCapture(
-          `Capture négociée : ${settings.width ?? "?"} × ${settings.height ?? "?"} · ${settings.frameRate ? Math.round(settings.frameRate) : "?"} i/s. Objectif sortie : ${profile.height}p${profile.fps}.`,
-        );
-        if (
-          !access.rotationSupported &&
-          settings.width &&
-          settings.height &&
-          settings.height > settings.width
-        )
-          throw new Error("Placez le téléphone en paysage puis recommencez.");
-        // Discover a public-facing candidate on mobile networks behind NAT.
-        const peer = new RTCPeerConnection({
-          iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-          bundlePolicy: "max-bundle",
-        });
-        connection.current = peer;
-        const vt = peer.addTransceiver(video, {
-          direction: "sendonly",
-          streams: [stream],
-          sendEncodings: [
-            { maxBitrate: profile.bitrate, maxFramerate: profile.fps },
-          ],
-        });
-        const codecs = RTCRtpSender.getCapabilities("video")?.codecs ?? [];
-        const h264 = codecs.filter(
-          (codec) => codec.mimeType.toLowerCase() === "video/h264",
-        );
-        if (h264.length) vt.setCodecPreferences(h264);
-        peer.addTransceiver(audio, {
-          direction: "sendonly",
-          streams: [stream],
-        });
-        peer.onconnectionstatechange = () => {
-          if (
-            active.current &&
-            ["failed", "disconnected"].includes(peer.connectionState)
-          )
-            setError(
-              "Connexion caméra interrompue. Vérifiez le réseau et la régie.",
-            );
-        };
-        await peer.setLocalDescription(await peer.createOffer());
-        await gatherIce(peer);
-        if (!active.current) return;
-        const response = await fetch(access.whipUrl, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${access.cameraToken}`,
-            "content-type": "application/sdp",
-          },
-          body: peer.localDescription?.sdp,
-          redirect: "error",
-          signal: AbortSignal.timeout(15000),
-        });
-        if (response.status !== 201)
-          throw new Error("MediaMTX a refusé la caméra.");
-        await peer.setRemoteDescription({
-          type: "answer",
-          sdp: await response.text(),
-        });
-        for (let attempt = 0; attempt < 20; attempt++) {
-          if (!active.current) return;
-          const state = await command(videoId, "mediamtx_status");
-          if (state.cameraReady) {
-            setPhase("camera");
-            setMessage(
-              "Caméra reçue par le serveur. Aucun envoi vers YouTube pour l'instant.",
-            );
-            return;
-          }
-          if (peer.connectionState === "failed") break;
-          await wait(1000);
-        }
-        throw new Error(
-          "Connexion vidéo non confirmée (ICE : " +
-            peer.iceConnectionState +
-            "). Vérifiez le réseau puis recommencez.",
-        );
+        await connectCamera(access);
       } catch (reason) {
         closeCamera();
         if (reserved && active.current) {
@@ -496,6 +532,11 @@ export function PilotokiLiveMediaCameraPage() {
               {phase === "camera"
                 ? "Lancer le direct YouTube"
                 : "Vérifier le direct YouTube"}
+            </button>
+          )}
+          {reconnectSupported && ["camera", "live", "feeding", "uncertain"].includes(phase) && (
+            <button type="button" disabled={busy} onClick={() => void reconnect()}>
+              Reconnecter la caméra (sans terminer le direct)
             </button>
           )}
           {["live", "feeding", "uncertain"].includes(phase) && (
