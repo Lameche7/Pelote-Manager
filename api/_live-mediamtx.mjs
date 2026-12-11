@@ -19,6 +19,7 @@ const ORIGIN = "https://media.pelotemanager.fr";
 export const mediaActions = [
   "mediamtx_reserve",
   "mediamtx_status",
+  "mediamtx_reconnect",
   "mediamtx_start",
   "mediamtx_publish",
   "mediamtx_finish",
@@ -76,8 +77,10 @@ export async function mediaControl(
     relayRunning: data.relayRunning,
     relayFailed: data.relayFailed,
     rotationSupported: data.rotationSupported === true,
+    reconnectSupported: data.reconnectSupported === true,
+    rotation: [0, 90, 180, 270].includes(data.rotation) ? data.rotation : 0,
   };
-  if (action === "reserve") {
+  if (action === "reserve" || action === "reconnect") {
     if (
       !new RegExp(`^pilotoki-${videoId}-[a-f0-9]{16}$`).test(data.path ?? "") ||
       !/^[A-Za-z0-9_-]{43}$/.test(data.cameraToken ?? "")
@@ -138,6 +141,38 @@ export async function handleMediaAction(request, env, fetchImpl = fetch) {
       "Cette rencontre ne possède pas la passerelle.",
     );
   const ingest = await loadYoutubeIngest(env, video.id, fetchImpl);
+  if (action === "mediamtx_reconnect") {
+    if (!state.reconnectSupported || state.cameraReady)
+      throw new LiveAuthError(
+        409,
+        "La régie ne permet pas la reconnexion ou une caméra est encore active.",
+      );
+    const token = await googleAccessToken(env, channelId, fetchImpl);
+    const reply = await fetchImpl(
+      "https://www.googleapis.com/youtube/v3/liveBroadcasts?" +
+        new URLSearchParams({
+          part: "status,contentDetails",
+          id: video.youtube_video_id,
+        }),
+      {
+        headers: { authorization: `Bearer ${token}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      },
+    );
+    const data = reply.ok ? await reply.json() : null;
+    const item = data?.items?.length === 1 ? data.items[0] : null;
+    if (
+      item?.id !== video.youtube_video_id ||
+      item?.contentDetails?.boundStreamId !== ingest.youtube_stream_id ||
+      !["ready", "testing", "live"].includes(item?.status?.lifeCycleStatus)
+    )
+      throw new LiveAuthError(409, "Direct YouTube non récupérable.");
+    return {
+      ...(await control("reconnect")),
+      broadcastLive: item.status.lifeCycleStatus === "live",
+    };
+  }
   if (action === "mediamtx_start") {
     const rotation = request.body?.rotation ?? 0;
     if (![0, 90, 180, 270].includes(rotation))

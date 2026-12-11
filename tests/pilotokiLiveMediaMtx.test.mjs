@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { mediaControl, handleMediaAction } from "../api/_live-mediamtx.mjs";
 
 const clubId = "11111111-1111-4111-8111-111111111111";
@@ -133,4 +134,72 @@ test("MediaMTX advertises rotation only when the relay explicitly supports it", 
     );
     assert.equal(result.rotationSupported, expected);
   }
+});
+
+test("MediaMTX reconnect grant is scoped and contains no upstream credentials", async () => {
+  const path = `pilotoki-${videoId}-0123456789abcdef`;
+  const result = await mediaControl(
+    env,
+    "reconnect",
+    clubId,
+    videoId,
+    {},
+    async (url, options) => {
+      assert.deepEqual(JSON.parse(options.body), {
+        action: "reconnect",
+        clubId,
+        videoId,
+      });
+      return {
+        ok: true,
+        json: async () => ({
+          ...state,
+          path,
+          cameraToken: "b".repeat(43),
+          reconnectSupported: true,
+          rotation: 90,
+          quality: "1080p60",
+          destination: "must-not-return",
+        }),
+      };
+    },
+  );
+  assert.equal(result.whipUrl, `https://media.pelotemanager.fr/${path}/whip`);
+  assert.equal(result.reconnectSupported, true);
+  assert.equal(result.rotation, 90);
+  assert.equal(result.quality, "1080p60");
+  assert.equal("destination" in result, false);
+  await assert.rejects(
+    mediaControl(env, "reconnect", clubId, videoId, {}, async () => ({
+      ok: true,
+      json: async () => ({
+        ...state,
+        path: "other",
+        cameraToken: "b".repeat(43),
+      }),
+    })),
+    /Autorisation caméra invalide/,
+  );
+});
+
+test("Camera recovery does not close local capture before server approval", () => {
+  const page = readFileSync(
+    new URL(
+      "../src/features/admin/live/pages/PilotokiLiveMediaCameraPage.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const recovery = page.slice(
+    page.indexOf("  const reconnect ="),
+    page.indexOf("  const start ="),
+  );
+  const guard = recovery.indexOf('["new", "connecting", "connected"]');
+  const approval = recovery.indexOf(
+    'await command(videoId, "mediamtx_reconnect")',
+  );
+  const close = recovery.indexOf("closeCamera()");
+  assert.ok(guard >= 0 && approval > guard && close > approval);
+  assert.ok(!recovery.includes("mediamtx_finish"));
+  assert.ok(!recovery.includes("mediamtx_abort"));
 });

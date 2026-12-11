@@ -145,6 +145,8 @@ def status(session):
         "reserved": True,
         "quality": VIDEO_QUALITY,
         "rotationSupported": True,
+        "reconnectSupported": True,
+        "rotation": session.get("rotation", 0),
         "cameraReady": not expired(session, time.time()) and camera_ready(session["path"]),
         "relayRunning": process is not None and process.poll() is None,
         "relayFailed": process is not None and process.poll() is not None,
@@ -182,6 +184,16 @@ def control(data):
             return 409, {"error": "reserve first"}
         if action == "status":
             return 200, status(SESSION)
+        if action == "reconnect":
+            # Never evict an active (or negotiating) publisher. A failed API
+            # lookup must propagate, not be interpreted as a missing camera.
+            camera = read_path(SESSION["path"])
+            if camera.get("source") or camera.get("online") or camera.get("available"):
+                return 409, {"error": "camera still attached"}
+            # Keep the exact reservation, path, deadline, rotation and relay.
+            # Revoke the old camera grant before issuing a new one.
+            SESSION["token"] = secrets.token_urlsafe(32)
+            return 200, {**status(SESSION), "path": SESSION["path"], "cameraToken": SESSION["token"]}
         if action == "start":
             rotation = data.get("rotation", 0)
             if type(rotation) is not int or rotation not in ROTATION_FILTERS:
