@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { mediaControl, handleMediaAction } from "../api/_live-mediamtx.mjs";
+import {
+  mediaControl,
+  handleMediaAction,
+  inspectYoutubeMediaHealth,
+} from "../api/_live-mediamtx.mjs";
 
 const clubId = "11111111-1111-4111-8111-111111111111";
 const videoId = "22222222-2222-4222-8222-222222222222";
@@ -259,4 +263,92 @@ test("Automatic camera recovery is bounded and scoped to prior consent", () => {
     finish.indexOf("autoAllowed.current = null") <
       finish.indexOf('command(videoId, "mediamtx_finish")'),
   );
+});
+
+test("YouTube health verifies exact broadcast and stream, returning only status", async () => {
+  const calls = [];
+  const health = await inspectYoutubeMediaHealth(
+    "test-token",
+    "video-test",
+    "stream-test",
+    async (url, options) => {
+      const parsed = new URL(url);
+      calls.push(parsed.pathname);
+      assert.equal(options.method, undefined);
+      const id = parsed.searchParams.get("id");
+      return {
+        ok: true,
+        json: async () => ({
+          items: [
+            id === "video-test"
+              ? {
+                  id,
+                  contentDetails: { boundStreamId: "stream-test" },
+                  status: { lifeCycleStatus: "live" },
+                }
+              : {
+                  id,
+                  status: {
+                    streamStatus: "active",
+                    healthStatus: { status: "good", configurationIssues: [] },
+                  },
+                  cdn: { ingestionInfo: { streamName: "secret" } },
+                },
+          ],
+        }),
+      };
+    },
+  );
+  assert.equal(calls.length, 2);
+  assert.deepEqual(health, {
+    youtubeBroadcast: "live",
+    youtubeSignal: "active",
+    youtubeHealth: "good",
+  });
+});
+
+test("YouTube health fails closed for a mismatched broadcast binding", async () => {
+  let calls = 0;
+  const health = await inspectYoutubeMediaHealth(
+    "test-token",
+    "video-test",
+    "stream-test",
+    async () => {
+      calls++;
+      return {
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              id: "video-test",
+              contentDetails: { boundStreamId: "other-stream" },
+              status: { lifeCycleStatus: "live" },
+            },
+          ],
+        }),
+      };
+    },
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(health, {
+    youtubeBroadcast: "unknown",
+    youtubeSignal: "unknown",
+    youtubeHealth: "unknown",
+  });
+});
+
+test("YouTube health reports provider failure as unknown, not stopped", async () => {
+  const health = await inspectYoutubeMediaHealth(
+    "test-token",
+    "video-test",
+    "stream-test",
+    async () => {
+      throw new Error("private provider failure");
+    },
+  );
+  assert.deepEqual(health, {
+    youtubeBroadcast: "unknown",
+    youtubeSignal: "unknown",
+    youtubeHealth: "unknown",
+  });
 });
