@@ -17,6 +17,7 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
 
     let disposed = false;
     let pending = false;
+    let suspended = false;
     let sentinel: WakeLockSentinel | null = null;
 
     const release = async () => {
@@ -34,6 +35,7 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
     const acquire = async () => {
       if (
         disposed ||
+        suspended ||
         pending ||
         sentinel ||
         document.visibilityState !== "visible"
@@ -42,7 +44,11 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
       pending = true;
       try {
         const next = await navigator.wakeLock.request("screen");
-        if (disposed || document.visibilityState !== "visible") {
+        if (
+          disposed ||
+          suspended ||
+          document.visibilityState !== "visible"
+        ) {
           await next.release();
           return;
         }
@@ -65,7 +71,7 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
     };
 
     const sync = () => {
-      if (document.visibilityState === "visible") {
+      if (!suspended && document.visibilityState === "visible") {
         void acquire();
       } else {
         setStatus("paused");
@@ -73,13 +79,19 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
       }
     };
 
+    const show = () => {
+      suspended = false;
+      sync();
+    };
+
     const hide = () => {
+      suspended = true;
       setStatus("paused");
       void release();
     };
 
     document.addEventListener("visibilitychange", sync);
-    window.addEventListener("pageshow", sync);
+    window.addEventListener("pageshow", show);
     window.addEventListener("pagehide", hide);
     // A user interaction can retry after a browser or battery-policy refusal.
     window.addEventListener("pointerdown", sync);
@@ -88,7 +100,7 @@ export function useLiveWakeLock(enabled: boolean): WakeStatus {
     return () => {
       disposed = true;
       document.removeEventListener("visibilitychange", sync);
-      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("pageshow", show);
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pointerdown", sync);
       void release();
