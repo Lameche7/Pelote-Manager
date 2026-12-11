@@ -290,7 +290,7 @@ function MatchCard({
         )}
         {actionRequired && !editing && (
           <span className="my-tournaments__result-hint">
-            La partie est terminée : transmettez maintenant le score au club.
+            Si la partie est terminée, transmettez son score au club.
           </span>
         )}
         {match.result && (
@@ -995,7 +995,7 @@ export function MyTournamentsPage() {
                 : `${actionRequiredCount} scores sont à saisir`}
             </strong>
             <span>
-              Les parties terminées à renseigner sont affichées en premier.
+              Les parties dont le score peut être saisi sont affichées en premier.
             </span>
           </div>
         )}
