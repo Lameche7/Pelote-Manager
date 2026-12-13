@@ -37,7 +37,8 @@ function todayIso() {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(now);
-  const part = (type: string) => parts.find((item) => item.type === type)?.value;
+  const part = (type: string) =>
+    parts.find((item) => item.type === type)?.value;
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
@@ -55,7 +56,9 @@ function previewOccurrences(from: string, until: string, weekday: number) {
   const end = new Date(`${until}T00:00:00Z`);
   if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()))
     return null;
-  start.setUTCDate(start.getUTCDate() + ((weekday - start.getUTCDay() + 7) % 7));
+  start.setUTCDate(
+    start.getUTCDate() + ((weekday - start.getUTCDay() + 7) % 7),
+  );
   if (start > end) return null;
   return {
     first: start.toISOString().slice(0, 10),
@@ -194,7 +197,9 @@ export function AdminPermanentSlotsPage() {
     }
 
     if (!occurrencePreview) {
-      setError("Aucune occurrence future possible pour ce jour et cette période.");
+      setError(
+        "Aucune occurrence future possible pour ce jour et cette période.",
+      );
       return;
     }
 
@@ -510,9 +515,7 @@ export function AdminPermanentSlotsPage() {
                       <summary>
                         {slot.missingDates.length} date(s) non générée(s)
                       </summary>
-                      <p>
-                        {slot.missingDates.map(displayDate).join(" · ")}
-                      </p>
+                      <p>{slot.missingDates.map(displayDate).join(" · ")}</p>
                       <small>
                         Vérifiez les occupations existantes avant de
                         réenregistrer ce créneau.
