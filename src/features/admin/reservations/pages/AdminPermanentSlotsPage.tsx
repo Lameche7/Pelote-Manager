@@ -30,7 +30,44 @@ type PermanentSlotForm = {
 };
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: string) =>
+    parts.find((item) => item.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function twoYearsLater(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year + 2, month, 0)).getUTCDate();
+  return new Date(Date.UTC(year + 2, month - 1, Math.min(day, lastDay)))
+    .toISOString()
+    .slice(0, 10);
+}
+
+function previewOccurrences(from: string, until: string, weekday: number) {
+  if (!from || !until || weekday < 1 || weekday > 7) return null;
+  const start = new Date(`${from < todayIso() ? todayIso() : from}T00:00:00Z`);
+  const end = new Date(`${until}T00:00:00Z`);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()))
+    return null;
+  start.setUTCDate(
+    start.getUTCDate() + ((weekday - start.getUTCDay() + 7) % 7),
+  );
+  if (start > end) return null;
+  return {
+    first: start.toISOString().slice(0, 10),
+    count: Math.floor((end.getTime() - start.getTime()) / 604800000) + 1,
+  };
+}
+
+function displayDate(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString("fr-FR");
 }
 
 function initialForm(
@@ -43,7 +80,7 @@ function initialForm(
     weekday: 1,
     startsAt: "18:00",
     validFrom: todayIso(),
-    validUntil: "",
+    validUntil: twoYearsLater(todayIso()),
     managementWindowHours: 48,
     primaryProfileId,
     managerProfileIds: [],
@@ -114,6 +151,12 @@ export function AdminPermanentSlotsPage() {
     [durationMinutes, form.startsAt],
   );
 
+  const occurrencePreview = previewOccurrences(
+    form.validFrom,
+    form.validUntil,
+    form.weekday,
+  );
+
   function resetForm() {
     setEditingSlotId(null);
     setForm(
@@ -150,6 +193,13 @@ export function AdminPermanentSlotsPage() {
       !form.validUntil
     ) {
       setError("Complétez tous les champs obligatoires.");
+      return;
+    }
+
+    if (!occurrencePreview) {
+      setError(
+        "Aucune occurrence future possible pour ce jour et cette période.",
+      );
       return;
     }
 
@@ -386,10 +436,19 @@ export function AdminPermanentSlotsPage() {
             </small>
           </label>
         </div>
+        <p role="status">
+          {occurrencePreview
+            ? `Première date théorique : ${displayDate(occurrencePreview.first)} · ${occurrencePreview.count} occurrences potentielles (hors conflits et horaires déjà passés).`
+            : "Aucune occurrence future possible pour ce jour et cette période."}
+        </p>
+        <p>
+          Les réservations existantes sont conservées. Les dates non générées
+          seront indiquées dans la liste des créneaux.
+        </p>
         <div className="admin-permanent-slots__actions">
           <button
             type="button"
-            disabled={isSaving || isLoading}
+            disabled={isSaving || isLoading || !occurrencePreview}
             onClick={() => void saveSlot()}
           >
             {isSaving
@@ -451,6 +510,18 @@ export function AdminPermanentSlotsPage() {
                     {slot.managers.find((manager) => manager.isPrimary)
                       ?.displayName ?? "Non défini"}
                   </small>
+                  {slot.isActive && !!slot.missingDates?.length && (
+                    <details>
+                      <summary>
+                        {slot.missingDates.length} date(s) non générée(s)
+                      </summary>
+                      <p>{slot.missingDates.map(displayDate).join(" · ")}</p>
+                      <small>
+                        Vérifiez les occupations existantes avant de
+                        réenregistrer ce créneau.
+                      </small>
+                    </details>
+                  )}
                 </div>
                 <div className="admin-permanent-slots__slot-actions">
                   <button type="button" onClick={() => editSlot(slot)}>

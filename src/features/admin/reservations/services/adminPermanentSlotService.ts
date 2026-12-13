@@ -20,6 +20,7 @@ export type AdminPermanentSlot = {
   validUntil: string;
   managementWindowHours: number;
   isActive: boolean;
+  missingDates?: string[];
   managers: PermanentSlotManager[];
 };
 
