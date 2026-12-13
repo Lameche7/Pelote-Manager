@@ -1,6 +1,7 @@
 import { supabase } from "@/infrastructure/supabase/client";
 import { getSupabaseErrorMessage } from "@/infrastructure/supabase/errorMessages";
 import type {
+  HomeTournamentSummary,
   MyTournamentRegistration,
   MyTournamentRegistrationDraft,
   MyTournamentFinalsAvailability,
@@ -227,6 +228,20 @@ export const tournamentService = {
     return rows(data)
       .map((row) => String(row.play_date ?? ""))
       .filter(Boolean);
+  },
+
+  async listHome(clubSlug?: string | null): Promise<HomeTournamentSummary[]> {
+    const { data, error } = await supabase.rpc("list_home_tournaments", {
+      target_slug: clubSlug || null,
+    });
+    if (error) fail(error, "Impossible de charger les tournois.");
+    const payload = (data ?? {}) as Row;
+    return rows(payload.tournaments).map((row) => ({
+      ...mapSummary(row),
+      organizerSlug: String(row.organizer_slug ?? ""),
+      organizerName: String(row.organizer_name ?? ""),
+      isHomeClub: row.is_home_club === true,
+    }));
   },
 
   async listPublic(

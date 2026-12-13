@@ -41,6 +41,7 @@
     "src/features/admin/tournaments/domain/pendingTournamentResults.ts",
     "src/features/auth/domain/accountProfileFinalization.ts",
     "src/features/home/domain/publicEventPresentation.ts",
+    "src/features/home/domain/homeTournamentPresentation.ts",
     "src/features/members/domain/memberRegistration.ts",
     "src/features/tournaments/domain/finalBracketProjection.ts",
     "src/features/tournaments/domain/finalStageEncouragement.ts",
