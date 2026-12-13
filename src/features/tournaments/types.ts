@@ -92,6 +92,12 @@ export type PublicTournamentSummary = {
   series: TournamentSeriesRegistration[];
 };
 
+export type HomeTournamentSummary = PublicTournamentSummary & {
+  organizerSlug: string;
+  organizerName: string;
+  isHomeClub: boolean;
+};
+
 export type PublicTournamentTeam = {
   id: string;
   seriesId: string;
