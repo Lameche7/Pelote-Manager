@@ -27,6 +27,16 @@
   line-height: 1.7;
 }
 
+.home-tournaments__group + .home-tournaments__group {
+  margin-top: 2.5rem;
+}
+
+.home-tournaments__group > h3 {
+  color: var(--brand-green);
+  margin: 0 0 1rem;
+  font-size: 1.35rem;
+}
+
 .home-tournaments__grid {
   display: grid;
   gap: 1.25rem;
