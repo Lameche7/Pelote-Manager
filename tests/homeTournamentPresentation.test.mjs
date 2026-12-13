@@ -21,7 +21,8 @@ test("full tournaments remain visible and cannot offer a registration CTA", () =
     canRegister: false,
   });
   assert.equal(
-    presentation({ series: [{ remainingSlots: 2 }] }, "2026-12-13T19:00:00Z").canRegister,
+    presentation({ series: [{ remainingSlots: 2 }] }, "2026-12-13T19:00:00Z")
+      .canRegister,
     true,
   );
 });
@@ -50,7 +51,15 @@ test("Lourdes remains visible through the seventh local calendar day after the e
 });
 
 test("archived and cancelled tournaments are excluded even during retention", () => {
-  for (const status of ["archived", "cancelled", "preparation", "configuration"]) {
-    assert.equal(presentation({ status }, "2026-12-13T12:00:00Z").visible, false);
+  for (const status of [
+    "archived",
+    "cancelled",
+    "preparation",
+    "configuration",
+  ]) {
+    assert.equal(
+      presentation({ status }, "2026-12-13T12:00:00Z").visible,
+      false,
+    );
   }
 });
