@@ -488,6 +488,18 @@ begin
               where id = existing_occupation_id;
             exception
               when exclusion_violation then
+                -- Keep the requested schedule on the cancelled occupation.
+                -- A later save must retry this schedule, not the old one.
+                update public.calendar_occupations
+                set resource_id = target_resource_id,
+                    title = 'Créneau permanent · ' || btrim(target_label),
+                    starts_at = occurrence_starts_at,
+                    ends_at = occurrence_ends_at,
+                    cancelled_at = coalesce(cancelled_at, now()),
+                    updated_at = now(),
+                    updated_by = auth.uid()
+                where id = existing_occupation_id;
+
                 update public.permanent_slot_occurrences
                 set status = 'cancelled', confirmed_at = null, confirmed_by = null,
                     released_at = null, released_by = null, updated_at = now()
@@ -514,7 +526,10 @@ begin
             if existing_status = 'cancelled'::public.permanent_slot_occurrence_status then
               begin
                 update public.calendar_occupations
-                set cancelled_at = null,
+                set resource_id = target_resource_id,
+                    starts_at = occurrence_starts_at,
+                    ends_at = occurrence_ends_at,
+                    cancelled_at = null,
                     updated_at = now(),
                     updated_by = auth.uid()
                 where id = existing_occupation_id;
