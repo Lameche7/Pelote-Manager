@@ -1003,3 +1003,49 @@
 .final-day-lineup__row strong {
   color: #0f172a;
 }
+
+
+/* Keep the qualification layout within the mobile viewport. */
+.tournament-qualification-page,
+.tournament-qualification-page > *,
+.final-stage-full-planning,
+.final-stage-full-planning > *,
+.final-weekly-overview,
+.final-weekly-overview > *,
+.final-stage-queue__grid,
+.final-stage-queue__card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.tournament-qualification-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tournament-qualification-page select {
+  min-width: 0;
+  max-width: 100%;
+}
+.tournament-qualification-page .final-stage-queue__card {
+  background: #0f172a;
+  color: #f8fafc;
+}
+.tournament-qualification-page .final-stage-queue__card:hover:not(:disabled),
+.tournament-qualification-page .final-stage-queue__card[aria-pressed="true"] {
+  background: #17243a;
+  color: #f8fafc;
+}
+@media (max-width: 760px) {
+  .tournament-qualification-page .final-stage-full-planning__series-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tournament-qualification-page .final-weekly-overview__scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .tournament-qualification-page button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+}
