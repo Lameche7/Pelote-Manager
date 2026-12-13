@@ -461,6 +461,16 @@ begin
           end if;
 
           if existing_status = 'released'::public.permanent_slot_occurrence_status then
+            -- Preserve the release even if the weekly template changes.
+            update public.calendar_occupations
+            set resource_id = target_resource_id,
+                title = 'Créneau permanent · ' || btrim(target_label),
+                starts_at = occurrence_starts_at,
+                ends_at = occurrence_ends_at,
+                cancelled_at = coalesce(cancelled_at, now()),
+                updated_at = now(),
+                updated_by = auth.uid()
+            where id = existing_occupation_id;
             v_occurrence_date := v_occurrence_date + 7;
             continue;
           end if;
@@ -555,7 +565,7 @@ begin
             occupation_id
           ) values (
             target_permanent_slot_id,
-            occurrence_date,
+            v_occurrence_date,
             created_occupation_id
           );
         end if;
