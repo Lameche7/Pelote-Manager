@@ -1003,3 +1003,107 @@
 .final-day-lineup__row strong {
   color: #0f172a;
 }
+
+.final-stage-workspace-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.6rem;
+}
+
+.final-stage-workspace-metrics > div {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border: 1px solid #d5dfe9;
+  border-radius: 0.65rem;
+  background: #edf2f7;
+  color: #17283b;
+}
+
+.final-stage-workspace-metrics strong {
+  font-size: 1.45rem;
+}
+
+.final-stage-workspace-metrics span {
+  font-size: 0.78rem;
+}
+
+.final-stage-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.final-stage-anchor {
+  scroll-margin-top: 5rem;
+}
+
+.final-stage-readiness > div[data-state="ready"],
+.final-stage-readiness > div[data-state="generated"] {
+  background: #edf6f0;
+  border-color: #b7d6c3;
+}
+
+.final-stage-readiness > div[data-state="blocked"] {
+  background: #fff3d8;
+  border-color: #e1c281;
+}
+
+.final-stage-current-round-heading label {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 24rem;
+}
+
+.final-stage-match {
+  border-left: 4px solid #64748b;
+  background: #f0f3f6;
+  color: #17283b;
+}
+
+.final-stage-match[data-status="ready"] {
+  border-left-color: #b7791f;
+  background: #fff5df;
+}
+
+.final-stage-match[data-status="planned"],
+.final-stage-match[data-status="published"] {
+  border-left-color: #2563eb;
+  background: #edf4ff;
+}
+
+.final-stage-match[data-status="played"] {
+  border-left-color: #16834e;
+  background: #edf6f0;
+}
+
+.final-stage-match__teams span[data-winner="true"] {
+  background: #ccebd8;
+  color: #185837;
+  padding: 0.35rem;
+  border-radius: 0.3rem;
+}
+
+.final-stage-round-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(16rem, 1fr);
+  gap: 0.65rem;
+  overflow-x: auto;
+  padding-top: 0.5rem;
+}
+
+.final-stage-round-grid > section {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+}
+
+.final-stage-round-grid h4 {
+  margin: 0;
+  padding: 0.5rem;
+  background: var(--club-primary, #0f3d2e);
+  color: #fff;
+  border-radius: 0.4rem;
+}
