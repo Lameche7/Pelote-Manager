@@ -1,4 +1,4 @@
-import type { PublicTournamentSummary } from "@/features/tournaments/types";
+import type { PublicTournamentSummary } from "../../tournaments/types.js";
 
 export const HOME_FINISHED_TOURNAMENT_DAYS = 7;
 
