@@ -98,6 +98,27 @@ begin
     raise exception 'existing booking was changed';
   end if;
 
+  -- A changed time with a conflict must retry the new time, never the old one.
+  insert into public.calendar_occupations(resource_id,occupation_type,title,starts_at,ends_at)
+  values(terrain,'reservation','New time conflict',(monday+14+time '19:30') at time zone 'Europe/Paris',(monday+14+time '20:30') at time zone 'Europe/Paris');
+  perform public.admin_update_permanent_slot(slot_id,terrain,'Moved',1::smallint,time '19:30',time '20:30',monday,monday+21,48,actor);
+  if not exists(
+    select 1 from public.permanent_slot_occurrences o join public.calendar_occupations c on c.id=o.occupation_id
+    where o.permanent_slot_id=slot_id and o.occurrence_date=monday+14 and o.status='cancelled'
+      and c.cancelled_at is not null and c.starts_at=(monday+14+time '19:30') at time zone 'Europe/Paris'
+  ) then raise exception 'conflicted date lost the requested schedule'; end if;
+  perform public.admin_update_permanent_slot(slot_id,terrain,'Moved',1::smallint,time '19:30',time '20:30',monday,monday+21,48,actor);
+  if not exists(select 1 from public.permanent_slot_occurrences o where o.permanent_slot_id=slot_id and o.occurrence_date=monday+14 and o.status='cancelled') then
+    raise exception 'retry reopened a conflicting date';
+  end if;
+  update public.calendar_occupations set cancelled_at=now() where title='New time conflict';
+  perform public.admin_update_permanent_slot(slot_id,terrain,'Moved',1::smallint,time '19:30',time '20:30',monday,monday+21,48,actor);
+  if not exists(
+    select 1 from public.permanent_slot_occurrences o join public.calendar_occupations c on c.id=o.occupation_id
+    where o.permanent_slot_id=slot_id and o.occurrence_date=monday+14 and o.status='scheduled'
+      and c.cancelled_at is null and c.starts_at=(monday+14+time '19:30') at time zone 'Europe/Paris'
+  ) then raise exception 'retry did not restore requested schedule'; end if;
+
   -- A slot in another club cannot be edited or listed.
   insert into public.permanent_slots(club_id,resource_id,label,weekday,starts_at,ends_at,valid_from,valid_until)
   values('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000022','Other club',1,time '18:30',time '19:30',monday,monday+14)
