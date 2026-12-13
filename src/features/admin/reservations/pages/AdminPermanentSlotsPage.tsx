@@ -505,6 +505,20 @@ export function AdminPermanentSlotsPage() {
                     {slot.managers.find((manager) => manager.isPrimary)
                       ?.displayName ?? "Non défini"}
                   </small>
+                  {slot.isActive && !!slot.missingDates?.length && (
+                    <details>
+                      <summary>
+                        {slot.missingDates.length} date(s) non générée(s)
+                      </summary>
+                      <p>
+                        {slot.missingDates.map(displayDate).join(" · ")}
+                      </p>
+                      <small>
+                        Vérifiez les occupations existantes avant de
+                        réenregistrer ce créneau.
+                      </small>
+                    </details>
+                  )}
                 </div>
                 <div className="admin-permanent-slots__slot-actions">
                   <button type="button" onClick={() => editSlot(slot)}>
