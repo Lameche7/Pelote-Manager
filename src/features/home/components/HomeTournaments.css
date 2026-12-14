@@ -1,6 +1,22 @@
 .home-tournaments {
   padding: clamp(3.5rem, 7vw, 6rem) 1.5rem;
   background: #fff;
+  /* This section has light surfaces, even if a club's neutral color is white. */
+  color: #172b25;
+  --home-tournament-ink: #172b25;
+  --home-tournament-muted: #475569;
+  --home-tournament-action: #164e3b;
+}
+
+@supports (color: color-mix(in srgb, #fff 40%, #000)) {
+  .home-tournaments {
+    /* Even a white club color becomes #666, safe with white button text. */
+    --home-tournament-action: color-mix(
+      in srgb,
+      var(--club-primary, #164e3b) 40%,
+      #000
+    );
+  }
 }
 
 .home-tournaments__inner {
@@ -15,14 +31,14 @@
 
 .home-tournaments__heading h2 {
   margin: 0.45rem 0 0.8rem;
-  color: var(--brand-green);
+  color: var(--home-tournament-action);
   font-size: clamp(2rem, 5vw, 3.4rem);
   line-height: 1;
 }
 
 .home-tournaments__heading > p:last-child {
   margin: 0;
-  color: var(--muted);
+  color: var(--home-tournament-muted);
   font-size: 1.02rem;
   line-height: 1.7;
 }
@@ -32,7 +48,7 @@
 }
 
 .home-tournaments__group > h3 {
-  color: var(--brand-green);
+  color: var(--home-tournament-action);
   margin: 0 0 1rem;
   font-size: 1.35rem;
 }
@@ -44,6 +60,7 @@
 }
 
 .home-tournament-card {
+  color: var(--home-tournament-ink);
   display: flex;
   min-height: 100%;
   flex-direction: column;
@@ -73,7 +90,7 @@
   min-height: 1.8rem;
   padding: 0.28rem 0.65rem;
   border-radius: 999px;
-  color: var(--brand-green);
+  color: var(--home-tournament-action);
   background: rgb(17 113 84 / 10%);
   font-size: 0.72rem;
   font-weight: 800;
@@ -83,7 +100,7 @@
 
 .home-tournament-card__status--open {
   color: #fff;
-  background: var(--brand-green);
+  background: var(--home-tournament-action);
 }
 
 .home-tournament-card h3 {
@@ -95,7 +112,7 @@
 
 .home-tournament-card > p {
   margin: 0;
-  color: var(--muted);
+  color: var(--home-tournament-muted);
   line-height: 1.6;
 }
 
@@ -111,7 +128,7 @@
 }
 
 .home-tournament-card dt {
-  color: var(--muted);
+  color: var(--home-tournament-muted);
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.05em;
@@ -130,10 +147,30 @@
   margin-top: auto;
 }
 
+.premium-home .home-tournament-card .button--primary,
+.premium-home .home-tournament-card .button--primary:visited {
+  color: #fff;
+  background: var(--home-tournament-action);
+}
+
+.premium-home .home-tournament-card .button--primary:hover {
+  color: #fff;
+  background: #172b25;
+}
+
+.home-tournaments .section-kicker {
+  color: var(--home-tournament-action);
+}
+
+.home-tournaments a:focus-visible {
+  outline: 3px solid #172b25;
+  outline-offset: 3px;
+}
+
 .home-tournaments__all-link {
   display: inline-flex;
   margin-top: 1.5rem;
-  color: var(--brand-green);
+  color: var(--home-tournament-action);
   font-weight: 800;
   text-decoration: none;
 }
