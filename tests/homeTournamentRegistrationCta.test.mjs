@@ -37,3 +37,11 @@ test("homepage tournaments refresh without asking users to clear their cache", (
     /document\.addEventListener\("visibilitychange", refresh\)/,
   );
 });
+
+test("homepage tournament text does not inherit a white club neutral color", () => {
+  const css = read("src/features/home/components/HomeTournaments.css");
+  assert.doesNotMatch(css, /color: var\(--muted\)/);
+  assert.match(css, /--home-tournament-muted: #475569/);
+  assert.match(css, /--home-tournament-action: #164e3b/);
+  assert.match(css, /\.premium-home \.home-tournament-card \.button--primary/);
+});
