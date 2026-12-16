@@ -945,7 +945,9 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => closeRegistrations(tournament.id, tournament.name)}
+                  onClick={() =>
+                    closeRegistrations(tournament.id, tournament.name)
+                  }
                 >
                   Clôturer les inscriptions maintenant
                 </button>
@@ -956,7 +958,9 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() => reopenRegistrations(tournament.id, tournament.name)}
+                    onClick={() =>
+                      reopenRegistrations(tournament.id, tournament.name)
+                    }
                   >
                     Rouvrir les inscriptions
                   </button>
@@ -1946,7 +1950,9 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={() => closeRegistrations(detail.id, detail.name)}
+                      onClick={() =>
+                        closeRegistrations(detail.id, detail.name)
+                      }
                     >
                       Clôturer les inscriptions maintenant
                     </button>
@@ -1961,7 +1967,9 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                         <button
                           type="button"
                           disabled={saving}
-                          onClick={() => reopenRegistrations(detail.id, detail.name)}
+                          onClick={() =>
+                            reopenRegistrations(detail.id, detail.name)
+                          }
                         >
                           Rouvrir les inscriptions
                         </button>
