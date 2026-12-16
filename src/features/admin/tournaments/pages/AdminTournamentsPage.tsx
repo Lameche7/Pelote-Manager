@@ -782,6 +782,13 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
 
   const transition = async (status: TournamentStatus, success: string) => {
     if (!detail) return;
+    if (
+      status === "registrations_closed" &&
+      !window.confirm(
+        `Clôturer maintenant les inscriptions de « ${detail.name} » ? Les équipes déjà enregistrées sont conservées. Les joueurs ne pourront plus s’inscrire, modifier leur inscription ou lancer un nouveau paiement en ligne. Vérifiez les règlements en attente avant de générer les poules.`,
+      )
+    )
+      return;
     setSaving(true);
     setError("");
     setMessage("");
@@ -1905,7 +1912,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                         )
                       }
                     >
-                      Fermer les inscriptions
+                      Clôturer les inscriptions
                     </button>
                   )}
                   {detail.status === "registrations_closed" && (
