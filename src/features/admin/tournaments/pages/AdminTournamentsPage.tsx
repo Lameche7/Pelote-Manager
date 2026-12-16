@@ -1950,9 +1950,7 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={() =>
-                        closeRegistrations(detail.id, detail.name)
-                      }
+                      onClick={() => closeRegistrations(detail.id, detail.name)}
                     >
                       Clôturer les inscriptions maintenant
                     </button>
@@ -1975,8 +1973,8 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                         </button>
                       ) : (
                         <p>
-                          Pour rouvrir les inscriptions, prolongez d’abord la date
-                          de clôture et enregistrez les paramètres.
+                          Pour rouvrir les inscriptions, prolongez d’abord la
+                          date de clôture et enregistrez les paramètres.
                         </p>
                       )}
                     </>
