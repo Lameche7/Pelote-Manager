@@ -364,6 +364,65 @@ export function AdminTournamentTeamsPage({
     }
   };
 
+  const closeRegistrations = async () => {
+    if (
+      saving ||
+      loadingDraft ||
+      loading ||
+      !data ||
+      data.tournament.id !== selectedId ||
+      data.tournament.status !== "registrations_open"
+    )
+      return;
+
+    const tournament = tournaments.find((item) => item.id === selectedId);
+    if (!tournament) return;
+    if (
+      !window.confirm(
+        `Clôturer maintenant les inscriptions de « ${tournament.name} » ? Les équipes déjà enregistrées sont conservées. Les joueurs ne pourront plus s’inscrire, modifier leur inscription ou lancer un nouveau paiement en ligne. Vérifiez les règlements en attente avant de générer les poules.`,
+      )
+    )
+      return;
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await tournamentService.transition(selectedId, "registrations_closed");
+      setMessage(
+        "Inscriptions clôturées. Les équipes enregistrées sont conservées.",
+      );
+      // Reflect the confirmed transition even if the subsequent reload fails.
+      setTournaments((items) =>
+        items.map((item) =>
+          item.id === selectedId
+            ? { ...item, status: "registrations_closed" }
+            : item,
+        ),
+      );
+      setData((current) =>
+        current?.tournament.id === selectedId
+          ? {
+              ...current,
+              tournament: {
+                ...current.tournament,
+                status: "registrations_closed",
+              },
+            }
+          : current,
+      );
+      await reloadSelected();
+    } catch (closeError) {
+      setError(
+        closeError instanceof Error
+          ? closeError.message
+          : "Impossible de clôturer les inscriptions ou d’actualiser les équipes.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const beginCreate = () => {
     setTab("teams");
     setEditingId(null);
@@ -675,6 +734,23 @@ export function AdminTournamentTeamsPage({
                 ))}
               </select>
             </label>
+            {data?.tournament.id === selectedId &&
+              data.tournament.status === "registrations_open" && (
+                <button
+                  className="admin-tournament-teams__close-registrations"
+                  type="button"
+                  disabled={
+                    saving ||
+                    loadingDraft ||
+                    loading ||
+                    !!draft ||
+                    !!replacementTarget
+                  }
+                  onClick={() => void closeRegistrations()}
+                >
+                  Clôturer les inscriptions
+                </button>
+              )}
             {data && (
               <div className="admin-tournament-teams__counters">
                 <span>
