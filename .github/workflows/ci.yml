@@ -460,6 +460,8 @@ jobs:
           for file in tests/sql/platform-admin-tournament-options.draft.sql tests/sql/platform-admin-create-tournament.draft.sql tests/sql/platform-admin-tournament-edit.draft.sql tests/sql/platform-admin-tournament-configuration.draft.sql tests/sql/platform-admin-tournament-sporting-rules.draft.sql tests/sql/platform-admin-tournament-metadata.draft.sql; do
             psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$file" || exit 1
           done
+      - name: Installer la réouverture sécurisée des inscriptions
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f supabase/migrations/20261216154000_reopen_tournament_registrations.sql
       - name: Vérifier les refus des 13 fonctions pour quatre types de bail
         run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/platform-admin-tournament-denials.sql
       - name: Vérifier le parcours autorisé sur des données fictives
