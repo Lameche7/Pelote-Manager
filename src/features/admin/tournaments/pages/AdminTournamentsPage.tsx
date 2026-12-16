@@ -780,14 +780,42 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
     }
   };
 
-  const transition = async (status: TournamentStatus, success: string) => {
-    if (!detail) return;
+  const closeRegistrations = (tournamentId: string, name: string) => {
+    if (
+      window.confirm(
+        `Clôturer maintenant les inscriptions de « ${name} » ? Les nouvelles inscriptions seront bloquées. Les équipes déjà inscrites et leurs paiements sont conservés.`,
+      )
+    ) {
+      void transition(
+        "registrations_closed",
+        "Les inscriptions sont clôturées.",
+        tournamentId,
+      );
+    }
+  };
+
+  const reopenRegistrations = (tournamentId: string, name: string) => {
+    if (window.confirm(`Rouvrir les inscriptions de « ${name} » ?`)) {
+      void transition(
+        "registrations_open",
+        "Les inscriptions sont de nouveau ouvertes.",
+        tournamentId,
+      );
+    }
+  };
+
+  const transition = async (
+    status: TournamentStatus,
+    success: string,
+    tournamentId = detail?.id,
+  ) => {
+    if (!tournamentId) return;
     setSaving(true);
     setError("");
     setMessage("");
     try {
-      await service.transition(detail.id, status);
-      await openTournament(detail.id);
+      await service.transition(tournamentId, status);
+      if (detail?.id === tournamentId) await openTournament(tournamentId);
       await loadList();
       setMessage(success);
     } catch (transitionError) {
@@ -913,6 +941,30 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                 Inscriptions : {formatDateTime(tournament.registrationOpensAt)}{" "}
                 → {formatDateTime(tournament.registrationClosesAt)}
               </p>
+              {tournament.status === "registrations_open" && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() =>
+                    closeRegistrations(tournament.id, tournament.name)
+                  }
+                >
+                  Clôturer les inscriptions maintenant
+                </button>
+              )}
+              {tournament.status === "registrations_closed" &&
+                Date.parse(tournament.registrationOpensAt) <= Date.now() &&
+                Date.parse(tournament.registrationClosesAt) > Date.now() && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      reopenRegistrations(tournament.id, tournament.name)
+                    }
+                  >
+                    Rouvrir les inscriptions
+                  </button>
+                )}
             </article>
           ))}
         </div>
@@ -1898,21 +1950,34 @@ function TournamentManagementPage({ clubId }: { clubId?: string }) {
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={() =>
-                        void transition(
-                          "registrations_closed",
-                          "Les inscriptions sont fermées.",
-                        )
-                      }
+                      onClick={() => closeRegistrations(detail.id, detail.name)}
                     >
-                      Fermer les inscriptions
+                      Clôturer les inscriptions maintenant
                     </button>
                   )}
                   {detail.status === "registrations_closed" && (
-                    <p>
-                      Les paramètres restent ajustables jusqu’à la génération
-                      des poules. Prochaine étape : Pool Engine.
-                    </p>
+                    <>
+                      <p>
+                        Les paramètres restent ajustables jusqu’à la génération
+                        des poules. Prochaine étape : Pool Engine.
+                      </p>
+                      {registrationWindowIsOpen ? (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() =>
+                            reopenRegistrations(detail.id, detail.name)
+                          }
+                        >
+                          Rouvrir les inscriptions
+                        </button>
+                      ) : (
+                        <p>
+                          Pour rouvrir les inscriptions, prolongez d’abord la
+                          date de clôture et enregistrez les paramètres.
+                        </p>
+                      )}
+                    </>
                   )}
                   {[
                     "preparation",

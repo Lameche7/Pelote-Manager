@@ -193,13 +193,18 @@ export function NetworkTournamentPage() {
   }, [tournamentId]);
 
   const registrationState = summary
-    ? !summary.registrationOpensAt || !summary.registrationClosesAt
-      ? "Dates à confirmer"
-      : Date.now() < new Date(summary.registrationOpensAt).getTime()
-        ? "À venir"
-        : Date.now() > new Date(summary.registrationClosesAt).getTime()
+    ? !["preparation", "configuration", "registrations_open"].includes(
+        summary.status,
+      )
+      ? "Closes"
+      : !summary.registrationOpensAt || !summary.registrationClosesAt
+        ? "Dates à confirmer"
+        : Date.now() >= Date.parse(summary.registrationClosesAt)
           ? "Closes"
-          : "Ouvertes"
+          : summary.status === "registrations_open" &&
+              Date.now() >= Date.parse(summary.registrationOpensAt)
+            ? "Ouvertes"
+            : "À venir"
     : "";
 
   return (

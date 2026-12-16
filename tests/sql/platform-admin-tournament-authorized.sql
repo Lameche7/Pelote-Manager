@@ -77,5 +77,28 @@ begin
     raise exception 'Premature opening accepted' using errcode='XX000';
   exception when raise_exception then null;
   end;
+  -- Move the opening date forward, then close and reopen without changing it.
+  perform public.platform_admin_update_tournament(c,t,draft || jsonb_build_object(
+    'name','CI renamed tournament','registration_opens_at',now()-interval '1 hour'));
+  perform public.platform_admin_transition_tournament(c,t,'registrations_open');
+  perform public.platform_admin_transition_tournament(c,t,'registrations_closed');
+  detail := public.platform_admin_get_tournament(c,t);
+  if detail->>'status' is distinct from 'registrations_closed'
+    or (detail->>'registration_closes_at')::timestamptz is distinct from now()+interval '2 days' then
+    raise exception 'Early closure did not preserve the registration deadline';
+  end if;
+  perform public.platform_admin_transition_tournament(c,t,'registrations_open');
+  if public.platform_admin_get_tournament(c,t)->>'status' is distinct from 'registrations_open' then
+    raise exception 'Reopening failed';
+  end if;
+  perform public.platform_admin_transition_tournament(c,t,'registrations_closed');
+  perform public.platform_admin_update_tournament(c,t,draft || jsonb_build_object(
+    'name','CI renamed tournament','registration_opens_at',now()-interval '2 days',
+    'registration_closes_at',now()-interval '1 day'));
+  begin
+    perform public.platform_admin_transition_tournament(c,t,'registrations_open');
+    raise exception 'Expired window reopened' using errcode='XX000';
+  exception when raise_exception then null;
+  end;
 end $check$;
 rollback;
