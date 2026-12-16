@@ -193,7 +193,9 @@ export function NetworkTournamentPage() {
   }, [tournamentId]);
 
   const registrationState = summary
-    ? !["preparation", "configuration", "registrations_open"].includes(summary.status)
+    ? !["preparation", "configuration", "registrations_open"].includes(
+        summary.status,
+      )
       ? "Closes"
       : !summary.registrationOpensAt || !summary.registrationClosesAt
         ? "Dates à confirmer"
