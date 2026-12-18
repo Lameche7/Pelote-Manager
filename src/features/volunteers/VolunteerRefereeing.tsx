@@ -77,15 +77,27 @@ export function VolunteerRefereeing({
     retry: false,
     refetchOnWindowFocus: true,
   });
-  const proposed = plan.data?.rows.filter((r) => r.status === "proposed").length ?? 0;
-  const existing = plan.data?.rows.filter((r) => r.status === "existing").length ?? 0;
+  const proposed =
+    plan.data?.rows.filter((r) => r.status === "proposed").length ?? 0;
+  const existing =
+    plan.data?.rows.filter((r) => r.status === "existing").length ?? 0;
   const gaps =
-    plan.data?.rows.filter((r) => r.status === "uncovered" || r.status === "ambiguous" || r.status === "changed").length ?? 0;
+    plan.data?.rows.filter(
+      (r) =>
+        r.status === "uncovered" ||
+        r.status === "ambiguous" ||
+        r.status === "changed",
+    ).length ?? 0;
   async function save(release: boolean) {
     if (busy || plan.isFetching) return;
-    if (!window.confirm(release
-      ? "Retirer uniquement les arbitrages futurs générés ici et non modifiés manuellement ?"
-      : "Affecter les arbitres compatibles aux créneaux libres, sans remplacer les arbitres actuels ?")) return;
+    if (
+      !window.confirm(
+        release
+          ? "Retirer uniquement les arbitrages futurs générés ici et non modifiés manuellement ?"
+          : "Affecter les arbitres compatibles aux créneaux libres, sans remplacer les arbitres actuels ?",
+      )
+    )
+      return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -116,15 +128,22 @@ export function VolunteerRefereeing({
     <section className="volunteer-card">
       <h3>Arbitrage officiel du tournoi</h3>
       <p>
-        Répartir les parties entre les bénévoles du poste « Arbitrage ».
-        Les arbitres déjà désignés sont conservés.
+        Répartir les parties entre les bénévoles du poste « Arbitrage ». Les
+        arbitres déjà désignés sont conservés.
       </p>
-      <button type="button" className="button" onClick={() => setOpen(!open)} disabled={busy}>
+      <button
+        type="button"
+        className="button"
+        onClick={() => setOpen(!open)}
+        disabled={busy}
+      >
         {open ? "Masquer les arbitrages" : "Prévisualiser les arbitrages"}
       </button>
       {open && (
         <>
-          {plan.isFetching && <p role="status">Vérification des créneaux et des arbitres…</p>}
+          {plan.isFetching && (
+            <p role="status">Vérification des créneaux et des arbitres…</p>
+          )}
           {plan.isError && <p role="alert">{plan.error.message}</p>}
           {notice && <p role="status">{notice}</p>}
           {error && <p role="alert">{error}</p>}
@@ -135,18 +154,31 @@ export function VolunteerRefereeing({
               ) : (
                 <>
                   <p role="status">
-                    {existing} déjà couvert(s) · {proposed} proposition(s) · {gaps} à traiter
+                    {existing} déjà couvert(s) · {proposed} proposition(s) ·{" "}
+                    {gaps} à traiter
                   </p>
                   {plan.data.rows.map((row) => (
-                    <div className="volunteer-roster-row" key={`${row.match_id}:${row.resource_id}:${row.starts_at}`}>
+                    <div
+                      className="volunteer-roster-row"
+                      key={`${row.match_id}:${row.resource_id}:${row.starts_at}`}
+                    >
                       <span>
-                        {row.resource_name ?? "Installation"} · {formatMissionTime(row.starts_at)} —{" "}
+                        {row.resource_name ?? "Installation"} ·{" "}
+                        {formatMissionTime(row.starts_at)} —{" "}
                         {formatMissionTime(row.ends_at)}
                       </span>
-                      <strong>{row.referee_name ? `${row.referee_name} · ` : ""}{labels[row.status]}</strong>
+                      <strong>
+                        {row.referee_name ? `${row.referee_name} · ` : ""}
+                        {labels[row.status]}
+                      </strong>
                     </div>
                   ))}
-                  <button type="button" className="button button--primary" disabled={busy || plan.isFetching || proposed===0} onClick={() => void save(false)}>
+                  <button
+                    type="button"
+                    className="button button--primary"
+                    disabled={busy || plan.isFetching || proposed === 0}
+                    onClick={() => void save(false)}
+                  >
                     Affecter les arbitrages proposés
                   </button>
                 </>
@@ -155,10 +187,16 @@ export function VolunteerRefereeing({
                 <>
                   <p>
                     {plan.data.linked} arbitrage(s) futur(s) généré(s) ici.
-                    Retirez-les avant de republier les équipes ou de remplacer un bénévole concerné.
-                    Les arbitrages manuels seront conservés.
+                    Retirez-les avant de republier les équipes ou de remplacer
+                    un bénévole concerné. Les arbitrages manuels seront
+                    conservés.
                   </p>
-                  <button type="button" className="button" disabled={busy || plan.isFetching} onClick={() => void save(true)}>
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={busy || plan.isFetching}
+                    onClick={() => void save(true)}
+                  >
                     Retirer les arbitrages générés
                   </button>
                 </>

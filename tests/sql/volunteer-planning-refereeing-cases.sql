@@ -99,4 +99,20 @@ do $$ declare data jsonb; begin
 end $$;
 reset role;
 do $$ begin if (select count(*) from public.referee_slot_assignments)<>2 then raise exception 'Revocation did not release exact generated row'; end if; end $$;
+-- The designated external account gains no sport rights from the volunteer
+-- grant alone, but becomes eligible when the official verified-player rule
+-- is satisfied. Its accepted team is not playing during the session.
+insert into public.tournament_teams values ('94000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001','accepted');
+insert into public.tournament_external_player_identities values ('95000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000006','verified');
+insert into public.tournament_team_players(team_id,external_identity_id) values ('94000000-0000-0000-0000-000000000001','95000000-0000-0000-0000-000000000001');
+set local role authenticated;
+do $$ declare data jsonb; begin
+ perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+ data:=public.admin_volunteer_referee_plan('00000000-0000-0000-0000-000000000001',current_setting('fixture.ref_event')::uuid,true);
+ if (data->>'created')::integer<>1 then raise exception 'Verified external player not assigned %',data; end if;
+end $$;
+reset role;
+do $$ begin
+ if not exists(select 1 from public.referee_slot_assignments where referee_profile_id='20000000-0000-0000-0000-000000000006') then raise exception 'Missing official verified-player assignment'; end if;
+end $$;
 rollback;

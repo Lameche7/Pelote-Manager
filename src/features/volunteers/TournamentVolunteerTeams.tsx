@@ -635,7 +635,11 @@ function TeamEditor({
         <p role="alert">Impossible de vérifier le planning déjà publié.</p>
       )}
       {published.data?.published_at && (
-        <VolunteerRefereeing actorId={actorId} clubId={clubId} eventId={event.id} />
+        <VolunteerRefereeing
+          actorId={actorId}
+          clubId={clubId}
+          eventId={event.id}
+        />
       )}
       {published.data?.published_at && (
         <AdminVolunteerExchanges

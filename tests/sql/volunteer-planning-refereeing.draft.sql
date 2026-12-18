@@ -31,7 +31,7 @@ begin
   perform volunteer_private.require_referee_admin(target_club_id);
   select * into e from volunteer_private.events where id=target_event_id and club_id=target_club_id and tournament_id is not null;
   if e.id is null then raise exception 'Tournoi non autorisé' using errcode='42501'; end if;
-  select t.refereeing_enabled and t.status not in ('archived','cancelled') into enabled from public.tournaments t where t.id=e.tournament_id and t.club_id=target_club_id;
+  select t.refereeing_enabled and t.status not in ('archived','cancelled') and e.ends_on >= (now() at time zone 'Europe/Paris')::date into enabled from public.tournaments t where t.id=e.tournament_id and t.club_id=target_club_id;
   if not coalesce(enabled,false) then return jsonb_build_object('enabled',false,'rows','[]'::jsonb,'created',0,'linked',volunteer_private.event_linked_referee_count(target_club_id,target_event_id)); end if;
   if apply_plan is null then raise exception 'Action invalide' using errcode='22023'; end if;
   if apply_plan then
