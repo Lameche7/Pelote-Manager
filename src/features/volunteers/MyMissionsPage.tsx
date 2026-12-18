@@ -4,7 +4,10 @@ import { Navigate } from "react-router-dom";
 import { UserSpaceShell } from "@/features/user-space/components/UserSpaceShell";
 import { ROUTES } from "@/shared/config";
 import { useVolunteerAccess } from "./useVolunteerAccess";
-import { formatMissionTime, volunteerPlanningService } from "./volunteerPlanningService";
+import {
+  formatMissionTime,
+  volunteerPlanningService,
+} from "./volunteerPlanningService";
 import "./volunteers.css";
 
 export function MyMissionsPage() {
@@ -52,13 +55,20 @@ export function MyMissionsPage() {
             {missions.data.map((mission) => (
               <article key={mission.id} className="volunteer-card">
                 <h3>{mission.post}</h3>
-                <p>{mission.club_name} · {mission.event_title}</p>
-                <p>{formatMissionTime(mission.starts_at)} — {formatMissionTime(mission.ends_at)}</p>
+                <p>
+                  {mission.club_name} · {mission.event_title}
+                </p>
+                <p>
+                  {formatMissionTime(mission.starts_at)} —{" "}
+                  {formatMissionTime(mission.ends_at)}
+                </p>
               </article>
             ))}
           </div>
         ) : (
-          <p className="volunteer-empty">Aucune mission attribuée pour le moment.</p>
+          <p className="volunteer-empty">
+            Aucune mission attribuée pour le moment.
+          </p>
         )}
       </section>
     </UserSpaceShell>

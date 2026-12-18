@@ -98,33 +98,97 @@ function EventPlanning({
     void save(() => volunteerPlanningService.create(clubId, event.id, draft));
   }
   function candidates(shift: Shift) {
-    return [...new Map(
-      eligible
-        .filter((grant) => grant.posts.some((post) => post.toLocaleLowerCase("fr") === shift.post.toLocaleLowerCase("fr")))
-        .filter((grant) => !shift.assignments.some((a) => a.valid && a.profile_id === grant.profile_id))
-        .map((grant) => [grant.profile_id, grant.name] as const),
-    ).entries()];
+    return [
+      ...new Map(
+        eligible
+          .filter((grant) =>
+            grant.posts.some(
+              (post) =>
+                post.toLocaleLowerCase("fr") ===
+                shift.post.toLocaleLowerCase("fr"),
+            ),
+          )
+          .filter(
+            (grant) =>
+              !shift.assignments.some(
+                (a) => a.valid && a.profile_id === grant.profile_id,
+              ),
+          )
+          .map((grant) => [grant.profile_id, grant.name] as const),
+      ).entries(),
+    ];
   }
   if (planner.isPending) return <p role="status">Chargement du planning…</p>;
-  if (planner.isError || !planner.data) return <p role="alert">Planning indisponible.</p>;
+  if (planner.isError || !planner.data)
+    return <p role="alert">Planning indisponible.</p>;
   const shifts = planner.data;
   const open = shifts.filter((shift) => !shift.cancelled);
   const required = open.reduce((sum, shift) => sum + shift.required_count, 0);
-  const assigned = open.reduce((sum, shift) => sum + shift.assignments.filter((a) => a.valid).length, 0);
+  const assigned = open.reduce(
+    (sum, shift) => sum + shift.assignments.filter((a) => a.valid).length,
+    0,
+  );
   return (
     <>
-      <p role="status">{assigned}/{required} postes pourvus · {Math.max(0, required - assigned)} places à couvrir</p>
+      <p role="status">
+        {assigned}/{required} postes pourvus ·{" "}
+        {Math.max(0, required - assigned)} places à couvrir
+      </p>
       {error && <p role="alert">{error}</p>}
       {!event.expired && (
         <form onSubmit={createShift} className="volunteer-shift-form">
           <fieldset disabled={busy}>
             <legend>Ajouter un créneau</legend>
-            <label>Poste<input required maxLength={60} list="volunteer-posts" value={draft.post} onChange={(e) => setDraft({ ...draft, post: e.target.value })} /></label>
-            <datalist id="volunteer-posts">{posts.map((post) => <option key={post} value={post} />)}</datalist>
-            <label>Début (heure de Paris)<input type="datetime-local" required value={draft.start} onChange={(e) => setDraft({ ...draft, start: e.target.value })} /></label>
-            <label>Fin (heure de Paris)<input type="datetime-local" required value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} /></label>
-            <label>Nombre de bénévoles<input type="number" required min={1} max={50} step={1} value={draft.needed} onChange={(e) => setDraft({ ...draft, needed: Number(e.target.value) })} /></label>
-            <button type="submit" className="button button--primary">Ajouter le créneau</button>
+            <label>
+              Poste
+              <input
+                required
+                maxLength={60}
+                list="volunteer-posts"
+                value={draft.post}
+                onChange={(e) => setDraft({ ...draft, post: e.target.value })}
+              />
+            </label>
+            <datalist id="volunteer-posts">
+              {posts.map((post) => (
+                <option key={post} value={post} />
+              ))}
+            </datalist>
+            <label>
+              Début (heure de Paris)
+              <input
+                type="datetime-local"
+                required
+                value={draft.start}
+                onChange={(e) => setDraft({ ...draft, start: e.target.value })}
+              />
+            </label>
+            <label>
+              Fin (heure de Paris)
+              <input
+                type="datetime-local"
+                required
+                value={draft.end}
+                onChange={(e) => setDraft({ ...draft, end: e.target.value })}
+              />
+            </label>
+            <label>
+              Nombre de bénévoles
+              <input
+                type="number"
+                required
+                min={1}
+                max={50}
+                step={1}
+                value={draft.needed}
+                onChange={(e) =>
+                  setDraft({ ...draft, needed: Number(e.target.value) })
+                }
+              />
+            </label>
+            <button type="submit" className="button button--primary">
+              Ajouter le créneau
+            </button>
           </fieldset>
         </form>
       )}
@@ -138,24 +202,104 @@ function EventPlanning({
             <article key={shift.id} className="volunteer-card">
               <div className="volunteer-shift-heading">
                 <h3>{shift.post}</h3>
-                <strong className={count >= shift.required_count ? "volunteer-covered" : "volunteer-missing"}>{shift.cancelled ? "Annulé" : `${count}/${shift.required_count}`}</strong>
+                <strong
+                  className={
+                    count >= shift.required_count
+                      ? "volunteer-covered"
+                      : "volunteer-missing"
+                  }
+                >
+                  {shift.cancelled
+                    ? "Annulé"
+                    : `${count}/${shift.required_count}`}
+                </strong>
               </div>
-              <p>{formatMissionTime(shift.starts_at)} — {formatMissionTime(shift.ends_at)}</p>
+              <p>
+                {formatMissionTime(shift.starts_at)} —{" "}
+                {formatMissionTime(shift.ends_at)}
+              </p>
               {shift.assignments.map((a) => (
                 <div key={a.profile_id} className="volunteer-roster-row">
-                  <span>{a.name}{!a.valid && " · Habilitation modifiée ou retirée"}</span>
-                  {canEdit && <button type="button" className="button button--small button--ghost" disabled={busy} onClick={() => void save(() => volunteerPlanningService.remove(clubId, shift.id, a.profile_id))}>Retirer</button>}
+                  <span>
+                    {a.name}
+                    {!a.valid && " · Habilitation modifiée ou retirée"}
+                  </span>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="button button--small button--ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        void save(() =>
+                          volunteerPlanningService.remove(
+                            clubId,
+                            shift.id,
+                            a.profile_id,
+                          ),
+                        )
+                      }
+                    >
+                      Retirer
+                    </button>
+                  )}
                 </div>
               ))}
               {canEdit && count < shift.required_count && (
                 <>
-                  <label>Bénévole habilité<select value={selected[shift.id] ?? ""} onChange={(e) => setSelected({ ...selected, [shift.id]: e.target.value })}><option value="">Sélectionner</option>{available.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-                  <button type="button" className="button button--small button--primary" disabled={busy || !available.some(([id]) => id === selected[shift.id])} onClick={() => void save(() => volunteerPlanningService.assign(clubId, shift.id, selected[shift.id]))}>Affecter</button>
+                  <label>
+                    Bénévole habilité
+                    <select
+                      value={selected[shift.id] ?? ""}
+                      onChange={(e) =>
+                        setSelected({ ...selected, [shift.id]: e.target.value })
+                      }
+                    >
+                      <option value="">Sélectionner</option>
+                      {available.map(([id, name]) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="button button--small button--primary"
+                    disabled={
+                      busy ||
+                      !available.some(([id]) => id === selected[shift.id])
+                    }
+                    onClick={() =>
+                      void save(() =>
+                        volunteerPlanningService.assign(
+                          clubId,
+                          shift.id,
+                          selected[shift.id],
+                        ),
+                      )
+                    }
+                  >
+                    Affecter
+                  </button>
                 </>
               )}
-              {canEdit && <button type="button" className="button button--small button--ghost" disabled={busy} onClick={() => {
-                if (window.confirm("Annuler ce créneau et ses affectations ?")) void save(() => volunteerPlanningService.cancel(clubId, shift.id));
-              }}>Annuler le créneau</button>}
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button button--small button--ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      window.confirm("Annuler ce créneau et ses affectations ?")
+                    )
+                      void save(() =>
+                        volunteerPlanningService.cancel(clubId, shift.id),
+                      );
+                  }}
+                >
+                  Annuler le créneau
+                </button>
+              )}
             </article>
           );
         })}
