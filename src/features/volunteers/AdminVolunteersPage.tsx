@@ -279,6 +279,7 @@ function VolunteerManager({
               Début
               <input
                 type="date"
+                readOnly={Boolean(event.tournamentId)}
                 required
                 value={event.start}
                 onChange={(e) => setEvent({ ...event, start: e.target.value })}
@@ -288,6 +289,7 @@ function VolunteerManager({
               Fin
               <input
                 type="date"
+                readOnly={Boolean(event.tournamentId)}
                 required
                 min={event.start}
                 value={event.end}

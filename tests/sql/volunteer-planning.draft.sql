@@ -50,6 +50,7 @@ begin
   perform volunteer_private.require_admin(target_club_id);
   select * into e from volunteer_private.events where club_id=target_club_id and id=target_event_id;
   if e.id is null then raise exception 'Manifestation non autorisée' using errcode='42501'; end if;
+  if e.tournament_id is not null then raise exception 'Utilisez le calendrier publié du tournoi' using errcode='22023'; end if;
   if post_name is null or length(btrim(post_name)) not between 1 and 60 or needed is null or needed not between 1 and 50
     or local_start is null or local_end is null or local_end<=local_start or local_start::date<e.starts_on
     or local_end>(e.ends_on+1)::timestamp or (local_end at time zone 'Europe/Paris')<=now()

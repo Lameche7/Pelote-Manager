@@ -13,7 +13,8 @@ create table volunteer_private.events (
   ends_on date not null check (ends_on >= starts_on),
   created_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now(),
-  unique (club_id, id)
+  unique (club_id, id),
+  unique (club_id, tournament_id)
 );
 create table volunteer_private.access_grants (
   id uuid primary key default gen_random_uuid(),
@@ -98,15 +99,16 @@ returns uuid language plpgsql security definer set search_path = '' as $$
 declare new_id uuid;
 begin
   perform volunteer_private.require_admin(target_club_id);
+  if target_tournament_id is not null then
+    select t.starts_on,t.ends_on into from_date,to_date from public.tournaments t
+    where t.id=target_tournament_id and t.club_id=target_club_id and t.status not in ('archived','cancelled');
+    if not found then raise exception 'Tournoi non autorisé' using errcode='42501'; end if;
+  end if;
   if event_title is null or length(btrim(event_title)) not between 1 and 120
     or from_date is null or to_date is null or to_date < from_date
     or to_date < (now() at time zone 'Europe/Paris')::date then
     raise exception 'Dates ou intitulé invalides' using errcode = '22023';
   end if;
-  if target_tournament_id is not null and not exists (
-    select 1 from public.tournaments t where t.id = target_tournament_id and t.club_id = target_club_id
-      and t.status not in ('archived', 'cancelled')
-  ) then raise exception 'Tournoi non autorisé' using errcode = '42501'; end if;
   insert into volunteer_private.events(club_id,tournament_id,title,starts_on,ends_on,created_by)
     values(target_club_id,target_tournament_id,btrim(event_title),from_date,to_date,auth.uid()) returning id into new_id;
   return new_id;

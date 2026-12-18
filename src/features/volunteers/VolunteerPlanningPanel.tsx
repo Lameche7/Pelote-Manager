@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { TournamentVolunteerTeams } from "./TournamentVolunteerTeams";
 import type { VolunteerWorkspace } from "./volunteerService";
 import {
   formatMissionTime,
@@ -32,7 +33,9 @@ export function VolunteerPlanningPanel({
           ))}
         </select>
       </label>
-      {event ? (
+      {event?.tournament_id ? (
+        <TournamentVolunteerTeams key={event.id} event={event} clubId={clubId} actorId={actorId} grants={data.grants} />
+      ) : event ? (
         <EventPlanning
           key={event.id}
           event={event}
@@ -41,7 +44,7 @@ export function VolunteerPlanningPanel({
           grants={data.grants}
         />
       ) : (
-        <p>Choisissez une manifestation pour créer ses créneaux.</p>
+        <p>Choisissez un tournoi ou une manifestation.</p>
       )}
     </section>
   );

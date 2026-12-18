@@ -39,3 +39,28 @@ active conserve naturellement l'espace personnel. Aucune actualisation périodiq
 2. Proposition automatique, échanges de missions, rappel des missions et
    publication ciblée ; export et impression. Intégrer le mode super-admin avec
    périmètre explicite et bail valide, sans assouplir les protections historiques.
+
+## Planning d'un tournoi : composition mixte
+
+Pour un tournoi, la saisie manuelle des horaires est interdite, y compris via
+l'ancien RPC. Les événements indépendants gardent leur fonctionnement initial.
+La source est le calendrier publié (liaison match → événement → occupation du
+terrain), pour poules et finales. Les créneaux contigus ou chevauchants d'une
+même journée locale sont regroupés en permanences ; les trous sont conservés.
+Le nombre d'équipes est libre et indépendant du nombre de permanences. Une équipe
+est multi-postes. L'administrateur définit les besoins par équipe et peut créer
+une partie des équipes manuellement. La génération complète seulement le nombre
+restant et ne modifie jamais les équipes manuelles, même incomplètes ; une équipe
+automatique peut être verrouillée et retravaillée manuellement. Une personne
+n'occupe qu'un poste dans la même équipe, mais peut appartenir à plusieurs équipes
+(pour permettre les rotations avec un petit effectif). Le moteur maximise le
+nombre de postes couverts dans chaque nouvelle équipe et répartit les charges
+selon les habilitations ; les besoins restant à couvrir sont visibles.
+
+Le brouillon est enregistré avec contrôle de révision et habilitations
+revalidées côté serveur. Les équipes et leur rotation prévisionnelle ne créent
+aucune mission personnelle à ce stade. La validation des disponibilités,
+la gestion des conflits sportifs et inter-équipes, l'affectation officielle des
+arbitres et la publication des missions sont nécessaires avant toute activation.
+Une rotation simple est affichée sur les permanences à venir, recalculée depuis
+le calendrier courant ; elle ne constitue pas un planning validé.

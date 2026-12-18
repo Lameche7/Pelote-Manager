@@ -1,7 +1,10 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023", "DOM"],
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,
@@ -16,8 +19,12 @@
     "outDir": ".test-dist",
     "baseUrl": ".",
     "paths": {
-      "@/shared/config": ["src/shared/config/roles.ts"],
-      "@/*": ["src/*"]
+      "@/shared/config": [
+        "src/shared/config/roles.ts"
+      ],
+      "@/*": [
+        "src/*"
+      ]
     }
   },
   "include": [
@@ -60,6 +67,7 @@
     "src/features/reservations/domain/reservationBenefits.ts",
     "src/features/user-space/domain/userSpace.ts",
     "src/shared/config/roles.ts",
-    "src/shared/types/profile.ts"
+    "src/shared/types/profile.ts",
+    "src/features/volunteers/teamPlanner.ts"
   ]
 }
