@@ -2,6 +2,7 @@
 create table volunteer_private.availability_campaigns (
   club_id uuid not null, event_id uuid not null,
   opened_at timestamptz not null default now(), closes_at timestamptz not null,
+  notification_cycle uuid not null default gen_random_uuid(),
   closed_at timestamptz, updated_by uuid references public.profiles(id) on delete set null,
   primary key(club_id,event_id),
   foreign key(club_id,event_id) references volunteer_private.events(club_id,id) on delete cascade,
@@ -41,7 +42,10 @@ begin
   if first_start is null then raise exception 'Aucune permanence publiée à venir' using errcode='22023'; end if;
   deadline := least(now()+make_interval(hours=>hours),first_start);
   insert into volunteer_private.availability_campaigns(club_id,event_id,closes_at,updated_by) values(target_club_id,target_event_id,deadline,auth.uid())
-    on conflict(club_id,event_id) do update set opened_at=now(),closes_at=excluded.closes_at,closed_at=null,updated_by=auth.uid();
+    on conflict(club_id,event_id) do update set
+      opened_at=case when availability_campaigns.closed_at is null and availability_campaigns.closes_at>now() then availability_campaigns.opened_at else now() end,
+      notification_cycle=case when availability_campaigns.closed_at is null and availability_campaigns.closes_at>now() then availability_campaigns.notification_cycle else gen_random_uuid() end,
+      closes_at=excluded.closes_at,closed_at=null,updated_by=auth.uid();
 end;
 $$;
 create function volunteer_private.close_availability_campaign(target_club_id uuid,target_event_id uuid)

@@ -113,3 +113,31 @@ arbitrage officiel. Les notifications restent hors de ce lot ; la détection des
 modifications se fait à la lecture, sans réservation atomique dans les modules
 sportifs qui peuvent toujours changer après publication. Une validation sur le
 schéma réel hors production et une revue de performance restent indispensables.
+
+## Notifications et relances ciblées (draft)
+
+- La campagne ouverte avertit les comptes bénévoles désignés qui ont des
+  réponses à donner. Une modification de l'échéance conserve le même cycle ; une
+  réouverture crée un nouveau cycle. Les notifications ne sont pas des annonces
+  générales du club et n'utilisent pas la licence comme critère.
+- Rappel automatique H-24 (pour une campagne courte, à la moitié de la durée),
+  uniquement pour les réponses manquantes. La relance manuelle est limitée à une
+  par campagne et par compte et n'est pas envoyée à moins de six heures d'une
+  notification récente. Les campagnes clôturées et réponses complètes ne sont
+  jamais relancées. Les avis de campagne obsolètes sont archivés.
+- Publication/modification : comparaison du planning personnel effectif avant et
+  après, et pas des identifiants générés. Une republication identique n'entraîne
+  aucun nouvel avis ; les bénévoles retirés d'un planning sont avertis s'ils sont
+  toujours habilités. Les avis non encore envoyés sont remplacés si le planning
+  change encore. Rappel de mission H-24, une fois par intervalle exact et compte,
+  sans rappeler une mission annulée ou devenue conflictuelle, ni juste après une
+  publication.
+- File privée idempotente et traitement toutes les cinq minutes (pg_cron à
+  installer seulement après validation). La publication des missions enregistre
+  les avis à traiter dans la même transaction, sans appel réseau ; chaque avis
+  est revalidé avant émission, puis inséré dans les communications Pilotoki avec
+  une livraison au seul compte destinataire. Une erreur d'envoi n'annule pas
+  le planning et les échecs de traitement sont bornés et tracés par SQLSTATE.
+  Le lien structuré renvoie vers `/mon-espace/missions` dans l'application et le
+  dispatcher push. Aucun e-mail n'est envoyé par ce lot. Le webhook push et le
+  cron de production ne sont pas déployés et doivent faire l'objet d'une recette.

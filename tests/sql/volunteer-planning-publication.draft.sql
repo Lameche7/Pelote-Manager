@@ -31,7 +31,7 @@ $$;
 
 create function volunteer_private.publish_team_plan(target_club_id uuid,target_event_id uuid,expected_revision uuid,rotation jsonb)
 returns integer language plpgsql security definer set search_path='' as $$
-declare d volunteer_private.team_drafts; c volunteer_private.availability_campaigns; item jsonb; team jsonb; need jsonb; member jsonb; person uuid; starts timestamptz; ends timestamptz; post_count int; shift_id uuid; published_count int:=0;
+declare d volunteer_private.team_drafts; c volunteer_private.availability_campaigns; item jsonb; team jsonb; need jsonb; member jsonb; person uuid; starts timestamptz; ends timestamptz; post_count int; shift_id uuid; published_count int:=0; prior_plan jsonb;
 begin
   perform volunteer_private.require_admin(target_club_id);
   perform 1 from volunteer_private.events where club_id=target_club_id and id=target_event_id and tournament_id is not null and ends_on >= (now() at time zone 'Europe/Paris')::date for update;
@@ -49,6 +49,7 @@ begin
   end loop;
   -- Lock all referenced current grants and the matching profile responses before writing.
   perform 1 from volunteer_private.access_grants g where g.club_id=target_club_id and (g.event_id is null or g.event_id=target_event_id) order by g.id for update;
+  prior_plan:=volunteer_private.future_mission_signatures(target_club_id,target_event_id);
   -- Future old missions can be replaced; the transaction rolls them back if any
   -- current check fails. Other events are never changed.
   update volunteer_private.shifts set cancelled_at=now() where club_id=target_club_id and event_id=target_event_id and starts_at>now() and cancelled_at is null;
@@ -72,6 +73,7 @@ begin
     end loop;
     published_count:=published_count+1;
   end loop;
+  perform volunteer_private.queue_plan_changes(target_club_id,target_event_id,prior_plan,volunteer_private.future_mission_signatures(target_club_id,target_event_id));
   return published_count;
 end;
 $$;
