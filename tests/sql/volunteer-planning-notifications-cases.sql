@@ -95,4 +95,27 @@ do $$ begin
   begin perform 1 from public.volunteer_notification_routes; raise exception 'Route table exposed' using errcode='XX000'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+set local role authenticated;
+do $$
+declare a constant uuid := '00000000-0000-0000-0000-000000000001'; e uuid:=current_setting('fixture.notice_event')::uuid; outside constant uuid := '20000000-0000-0000-0000-000000000006'; draft jsonb; rotation jsonb; revision uuid; prior_revision uuid; answers jsonb;
+begin
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+  perform public.admin_set_volunteer_availability_campaign(a,e,72);
+  perform set_config('request.jwt.claim.sub',outside::text,true);
+  select jsonb_agg(s||jsonb_build_object('available',true)) into answers from jsonb_array_elements(public.my_volunteer_availability()->0->'sessions') s;
+  perform public.save_my_volunteer_availability(a,e,answers);
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+  perform public.admin_close_volunteer_availability_campaign(a,e);
+  prior_revision:=(public.admin_volunteer_team_draft(a,e)->>'revision')::uuid;
+  select jsonb_agg(s||jsonb_build_object('team_id','t2')) into rotation from jsonb_array_elements(public.admin_volunteer_availability(a,e)->'sessions') s;
+  draft:=jsonb_build_object('targetCount',1,'needs',jsonb_build_array(jsonb_build_object('post','Bar','count',1)), 'teams',jsonb_build_array(jsonb_build_object('id','t2','name','Team 2','manual',true,'members',jsonb_build_array(jsonb_build_object('profileId',outside,'post','Bar')))));
+  revision:=public.admin_save_volunteer_team_draft(a,e,prior_revision,draft);
+  perform public.admin_publish_volunteer_team_plan(a,e,revision,rotation);
+end $$;
+reset role;
+do $$ begin
+  if volunteer_private.run_due_volunteer_notices()<>2 then raise exception 'Changed roster notices missing'; end if;
+  if exists(select 1 from volunteer_private.notice_queue n join public.club_communications m on m.id=n.communication_id where n.profile_id='20000000-0000-0000-0000-000000000003' and n.kind in ('plan_published','mission_reminder') and m.status='published') then raise exception 'Obsolete mission alert still active'; end if;
+  if not exists(select 1 from volunteer_private.notice_queue where profile_id='20000000-0000-0000-0000-000000000003' and kind='plan_changed' and delivered_at is not null) then raise exception 'Removed volunteer not notified'; end if;
+end $$;
 rollback;

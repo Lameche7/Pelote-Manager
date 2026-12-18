@@ -128,20 +128,35 @@ export function AdminAvailabilityCampaign({
     }
   }
   async function relaunch() {
-    if (busy || !window.confirm("Programmer une relance aux bénévoles qui n’ont pas terminé leurs réponses ?")) return;
+    if (
+      busy ||
+      !window.confirm(
+        "Programmer une relance aux bénévoles qui n’ont pas terminé leurs réponses ?",
+      )
+    )
+      return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const { data, error: relaunchError } = await supabase.rpc("admin_relaunch_volunteer_availability", {
-        target_club_id: clubId,
-        target_event_id: eventId,
-      });
+      const { data, error: relaunchError } = await supabase.rpc(
+        "admin_relaunch_volunteer_availability",
+        {
+          target_club_id: clubId,
+          target_event_id: eventId,
+        },
+      );
       if (relaunchError) throw new Error(relaunchError.message);
       const count = Number(data ?? 0);
-      setNotice(count ? `${count} relance(s) programmée(s).` : "Aucune nouvelle relance à programmer (réponses complètes ou notification récente). ");
+      setNotice(
+        count
+          ? `${count} relance(s) programmée(s).`
+          : "Aucune nouvelle relance à programmer (réponses complètes ou notification récente). ",
+      );
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Relance impossible.");
+      setError(
+        reason instanceof Error ? reason.message : "Relance impossible.",
+      );
     } finally {
       setBusy(false);
     }
@@ -208,7 +223,12 @@ export function AdminAvailabilityCampaign({
               : "Ouvrir la saisie"}
         </button>
         {open && (
-          <button type="button" className="button button--ghost" disabled={!sessions.length || complete >= names.size} onClick={() => void relaunch()}>
+          <button
+            type="button"
+            className="button button--ghost"
+            disabled={!sessions.length || complete >= names.size}
+            onClick={() => void relaunch()}
+          >
             Relancer les réponses en attente
           </button>
         )}
@@ -229,7 +249,12 @@ export function AdminAvailabilityCampaign({
           </button>
         )}
       </fieldset>
-      {open && <p>Les notifications d’ouverture et les relances automatiques sont ciblées. Une relance manuelle ne double pas une notification récente.</p>}
+      {open && (
+        <p>
+          Les notifications d’ouverture et les relances automatiques sont
+          ciblées. Une relance manuelle ne double pas une notification récente.
+        </p>
+      )}
       {campaign && (
         <details>
           <summary>Suivi des réponses</summary>

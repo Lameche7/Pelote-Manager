@@ -7,7 +7,7 @@ create table volunteer_private.notice_queue (
   notice_key text not null,
   campaign_cycle uuid,
   starts_at timestamptz,ends_at timestamptz,
-  created_at timestamptz not null default now(),delivered_at timestamptz,skipped_at timestamptz,
+  created_at timestamptz not null default now(),delivered_at timestamptz,skipped_at timestamptz,superseded_at timestamptz,
   communication_id uuid references public.club_communications(id) on delete set null,
   attempts integer not null default 0,last_error text,
   foreign key(club_id,event_id) references volunteer_private.events(club_id,id) on delete cascade,
@@ -52,7 +52,7 @@ begin
   for person in select key from jsonb_object_keys(prior_plan||new_plan) as key loop
     if prior_plan->person is not distinct from new_plan->person then continue; end if;
     -- An obsolete unpublished alert is superseded by the latest change.
-    update volunteer_private.notice_queue set skipped_at=now() where club_id=target_club_id and event_id=target_event_id and profile_id=person::uuid and kind in ('plan_published','plan_changed') and delivered_at is null and skipped_at is null;
+    update volunteer_private.notice_queue set superseded_at=now(),skipped_at=case when delivered_at is null then coalesce(skipped_at,now()) else skipped_at end where club_id=target_club_id and event_id=target_event_id and profile_id=person::uuid and kind in ('plan_published','plan_changed') and superseded_at is null;
     insert into volunteer_private.notice_queue(club_id,event_id,profile_id,kind,notice_key) values(target_club_id,target_event_id,person::uuid,case when prior_plan->person is null then 'plan_published' else 'plan_changed' end,version);
   end loop;
 end;
@@ -157,7 +157,7 @@ begin
   -- longer designated. Historic notifications remain in the user's archive.
   update public.club_communications m set status='archived',archived_at=now(),updated_at=now()
     from volunteer_private.notice_queue n left join volunteer_private.availability_campaigns c on c.club_id=n.club_id and c.event_id=n.event_id
-    where n.communication_id=m.id and m.status='published' and (not volunteer_private.is_current_volunteer(n.club_id,n.event_id,n.profile_id) or (n.kind in ('campaign_open','campaign_reminder','campaign_manual') and (c.event_id is null or c.notification_cycle is distinct from n.campaign_cycle or not volunteer_private.campaign_open(c) or not volunteer_private.incomplete_availability(n.club_id,n.event_id,n.profile_id))));
+    where n.communication_id=m.id and m.status='published' and (n.superseded_at is not null or not volunteer_private.is_current_volunteer(n.club_id,n.event_id,n.profile_id) or (n.kind='mission_reminder' and not exists(select 1 from volunteer_private.shifts s join volunteer_private.assignments a on a.shift_id=s.id and a.club_id=s.club_id where s.club_id=n.club_id and s.event_id=n.event_id and a.profile_id=n.profile_id and s.starts_at=n.starts_at and s.ends_at=n.ends_at and s.published_at is not null and volunteer_private.valid_assignment(a,s) and not volunteer_private.tournament_mission_review(a,s))) or (n.kind in ('campaign_open','campaign_reminder','campaign_manual') and (c.event_id is null or c.notification_cycle is distinct from n.campaign_cycle or not volunteer_private.campaign_open(c) or not volunteer_private.incomplete_availability(n.club_id,n.event_id,n.profile_id))));
   for q in select * from volunteer_private.notice_queue where delivered_at is null and skipped_at is null order by created_at,id limit 500 for update skip locked loop
     begin
       if volunteer_private.emit_volunteer_notice(q) then delivered:=delivered+1;

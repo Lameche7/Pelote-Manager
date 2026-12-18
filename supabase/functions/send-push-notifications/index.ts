@@ -423,4 +423,3 @@ Deno.serve(async (request) => {
     );
   }
 });
-
