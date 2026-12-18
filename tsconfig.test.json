@@ -68,6 +68,7 @@
     "src/features/user-space/domain/userSpace.ts",
     "src/shared/config/roles.ts",
     "src/shared/types/profile.ts",
-    "src/features/volunteers/teamPlanner.ts"
+    "src/features/volunteers/teamPlanner.ts",
+    "src/features/volunteers/volunteerPrint.ts"
   ]
 }

@@ -204,3 +204,27 @@ existant peut modifier les équipes/horaires/arbitres après celle-ci ; le pont
 ne remplace pas ses mécanismes de concurrence et ne modifie pas ses RPC.
 Les tests utilisent une fixture du contrat du résolveur canonique : recette
 sur une copie du véritable schéma impérative avant migration et déploiement.
+
+## Planning général imprimable (draft)
+
+L'administration lit un instantané du planning effectivement publié, jamais
+le brouillon de rotation. Les affectations actives après échanges et
+remplacements approuvés sont listées par permanence et par poste, avec effectif
+réel / attendu, trous de couverture et alertes de modification du calendrier.
+Une nouvelle permanence sportive non couverte apparaît séparément. Les
+permanences déjà terminées peuvent être incluses : il s'agit de l'état actuel
+des affectations, pas d'un registre d'archives immuable. Le document porte le
+club, le tournoi, la date d'édition et la dernière publication. Aucune adresse
+e-mail ni donnée de disponibilité brute n'est exportée.
+
+Les filtres journée (Europe/Paris), poste, permanences terminées et arbitrages
+officiels sont communs à l'écran et à l'impression. Les arbitrages officiels
+sont une section optionnelle distincte, limitée aux administrateurs disposant
+également de `championships.manage` ; aucune proposition non validée n'est
+affichée. L'export est autorisé par le serveur pour le club et le tournoi
+explicites, et la lecture est renouvelée à l'ouverture du document.
+La fenêtre dédiée ne contient aucun script incorporé, aucune ressource externe,
+et les valeurs textuelles sont échappées. La mise en page A4 paysage est
+imprimable et convertible en PDF via la boîte d'impression du navigateur ;
+aucun fichier PDF n'est créé ou envoyé par le serveur. Le document est un
+instantané : il doit être réédité en cas de modification.

@@ -88,3 +88,39 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   align-items: end;
 }
+.volunteer-print-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.volunteer-print-filters .volunteer-print-checkbox {
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+  gap: 0.5rem;
+}
+.volunteer-print-checkbox input {
+  width: auto;
+  flex: none;
+}
+.volunteer-print-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.volunteer-print-day {
+  padding: 0.75rem;
+  border: 1px solid #d5dce5;
+  border-radius: 0.5rem;
+}
+.volunteer-print-day h4,
+.volunteer-print-day h5 {
+  margin: 0.4rem 0 0.65rem;
+}
+.volunteer-print-day h4 {
+  text-transform: capitalize;
+}
+.volunteer-print-day p {
+  margin: 0.6rem 0;
+}

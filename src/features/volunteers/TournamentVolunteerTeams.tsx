@@ -1,3 +1,4 @@
+import { VolunteerPublishedPrint } from "./VolunteerPublishedPrint";
 import { VolunteerRefereeing } from "./VolunteerRefereeing";
 import { AdminVolunteerExchanges } from "./VolunteerExchanges";
 import { useState } from "react";
@@ -196,6 +197,7 @@ function TeamEditor({
       if (publishError) throw new Error(publishError.message);
       setNotice(`${Number(data)} permanences publiées dans Mes missions.`);
       await client.invalidateQueries({ queryKey: publishedKey });
+      await client.invalidateQueries({ queryKey: ["volunteer-planning", actorId, clubId, event.id, "print"] });
       await client.invalidateQueries({ queryKey: ["volunteer-exchanges"] });
       await client.invalidateQueries({ queryKey: ["my-volunteer-missions"] });
     } catch (reason) {
@@ -649,36 +651,7 @@ function TeamEditor({
         />
       )}
       {published.data?.published_at && (
-        <section className="volunteer-card">
-          <h3>Planning bénévole publié</h3>
-          <p>
-            Dernière publication :{" "}
-            {formatMissionTime(published.data.published_at)}
-          </p>
-          {published.data.sessions.map((session) => (
-            <div
-              className="volunteer-roster-row"
-              key={`${session.starts_at}:${session.ends_at}:${session.team_name}`}
-            >
-              <span>
-                {formatMissionTime(session.starts_at)} —{" "}
-                {formatMissionTime(session.ends_at)} · {session.team_name}
-                <span className="volunteer-tags">
-                  {session.members.map((member) => (
-                    <span key={member.profile_id}>
-                      {member.name} · {member.post}
-                    </span>
-                  ))}
-                </span>
-              </span>
-              {session.needs_review && (
-                <strong className="volunteer-missing">
-                  À vérifier : conflit, horaire ou habilitation modifiée
-                </strong>
-              )}
-            </div>
-          ))}
-        </section>
+        <VolunteerPublishedPrint actorId={actorId} clubId={clubId} eventId={event.id} />
       )}
     </>
   );
