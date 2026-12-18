@@ -76,6 +76,20 @@ begin
   perform set_config('request.jwt.claim.sub',admin_a::text,true);
   perform public.admin_publish_volunteer_team_plan(a,event_a,revision,rotation,true);
   begin perform public.admin_decide_volunteer_exchange(a,replacement_id,true); raise exception 'Stale consent applied after republish' using errcode='XX000'; exception when invalid_parameter_value then null; end;
+  -- A replacement really transfers the duty and leaves both slots covered.
+  perform set_config('request.jwt.claim.sub',one::text,true);
+  source_id:=(public.my_volunteer_missions()->0->>'id')::uuid;
+  replacement_id:=public.request_volunteer_exchange(source_id,two,null);
+  perform set_config('request.jwt.claim.sub',two::text,true);
+  perform public.reply_volunteer_exchange(replacement_id,true);
+  perform set_config('request.jwt.claim.sub',admin_a::text,true);
+  perform public.admin_decide_volunteer_exchange(a,replacement_id,true);
+  data:=public.admin_published_volunteer_team_status(a,event_a);
+  if data->'sessions'->0->'members'->0->>'name'<>'External' then raise exception 'Published roster did not reflect replacement %',data; end if;
+  perform set_config('request.jwt.claim.sub',one::text,true);
+  if public.my_volunteer_missions()<>'[]'::jsonb then raise exception 'Replacement did not remove outgoing mission'; end if;
+  perform set_config('request.jwt.claim.sub',two::text,true);
+  if jsonb_array_length(public.my_volunteer_missions())<>2 then raise exception 'Replacement did not transfer mission'; end if;
   perform set_config('fixture.exchange_id',request_id::text,true);
 end $$;
 reset role;

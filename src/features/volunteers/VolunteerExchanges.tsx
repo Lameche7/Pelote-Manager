@@ -80,7 +80,9 @@ function useExchangeAction() {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function run(action: () => PromiseLike<{ error: { message: string } | null }>) {
+  async function run(
+    action: () => PromiseLike<{ error: { message: string } | null }>,
+  ) {
     if (busy) return false;
     setBusy(true);
     setError("");
@@ -127,17 +129,20 @@ export function VolunteerExchangeRequest({
       return list<Option>(data);
     },
   });
-  const keyOf = (item: Option) => `${item.profile_id}:${item.shift_id ?? "replacement"}`;
+  const keyOf = (item: Option) =>
+    `${item.profile_id}:${item.shift_id ?? "replacement"}`;
   const choice = options.data?.find((item) => keyOf(item) === selected);
   async function propose() {
     if (!choice || options.isFetching) return;
-    if (await run(() =>
-      supabase.rpc("request_volunteer_exchange", {
-        source_id: sourceId,
-        recipient: choice.profile_id,
-        target_id: choice.shift_id,
-      }),
-    )) {
+    if (
+      await run(() =>
+        supabase.rpc("request_volunteer_exchange", {
+          source_id: sourceId,
+          recipient: choice.profile_id,
+          target_id: choice.shift_id,
+        }),
+      )
+    ) {
       setOpen(false);
       setSelected("");
       setSent(true);
@@ -145,30 +150,63 @@ export function VolunteerExchangeRequest({
   }
   return (
     <>
-      <button type="button" className="button" disabled={busy} onClick={() => { setOpen(!open); setSent(false); }}>
+      <button
+        type="button"
+        className="button"
+        disabled={busy}
+        onClick={() => {
+          setOpen(!open);
+          setSent(false);
+        }}
+      >
         {open ? "Fermer" : "Proposer un échange ou remplacement"}
       </button>
-      {sent && <p role="status">Proposition envoyée. Votre mission reste inchangée.</p>}
+      {sent && (
+        <p role="status">Proposition envoyée. Votre mission reste inchangée.</p>
+      )}
       {open && (
         <div>
-          <p>Seuls les bénévoles habilités, disponibles et sans conflit sont proposés.</p>
-          {options.isFetching && <p role="status">Recherche des possibilités…</p>}
-          {options.isError && <p role="alert">Impossible de vérifier les possibilités.</p>}
-          {!options.isFetching && !options.isError && !options.data?.length && <p>Aucune possibilité compatible.</p>}
+          <p>
+            Seuls les bénévoles habilités, disponibles et sans conflit sont
+            proposés.
+          </p>
+          {options.isFetching && (
+            <p role="status">Recherche des possibilités…</p>
+          )}
+          {options.isError && (
+            <p role="alert">Impossible de vérifier les possibilités.</p>
+          )}
+          {!options.isFetching && !options.isError && !options.data?.length && (
+            <p>Aucune possibilité compatible.</p>
+          )}
           {!!options.data?.length && (
             <>
               <label>
                 Bénévole et mission proposée
-                <select value={selected} disabled={busy || options.isFetching} onChange={(e) => setSelected(e.target.value)}>
+                <select
+                  value={selected}
+                  disabled={busy || options.isFetching}
+                  onChange={(e) => setSelected(e.target.value)}
+                >
                   <option value="">Choisir</option>
                   {options.data.map((item) => (
                     <option key={keyOf(item)} value={keyOf(item)}>
-                      {item.name} · {item.shift_id && item.starts_at ? `Échange : ${item.post} le ${formatMissionTime(item.starts_at)}` : "Remplacement sans échange"}
+                      {item.name} ·{" "}
+                      {item.shift_id && item.starts_at
+                        ? `Échange : ${item.post} le ${formatMissionTime(item.starts_at)}`
+                        : "Remplacement sans échange"}
                     </option>
                   ))}
                 </select>
               </label>
-              <button type="button" className="button button--primary" disabled={!choice || busy || options.isFetching} onClick={() => void propose()}>Envoyer la proposition</button>
+              <button
+                type="button"
+                className="button button--primary"
+                disabled={!choice || busy || options.isFetching}
+                onClick={() => void propose()}
+              >
+                Envoyer la proposition
+              </button>
             </>
           )}
           {error && <p role="alert">{error}</p>}
@@ -185,7 +223,9 @@ export function MyVolunteerExchanges({ actorId }: { actorId: string }) {
     retry: false,
     refetchOnWindowFocus: true,
     queryFn: async () => {
-      const { data, error: queryError } = await supabase.rpc("my_volunteer_exchanges");
+      const { data, error: queryError } = await supabase.rpc(
+        "my_volunteer_exchanges",
+      );
       if (queryError) throw new Error(queryError.message);
       return list<Exchange>(data);
     },
@@ -200,29 +240,85 @@ export function MyVolunteerExchanges({ actorId }: { actorId: string }) {
       {query.data?.map((item) => (
         <article className="volunteer-card" key={item.id}>
           <ExchangeDetails item={item} />
-          {item.recipient_id === actorId && item.status === "pending_recipient" && (
-            <div className="volunteer-tags">
-              <button type="button" className="button button--primary" disabled={busy} onClick={() => void run(() => supabase.rpc("reply_volunteer_exchange", { request_id: item.id, accept: true }))}>Accepter</button>
-              <button type="button" className="button" disabled={busy} onClick={() => void run(() => supabase.rpc("reply_volunteer_exchange", { request_id: item.id, accept: false }))}>Refuser</button>
-            </div>
-          )}
-          {item.requester_id === actorId && ["pending_recipient", "pending_admin", "stale"].includes(item.status) && (
-            <button type="button" className="button" disabled={busy} onClick={() => void run(() => supabase.rpc("cancel_volunteer_exchange", { request_id: item.id }))}>Annuler la demande</button>
-          )}
+          {item.recipient_id === actorId &&
+            item.status === "pending_recipient" && (
+              <div className="volunteer-tags">
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      supabase.rpc("reply_volunteer_exchange", {
+                        request_id: item.id,
+                        accept: true,
+                      }),
+                    )
+                  }
+                >
+                  Accepter
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      supabase.rpc("reply_volunteer_exchange", {
+                        request_id: item.id,
+                        accept: false,
+                      }),
+                    )
+                  }
+                >
+                  Refuser
+                </button>
+              </div>
+            )}
+          {item.requester_id === actorId &&
+            ["pending_recipient", "pending_admin", "stale"].includes(
+              item.status,
+            ) && (
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() =>
+                  void run(() =>
+                    supabase.rpc("cancel_volunteer_exchange", {
+                      request_id: item.id,
+                    }),
+                  )
+                }
+              >
+                Annuler la demande
+              </button>
+            )}
         </article>
       ))}
     </section>
   );
 }
 
-export function AdminVolunteerExchanges({ actorId, clubId, eventId }: { actorId: string; clubId: string; eventId: string }) {
+export function AdminVolunteerExchanges({
+  actorId,
+  clubId,
+  eventId,
+}: {
+  actorId: string;
+  clubId: string;
+  eventId: string;
+}) {
   const { busy, error, run } = useExchangeAction();
   const query = useQuery({
     queryKey: ["volunteer-exchanges", actorId, clubId, eventId],
     retry: false,
     refetchOnWindowFocus: true,
     queryFn: async () => {
-      const { data, error: queryError } = await supabase.rpc("admin_volunteer_exchanges", { target_club_id: clubId, target_event_id: eventId });
+      const { data, error: queryError } = await supabase.rpc(
+        "admin_volunteer_exchanges",
+        { target_club_id: clubId, target_event_id: eventId },
+      );
       if (queryError) throw new Error(queryError.message);
       return list<Exchange>(data);
     },
@@ -230,7 +326,10 @@ export function AdminVolunteerExchanges({ actorId, clubId, eventId }: { actorId:
   return (
     <section className="volunteer-card">
       <h3>Échanges et remplacements</h3>
-      <p>Le planning n’est modifié qu’après l’accord du bénévole sollicité et votre validation.</p>
+      <p>
+        Le planning n’est modifié qu’après l’accord du bénévole sollicité et
+        votre validation.
+      </p>
       {query.isPending && <p role="status">Chargement…</p>}
       {query.isError && <p role="alert">Demandes indisponibles.</p>}
       {error && <p role="alert">{error}</p>}
@@ -240,8 +339,43 @@ export function AdminVolunteerExchanges({ actorId, clubId, eventId }: { actorId:
           <ExchangeDetails item={item} />
           {item.status === "pending_admin" && (
             <div className="volunteer-tags">
-              <button type="button" className="button button--primary" disabled={busy} onClick={() => { if (window.confirm("Valider et modifier les missions publiées ?")) void run(() => supabase.rpc("admin_decide_volunteer_exchange", { target_club_id: clubId, request_id: item.id, approve: true })); }}>Valider</button>
-              <button type="button" className="button" disabled={busy} onClick={() => void run(() => supabase.rpc("admin_decide_volunteer_exchange", { target_club_id: clubId, request_id: item.id, approve: false }))}>Refuser</button>
+              <button
+                type="button"
+                className="button button--primary"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Valider et modifier les missions publiées ?",
+                    )
+                  )
+                    void run(() =>
+                      supabase.rpc("admin_decide_volunteer_exchange", {
+                        target_club_id: clubId,
+                        request_id: item.id,
+                        approve: true,
+                      }),
+                    );
+                }}
+              >
+                Valider
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() =>
+                  void run(() =>
+                    supabase.rpc("admin_decide_volunteer_exchange", {
+                      target_club_id: clubId,
+                      request_id: item.id,
+                      approve: false,
+                    }),
+                  )
+                }
+              >
+                Refuser
+              </button>
             </div>
           )}
         </article>

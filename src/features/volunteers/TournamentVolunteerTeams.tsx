@@ -91,6 +91,7 @@ function TeamEditor({
         starts_at: string;
         ends_at: string;
         team_name: string;
+        members: { profile_id: string; name: string; post: string }[];
         needs_review: boolean;
       }[];
     }> => {
@@ -166,7 +167,13 @@ function TeamEditor({
     )
       return;
     const replaceExchanges = Boolean(published.data?.has_confirmed_exchanges);
-    if (replaceExchanges && !window.confirm("Des échanges validés seront remplacés par la rotation des équipes. Confirmez-vous ?")) return;
+    if (
+      replaceExchanges &&
+      !window.confirm(
+        "Des échanges validés seront remplacés par la rotation des équipes. Confirmez-vous ?",
+      )
+    )
+      return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -627,7 +634,11 @@ function TeamEditor({
         <p role="alert">Impossible de vérifier le planning déjà publié.</p>
       )}
       {published.data?.published_at && (
-        <AdminVolunteerExchanges actorId={actorId} clubId={clubId} eventId={event.id} />
+        <AdminVolunteerExchanges
+          actorId={actorId}
+          clubId={clubId}
+          eventId={event.id}
+        />
       )}
       {published.data?.published_at && (
         <section className="volunteer-card">
@@ -644,6 +655,13 @@ function TeamEditor({
               <span>
                 {formatMissionTime(session.starts_at)} —{" "}
                 {formatMissionTime(session.ends_at)} · {session.team_name}
+                <span className="volunteer-tags">
+                  {session.members.map((member) => (
+                    <span key={member.profile_id}>
+                      {member.name} · {member.post}
+                    </span>
+                  ))}
+                </span>
               </span>
               {session.needs_review && (
                 <strong className="volunteer-missing">
