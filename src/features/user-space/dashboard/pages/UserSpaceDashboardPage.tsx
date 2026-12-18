@@ -9,6 +9,7 @@ import {
   CalendarDays,
   Clock3,
   CreditCard,
+  HandHeart,
   Trophy,
   TrendingUp,
   UserRound,
@@ -19,6 +20,7 @@ import { permanentSlotService } from "@/features/reservations/services/permanent
 import { UserSpaceShell } from "@/features/user-space/components/UserSpaceShell";
 import { getGreeting } from "@/features/user-space/domain/userSpace";
 import { ROUTES } from "@/shared/config";
+import { useVolunteerAccess } from "@/features/volunteers/useVolunteerAccess";
 import { useAuth } from "@/shared/hooks/useAuth";
 import "./UserSpaceDashboardPage.css";
 
@@ -94,6 +96,13 @@ const permanentSlotCard: DashboardCard = {
   to: ROUTES.myPermanentSlots,
 };
 
+const missionCard: DashboardCard = {
+  title: "Mes missions",
+  description: "Retrouver vos habilitations et missions bénévoles.",
+  icon: HandHeart,
+  to: ROUTES.myMissions,
+};
+
 function Card({ card }: { card: DashboardCard }) {
   const Icon = card.icon;
   const content = (
@@ -132,6 +141,7 @@ function Card({ card }: { card: DashboardCard }) {
 
 export function UserSpaceDashboardPage() {
   const { profile } = useAuth();
+  const { canAccess } = useVolunteerAccess();
   const [hasPermanentSlots, setHasPermanentSlots] = useState(false);
   const [birthday, setBirthday] = useState(false);
   const [birthdayDismissed, setBirthdayDismissed] = useState(false);
@@ -210,7 +220,7 @@ export function UserSpaceDashboardPage() {
           </aside>
         )}
         <div className="user-dashboard__grid">
-          {cards.map((card) => (
+          {(canAccess ? [...cards, missionCard] : cards).map((card) => (
             <Card key={card.title} card={card} />
           ))}
         </div>

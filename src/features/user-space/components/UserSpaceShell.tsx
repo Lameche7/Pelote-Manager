@@ -5,6 +5,7 @@ import {
   Bell,
   CalendarDays,
   LayoutDashboard,
+  HandHeart,
   Trophy,
   TrendingUp,
   UserRound,
@@ -13,10 +14,12 @@ import { NavLink, useLocation } from "react-router-dom";
 import { WhistleIcon } from "@/features/refereeing/components/WhistleIcon";
 import { PushActivationNudge } from "@/features/notifications/components/PushActivationNudge";
 import { ROUTES } from "@/shared/config";
+import { useVolunteerAccess } from "@/features/volunteers/useVolunteerAccess";
 import "./UserSpaceShell.css";
 
 export function UserSpaceShell({ children }: PropsWithChildren) {
   const location = useLocation();
+  const { canAccess } = useVolunteerAccess();
   const showDashboardPushNudge = location.pathname === ROUTES.userSpace;
 
   return (
@@ -40,6 +43,11 @@ export function UserSpaceShell({ children }: PropsWithChildren) {
         <NavLink to={ROUTES.myRefereeing}>
           <WhistleIcon aria-hidden="true" /> Arbitrage
         </NavLink>
+        {canAccess && (
+          <NavLink to={ROUTES.myMissions}>
+            <HandHeart aria-hidden="true" /> Mes missions
+          </NavLink>
+        )}
         <NavLink to={ROUTES.myStatistics}>
           <BarChart3 aria-hidden="true" /> Mes statistiques
         </NavLink>

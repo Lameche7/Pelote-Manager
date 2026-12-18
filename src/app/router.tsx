@@ -37,6 +37,8 @@ import { AdminReservationOperationsPage } from "@/features/admin/pages/AdminRese
 import { AdminReservationsPage } from "@/features/admin/pages/AdminReservationsPage";
 import { AdminSlotExchangePage } from "@/features/admin/reservations/pages/AdminSlotExchangePage";
 import { AdminUsersPage } from "@/features/admin/pages/AdminUsersPage";
+import { AdminVolunteersPage } from "@/features/volunteers/AdminVolunteersPage";
+import { MyMissionsPage } from "@/features/volunteers/MyMissionsPage";
 import { AdminPermanentSlotsPage } from "@/features/admin/reservations/pages/AdminPermanentSlotsPage";
 import { AdminReservationsManagementPage } from "@/features/admin/reservations/pages/AdminReservationsManagementPage";
 import { AdminTvSettingsPage } from "@/features/admin/settings/pages/AdminTvSettingsPage";
@@ -205,6 +207,14 @@ export const routes = [
         element: (<ProtectedRoute allowedRoles={allAuthenticatedRoles}><RefereeingPage /></ProtectedRoute>),
       },
       {
+        path: ROUTES.myMissions,
+        element: (
+          <ProtectedRoute allowedRoles={allAuthenticatedRoles}>
+            <MyMissionsPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
         path: ROUTES.myStatistics,
         element: (
           <ProtectedRoute allowedRoles={allAuthenticatedRoles}>
@@ -343,6 +353,10 @@ export const routes = [
               ADMIN_PERMISSIONS.reservations,
               <AdminReservationOperationsPage />,
             ),
+          },
+          {
+            path: "benevoles",
+            element: permitted(ADMIN_PERMISSIONS.settings, <AdminVolunteersPage />),
           },
           {
             path: "utilisateurs",

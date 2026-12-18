@@ -274,6 +274,17 @@ Deno.serve(async (request) => {
       actionUrl = `/mon-espace/championnats?match=${encodeURIComponent(exchangeEvent.championship_match_id)}`;
     }
 
+    // Resolve volunteer links from the publication marker, not from titles.
+    // During a staged migration, a missing marker table must not break existing pushes.
+    const { data: volunteerRoute, error: volunteerRouteError } = await admin
+      .from("volunteer_notification_routes")
+      .select("communication_id")
+      .eq("communication_id", communicationId)
+      .maybeSingle();
+    if (!volunteerRouteError && volunteerRoute) {
+      actionUrl = "/mon-espace/missions";
+    }
+
     const notificationPayload = JSON.stringify({
       title: communication.title,
       body: communication.body,

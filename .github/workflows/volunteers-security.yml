@@ -1,0 +1,198 @@
+name: Volunteer security tests
+on:
+  pull_request:
+    paths:
+      - "tests/sql/volunteer-access*"
+      - "tests/sql/volunteer-planning*"
+      - "src/features/volunteers/**"
+      - "tests/volunteerPrint*"
+      - "tests/volunteerPlanningScenario.mjs"
+      - "tests/volunteerPlanningRest.mjs"
+      - "tests/volunteerPlanningRelease*.mjs"
+      - "supabase/migrations/20261112180000_explicit_club_permission_guard.sql"
+      - ".github/workflows/volunteers-security.yml"
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: supabase/setup-cli@v1
+        with:
+          version: "2.98.2"
+      - name: Build the review-only release candidate and CLI migration
+        run: |
+          node tests/volunteerPlanningRelease.mjs "$RUNNER_TEMP/volunteer-release"
+          # Only timestamps from committed migration filenames; no database access.
+          git ls-files 'supabase/migrations/*.sql' | sed -nE 's|^supabase/migrations/([0-9]{14})_.*\.sql$|\1|p' | sort -u > "$RUNNER_TEMP/volunteer-release/repository-migration-versions.txt"
+          test -s "$RUNNER_TEMP/volunteer-release/repository-migration-versions.txt"
+          echo "REPOSITORY_MIGRATION_VERSIONS:$(paste -sd, "$RUNNER_TEMP/volunteer-release/repository-migration-versions.txt")"
+          # Generate only in an unlinked temporary directory. Never run link/db push.
+          supabase --version
+          supabase migration new --help
+          mkdir -p "$RUNNER_TEMP/volunteer-official"
+          cd "$RUNNER_TEMP/volunteer-official"
+          supabase migration new volunteer_planning
+          migration="$(find supabase/migrations -maxdepth 1 -name '*_volunteer_planning.sql' -print)"
+          test -f "$migration"
+          name="$(basename "$migration")"
+          cd "$RUNNER_TEMP/volunteer-release"
+          cp 02_install_candidate.sql "$name"
+          sha256sum "$name" repository-migration-versions.txt >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cmp 02_install_candidate.sql "$name"
+          echo "VOLUNTEER_INSTALL_SQL=$RUNNER_TEMP/volunteer-release/$name" >> "$GITHUB_ENV"
+      - name: Load production-shaped fixtures (including hosted default privileges)
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/network-user-admin-fixture.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access-fixture.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-tournament-fixture.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-conflicts-fixture.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-notifications-fixture.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-fixture.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-hosted-default-acls.sql
+      - name: Rehearse missing, altered and unsafe permission prerequisite
+        run: |
+          set -euo pipefail
+          db=(psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres)
+          release="$RUNNER_TEMP/volunteer-release"
+          reject() {
+            if "${db[@]}" -f "$1" >"$RUNNER_TEMP/volunteer-guard-rejection.log" 2>&1; then
+              echo "Unsafe migration unexpectedly succeeded"
+              exit 1
+            fi
+            grep -F "$2" "$RUNNER_TEMP/volunteer-guard-rejection.log"
+            test "$("${db[@]}" -qAt -c "select to_regnamespace('volunteer_private') is null")" = t
+          }
+          reject "$VOLUNTEER_INSTALL_SQL" 'Missing explicit club permission guard'
+          "${db[@]}" -c "create function public.my_club_has_permission(target_club_id uuid,required_permission text) returns boolean language sql stable security definer set search_path='' as 'select true'"
+          reject "$release/01_permission_prerequisite.sql" 'Existing permission guard differs'
+          reject "$VOLUNTEER_INSTALL_SQL" 'Explicit club permission guard differs'
+          test "$("${db[@]}" -qAt -c "select prosrc from pg_proc where oid='public.my_club_has_permission(uuid,text)'::regprocedure")" = 'select true'
+          "${db[@]}" -c 'drop function public.my_club_has_permission(uuid,text)'
+          "${db[@]}" -f "$release/01_permission_prerequisite.sql"
+          "${db[@]}" -f "$release/01_permission_prerequisite.sql"
+          "${db[@]}" -c 'grant execute on function public.my_club_has_permission(uuid,text) to anon'
+          reject "$release/01_permission_prerequisite.sql" 'Existing permission guard differs'
+          reject "$VOLUNTEER_INSTALL_SQL" 'Explicit club permission guard differs'
+          "${db[@]}" -c 'revoke execute on function public.my_club_has_permission(uuid,text) from anon'
+          echo 'PASS: missing, forged, and unsafe ACL guards refused without creating the module'
+      - name: Install the exact CLI-named migration atomically
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$VOLUNTEER_INSTALL_SQL"
+          test "$(psql -qAt -h localhost -U postgres -d postgres -c 'select enabled from volunteer_private.notice_control')" = f
+          test "$(psql -qAt -h localhost -U postgres -d postgres -c 'select volunteer_private.run_due_volunteer_notices()')" = 0
+          test "$(psql -qAt -h localhost -U postgres -d postgres -c "select has_table_privilege('service_role','public.volunteer_notification_routes','select') and not has_table_privilege('service_role','public.volunteer_notification_routes','insert,update,delete,truncate')")" = t
+          # Enable only the direct worker calls on this disposable CI database.
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -c 'update volunteer_private.notice_control set enabled=true where singleton'
+      - name: Exercise all cases on the fully installed schema
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-tournament-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-availability-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-conflicts-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-publication-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-notifications-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-exchanges-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-print-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-legacy-routes-cases.sql
+      - name: Rehearse 324 matches and 12 mixed teams through actual RPCs
+        env:
+          VOLUNTEER_SCENARIO_TEST: "1"
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -c 'CREATE DATABASE volunteer_scenario TEMPLATE postgres'
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d volunteer_scenario -f tests/sql/volunteer-planning-scale-fixture.sql
+          node tests/volunteerPlanningScenario.mjs
+      - name: Exercise browser RPC JSON over isolated PostgREST
+        env:
+          VOLUNTEER_SCENARIO_TEST: "1"
+        run: |
+          set -euo pipefail
+          rest_password="$(openssl rand -hex 24)"
+          export VOLUNTEER_REST_JWT="$(openssl rand -hex 32)"
+          echo "::add-mask::$rest_password"
+          echo "::add-mask::$VOLUNTEER_REST_JWT"
+          psql -v ON_ERROR_STOP=1 -v rest_password="$rest_password" -h localhost -U postgres -d volunteer_scenario -f tests/sql/volunteer-planning-rest-fixture.sql
+          trap 'docker logs volunteer-postgrest 2>/dev/null | tail -30 || true; docker rm -f volunteer-postgrest >/dev/null 2>&1 || true' EXIT
+          docker run -d --name volunteer-postgrest --network host \
+            -e PGRST_DB_URI="postgres://volunteer_rest_authenticator:$rest_password@127.0.0.1:5432/volunteer_scenario" \
+            -e PGRST_DB_SCHEMAS=public \
+            -e PGRST_DB_ANON_ROLE=anon \
+            -e PGRST_JWT_SECRET="$VOLUNTEER_REST_JWT" \
+            -e PGRST_SERVER_HOST=127.0.0.1 \
+            -e PGRST_SERVER_PORT=3017 \
+            postgrest/postgrest:v14.18
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3017/ >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          node tests/volunteerPlanningRest.mjs
+      - name: Rehearse non-destructive pause and resume
+        env:
+          VOLUNTEER_SCENARIO_TEST: "1"
+        run: node tests/volunteerPlanningReleaseCheck.mjs "$RUNNER_TEMP/volunteer-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volunteer-release-candidate
+          path: ${{ runner.temp }}/volunteer-release/
+          retention-days: 7
+  print-render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Render an A4 PDF from the synthetic published roster
+        run: |
+          node tests/volunteerPrintFixture.mjs "$RUNNER_TEMP/volunteer-print.html"
+          browser="$(command -v google-chrome || command -v chromium)"
+          "$browser" --headless --no-sandbox --disable-gpu --no-pdf-header-footer --print-to-pdf="$RUNNER_TEMP/volunteer-print.pdf" "file://$RUNNER_TEMP/volunteer-print.html"
+          test "$(head -c 5 "$RUNNER_TEMP/volunteer-print.pdf")" = "%PDF-"
+          if ! command -v pdfinfo >/dev/null || ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          pdfinfo "$RUNNER_TEMP/volunteer-print.pdf"
+          test "$(pdfinfo "$RUNNER_TEMP/volunteer-print.pdf" | awk '/^Pages:/ {print $2}')" = "2"
+          pdftotext -layout "$RUNNER_TEMP/volunteer-print.pdf" "$RUNNER_TEMP/volunteer-print.txt"
+          grep -q "Camille Démonstration" "$RUNNER_TEMP/volunteer-print.txt"
+          grep -q "Arbitrages officiels" "$RUNNER_TEMP/volunteer-print.txt"
+          grep -q "permanence sans planning publié" "$RUNNER_TEMP/volunteer-print.txt"
+          if grep -q "Enregistrer au format PDF" "$RUNNER_TEMP/volunteer-print.txt"; then
+            echo "Print toolbar leaked into PDF"
+            exit 1
+          fi
+          pdfinfo "$RUNNER_TEMP/volunteer-print.pdf" | awk '/^Page size:/ { if ($3>840 && $3<843 && $5>593 && $5<597) good=1 } END { exit !good }'
+          pdftotext -f 2 -l 2 "$RUNNER_TEMP/volunteer-print.pdf" "$RUNNER_TEMP/volunteer-print-day2.txt"
+          grep -q "Club de démonstration" "$RUNNER_TEMP/volunteer-print-day2.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volunteer-print-demo
+          path: ${{ runner.temp }}/volunteer-print.pdf
+          retention-days: 7

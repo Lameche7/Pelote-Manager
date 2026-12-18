@@ -1,0 +1,126 @@
+.volunteer-page {
+  display: grid;
+  gap: 1.25rem;
+}
+.volunteer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.volunteer-card {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem;
+  border: 1px solid #d5dce5;
+  border-radius: 0.75rem;
+  background: var(--color-surface, #fff);
+  color: #17243b;
+  min-width: 0;
+}
+.volunteer-card h2,
+.volunteer-card p {
+  margin: 0;
+}
+.volunteer-card fieldset {
+  display: grid;
+  gap: 0.75rem;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.volunteer-card label {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 600;
+}
+.volunteer-card input,
+.volunteer-card select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.volunteer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.volunteer-tags span {
+  color: #194774;
+  background: #e8f0fb;
+  border-radius: 0.45rem;
+  font-size: 0.84rem;
+  padding: 0.25rem 0.5rem;
+}
+.volunteer-roster-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid #d5dce5;
+}
+.volunteer-roster-row > div {
+  display: grid;
+  gap: 0.35rem;
+}
+.volunteer-empty {
+  color: #475569;
+}
+.volunteer-shift-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.volunteer-shift-heading h3 {
+  margin: 0;
+}
+.volunteer-covered {
+  color: #166534;
+}
+.volunteer-missing {
+  color: #b45309;
+}
+.volunteer-shift-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}
+.volunteer-print-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.volunteer-print-filters .volunteer-print-checkbox {
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+  gap: 0.5rem;
+}
+.volunteer-print-checkbox input {
+  width: auto;
+  flex: none;
+}
+.volunteer-print-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.volunteer-print-day {
+  padding: 0.75rem;
+  border: 1px solid #d5dce5;
+  border-radius: 0.5rem;
+}
+.volunteer-print-day h4,
+.volunteer-print-day h5 {
+  margin: 0.4rem 0 0.65rem;
+}
+.volunteer-print-day h4 {
+  text-transform: capitalize;
+}
+.volunteer-print-day p {
+  margin: 0.6rem 0;
+}
