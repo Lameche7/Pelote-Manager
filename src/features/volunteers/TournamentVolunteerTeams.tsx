@@ -1,3 +1,4 @@
+import { AdminVolunteerExchanges } from "./VolunteerExchanges";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/infrastructure/supabase/client";
@@ -85,6 +86,7 @@ function TeamEditor({
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<{
       published_at: string | null;
+      has_confirmed_exchanges: boolean;
       sessions: {
         starts_at: string;
         ends_at: string;
@@ -163,6 +165,8 @@ function TeamEditor({
       )
     )
       return;
+    const replaceExchanges = Boolean(published.data?.has_confirmed_exchanges);
+    if (replaceExchanges && !window.confirm("Des échanges validés seront remplacés par la rotation des équipes. Confirmez-vous ?")) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -173,6 +177,7 @@ function TeamEditor({
           target_club_id: clubId,
           target_event_id: event.id,
           expected_revision: workspace.revision,
+          replace_exchanges: replaceExchanges,
           rotation: rotation.map((session) => ({
             starts_at: session.starts_at,
             ends_at: session.ends_at,
@@ -183,6 +188,7 @@ function TeamEditor({
       if (publishError) throw new Error(publishError.message);
       setNotice(`${Number(data)} permanences publiées dans Mes missions.`);
       await client.invalidateQueries({ queryKey: publishedKey });
+      await client.invalidateQueries({ queryKey: ["volunteer-exchanges"] });
       await client.invalidateQueries({ queryKey: ["my-volunteer-missions"] });
     } catch (reason) {
       setError(
@@ -619,6 +625,9 @@ function TeamEditor({
       </button>
       {published.isError && (
         <p role="alert">Impossible de vérifier le planning déjà publié.</p>
+      )}
+      {published.data?.published_at && (
+        <AdminVolunteerExchanges actorId={actorId} clubId={clubId} eventId={event.id} />
       )}
       {published.data?.published_at && (
         <section className="volunteer-card">

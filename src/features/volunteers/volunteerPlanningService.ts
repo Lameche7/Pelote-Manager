@@ -16,6 +16,7 @@ export type Mission = {
   event_title: string;
   team_name?: string | null;
   needs_review?: boolean;
+  can_exchange?: boolean;
   post: string;
   starts_at: string;
   ends_at: string;

@@ -29,13 +29,14 @@ returns boolean language sql stable security invoker set search_path='' as $$
   );
 $$;
 
-create function volunteer_private.publish_team_plan(target_club_id uuid,target_event_id uuid,expected_revision uuid,rotation jsonb)
+create function volunteer_private.publish_team_plan(target_club_id uuid,target_event_id uuid,expected_revision uuid,rotation jsonb,replace_exchanges boolean default false)
 returns integer language plpgsql security definer set search_path='' as $$
 declare d volunteer_private.team_drafts; c volunteer_private.availability_campaigns; item jsonb; team jsonb; need jsonb; member jsonb; person uuid; starts timestamptz; ends timestamptz; post_count int; shift_id uuid; published_count int:=0; prior_plan jsonb;
 begin
   perform volunteer_private.require_admin(target_club_id);
   perform 1 from volunteer_private.events where club_id=target_club_id and id=target_event_id and tournament_id is not null and ends_on >= (now() at time zone 'Europe/Paris')::date for update;
   if not found then raise exception 'Tournoi non autorisé ou terminé' using errcode='42501'; end if;
+  if volunteer_private.has_applied_exchanges(target_club_id,target_event_id) and not coalesce(replace_exchanges,false) then raise exception 'Des échanges validés seraient remplacés : confirmez leur remplacement' using errcode='22023'; end if;
   select * into c from volunteer_private.availability_campaigns where club_id=target_club_id and event_id=target_event_id for update;
   if c.event_id is null or volunteer_private.campaign_open(c) then raise exception 'Clôturez la saisie des disponibilités avant publication' using errcode='22023'; end if;
   select * into d from volunteer_private.team_drafts where club_id=target_club_id and event_id=target_event_id;
@@ -83,10 +84,10 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
   perform volunteer_private.require_admin(target_club_id);
   if not exists(select 1 from volunteer_private.events where club_id=target_club_id and id=target_event_id and tournament_id is not null) then raise exception 'Tournoi non autorisé' using errcode='42501'; end if;
-  return jsonb_build_object('published_at',(select max(s.published_at) from volunteer_private.shifts s where s.club_id=target_club_id and s.event_id=target_event_id and s.cancelled_at is null),
+  return jsonb_build_object('has_confirmed_exchanges',volunteer_private.has_applied_exchanges(target_club_id,target_event_id),'published_at',(select max(s.published_at) from volunteer_private.shifts s where s.club_id=target_club_id and s.event_id=target_event_id and s.cancelled_at is null),
     'sessions',coalesce((select jsonb_agg(to_jsonb(w) order by w.starts_at) from (
       select s.starts_at,s.ends_at,s.team_name, bool_or(a.profile_id is null or not volunteer_private.valid_assignment(a,s) or volunteer_private.tournament_mission_review(a,s) or (select count(*) from volunteer_private.assignments actual where actual.shift_id=s.id and actual.club_id=s.club_id and volunteer_private.valid_assignment(actual,s))<s.required_count) as needs_review
-      from volunteer_private.shifts s left join volunteer_private.assignments a on a.shift_id=s.id and a.club_id=s.club_id
+      from volunteer_private.shifts s left join volunteer_private.assignments a on a.shift_id=s.id and a.club_id=s.club_id and a.revoked_at is null
       where s.club_id=target_club_id and s.event_id=target_event_id and s.cancelled_at is null and s.published_at is not null and s.ends_at>now()
       group by s.starts_at,s.ends_at,s.team_name
     ) w),'[]'::jsonb));
@@ -96,16 +97,16 @@ $$;
 create or replace function volunteer_private.my_missions()
 returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'club_name',c.name,'event_title',e.title,
-    'post',s.post,'starts_at',s.starts_at,'ends_at',s.ends_at,'team_name',s.team_name,'needs_review',volunteer_private.tournament_mission_review(a,s)) order by s.starts_at),'[]'::jsonb)
+    'post',s.post,'starts_at',s.starts_at,'ends_at',s.ends_at,'team_name',s.team_name,'can_exchange',s.published_at is not null and s.starts_at>now(),'needs_review',volunteer_private.tournament_mission_review(a,s)) order by s.starts_at),'[]'::jsonb)
     from volunteer_private.assignments a join volunteer_private.shifts s on s.id=a.shift_id and s.club_id=a.club_id
     join volunteer_private.events e on e.id=s.event_id and e.club_id=s.club_id join public.clubs c on c.id=s.club_id
     where auth.uid() is not null and a.profile_id=auth.uid() and volunteer_private.valid_assignment(a,s)
       and e.ends_on >= (now() at time zone 'Europe/Paris')::date;
 $$;
 
-create function public.admin_publish_volunteer_team_plan(target_club_id uuid,target_event_id uuid,expected_revision uuid,rotation jsonb)
-returns integer language sql security invoker set search_path='' as $$ select volunteer_private.publish_team_plan(target_club_id,target_event_id,expected_revision,rotation) $$;
+create function public.admin_publish_volunteer_team_plan(target_club_id uuid,target_event_id uuid,expected_revision uuid,rotation jsonb,replace_exchanges boolean default false)
+returns integer language sql security invoker set search_path='' as $$ select volunteer_private.publish_team_plan(target_club_id,target_event_id,expected_revision,rotation,replace_exchanges) $$;
 create function public.admin_published_volunteer_team_status(target_club_id uuid,target_event_id uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$ select volunteer_private.published_team_status(target_club_id,target_event_id) $$;
-revoke all on function volunteer_private.tournament_mission_review(volunteer_private.assignments,volunteer_private.shifts),volunteer_private.publish_team_plan(uuid,uuid,uuid,jsonb),volunteer_private.published_team_status(uuid,uuid),public.admin_publish_volunteer_team_plan(uuid,uuid,uuid,jsonb),public.admin_published_volunteer_team_status(uuid,uuid) from public,anon,authenticated;
-grant execute on function volunteer_private.publish_team_plan(uuid,uuid,uuid,jsonb),volunteer_private.published_team_status(uuid,uuid),public.admin_publish_volunteer_team_plan(uuid,uuid,uuid,jsonb),public.admin_published_volunteer_team_status(uuid,uuid) to authenticated;
+revoke all on function volunteer_private.tournament_mission_review(volunteer_private.assignments,volunteer_private.shifts),volunteer_private.publish_team_plan(uuid,uuid,uuid,jsonb,boolean),volunteer_private.published_team_status(uuid,uuid),public.admin_publish_volunteer_team_plan(uuid,uuid,uuid,jsonb,boolean),public.admin_published_volunteer_team_status(uuid,uuid) from public,anon,authenticated;
+grant execute on function volunteer_private.publish_team_plan(uuid,uuid,uuid,jsonb,boolean),volunteer_private.published_team_status(uuid,uuid),public.admin_publish_volunteer_team_plan(uuid,uuid,uuid,jsonb,boolean),public.admin_published_volunteer_team_status(uuid,uuid) to authenticated;

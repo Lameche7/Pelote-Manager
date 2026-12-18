@@ -3,6 +3,7 @@ import { useAuth } from "@/shared/hooks/useAuth";
 import { Navigate } from "react-router-dom";
 import { UserSpaceShell } from "@/features/user-space/components/UserSpaceShell";
 import { ROUTES } from "@/shared/config";
+import { MyVolunteerExchanges, VolunteerExchangeRequest } from "./VolunteerExchanges";
 import { MyVolunteerAvailability } from "./VolunteerAvailability";
 import { useVolunteerAccess } from "./useVolunteerAccess";
 import {
@@ -49,6 +50,7 @@ export function MyMissionsPage() {
         {user?.id && (
           <MyVolunteerAvailability key={user.id} actorId={user.id} />
         )}
+        {user?.id && <MyVolunteerExchanges key={user.id} actorId={user.id} />}
         <h2>Créneaux attribués</h2>
         {missions.isFetching ? (
           <p role="status">Chargement de vos missions…</p>
@@ -73,6 +75,7 @@ export function MyMissionsPage() {
                   {formatMissionTime(mission.starts_at)} —{" "}
                   {formatMissionTime(mission.ends_at)}
                 </p>
+                {user?.id && mission.can_exchange && <VolunteerExchangeRequest actorId={user.id} sourceId={mission.id} />}
               </article>
             ))}
           </div>

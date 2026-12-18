@@ -3,7 +3,7 @@
 create table volunteer_private.notice_queue (
   id uuid primary key default gen_random_uuid(),
   club_id uuid not null,event_id uuid not null,profile_id uuid not null references public.profiles(id) on delete cascade,
-  kind text not null check(kind in ('campaign_open','campaign_reminder','campaign_manual','plan_published','plan_changed','mission_reminder')),
+  kind text not null check(kind in ('campaign_open','campaign_reminder','campaign_manual','plan_published','plan_changed','mission_reminder','exchange_requested')),
   notice_key text not null,
   campaign_cycle uuid,
   starts_at timestamptz,ends_at timestamptz,
@@ -129,6 +129,9 @@ begin
       if exists(select 1 from volunteer_private.notice_queue other where other.club_id=q.club_id and other.event_id=q.event_id and other.profile_id=q.profile_id and other.id<>q.id and other.kind in ('campaign_open','campaign_reminder','campaign_manual') and other.delivered_at>now()-interval '6 hours') then return false; end if;
       title_text:='Bénévoles · disponibilités à compléter'; body_text:=concat(e.title,' : il reste des permanences sans réponse. Consultez la date limite dans Mes missions.');
     end if;
+  elsif q.kind='exchange_requested' then
+    if not exists(select 1 from volunteer_private.exchange_requests r where r.id::text=q.notice_key and r.club_id=q.club_id and r.event_id=q.event_id and r.recipient_id=q.profile_id and r.status='pending_recipient' and volunteer_private.exchange_current(r)) then return false; end if;
+    title_text:='Bénévoles · proposition de mission'; body_text:=concat(e.title,' : un bénévole vous propose un échange ou un remplacement. Répondez dans Mes missions.');
   elsif q.kind='mission_reminder' then
     if q.starts_at<=now() or not exists(select 1 from volunteer_private.shifts s join volunteer_private.assignments a on a.shift_id=s.id and a.club_id=s.club_id where s.club_id=q.club_id and s.event_id=q.event_id and a.profile_id=q.profile_id and s.starts_at=q.starts_at and s.ends_at=q.ends_at and s.published_at is not null and volunteer_private.valid_assignment(a,s) and not volunteer_private.tournament_mission_review(a,s)) then return false; end if;
     expires:=least(expires,q.ends_at); title_text:='Bénévoles · rappel de mission'; body_text:=concat(e.title,' : votre permanence débute le ',to_char(q.starts_at at time zone 'Europe/Paris','DD/MM/YYYY à HH24:MI'),'. Retrouvez les détails dans Mes missions.');

@@ -141,3 +141,32 @@ schéma réel hors production et une revue de performance restent indispensables
   Le lien structuré renvoie vers `/mon-espace/missions` dans l'application et le
   dispatcher push. Aucun e-mail n'est envoyé par ce lot. Le webhook push et le
   cron de production ne sont pas déployés et doivent faire l'objet d'une recette.
+
+## Échanges et remplacements après publication (draft)
+
+Un bénévole peut proposer sa mission future à un autre compte désigné sur
+le même tournoi. Les possibilités proposées sont soit un remplacement simple,
+soit un échange réciproque avec une mission publiée du destinataire. Les deux
+affectations entrantes doivent être compatibles avec la réponse positive à
+la permanence exacte, les postes habilités et les engagements sportifs
+ou bénévoles existants. Un bénévole ne voit que ses propositions et les
+options compatibles avec sa propre mission, sans adresse e-mail ni calendrier
+privé de tiers.
+
+Le destinataire accepte ou refuse ; l'administrateur du club valide ensuite
+ou refuse. Le demandeur peut annuler avant validation. La décision finale
+verrouille le tournoi, les comptes et les habilitations, revalide les versions
+d'affectation et les disponibilités, puis échange les missions dans la même
+transaction. Toute proposition périmée est non applicable. Un changement
+d'horaires, d'habilitation ou de publication invalide les anciennes propositions.
+Une republication qui écraserait des échanges validés exige une confirmation
+explicite. Les équipes du brouillon restent inchangées ; les personnes réellement
+affectées font foi pour les missions publiées.
+
+Le destinataire reçoit une notification ciblée de proposition (si elle est
+encore applicable lors du traitement). Les changements validés utilisent la
+file existante des notifications de planning. Les statuts sont visibles par
+les deux bénévoles et l'administrateur ; le refus est consultable dans
+l'application, sans notification dédiée à ce stade. Aucun match ni arbitrage
+officiel n'est modifié. Exécution du SQL de test après les drafts de publication,
+notifications et routes ; pas de migration ni activation en production.

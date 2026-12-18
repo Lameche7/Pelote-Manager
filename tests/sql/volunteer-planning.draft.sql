@@ -20,6 +20,7 @@ create table volunteer_private.assignments (
   grant_version uuid not null,
   assigned_by uuid references public.profiles(id) on delete set null,
   assigned_at timestamptz not null default now(),
+  assignment_version uuid not null default gen_random_uuid(),
   revoked_at timestamptz,
   foreign key (club_id,shift_id) references volunteer_private.shifts(club_id,id) on delete cascade,
   primary key (shift_id,profile_id)
@@ -89,7 +90,7 @@ begin
     raise exception 'Ce bénévole est déjà affecté pendant ce créneau' using errcode='23514'; end if;
   insert into volunteer_private.assignments(club_id,shift_id,profile_id,grant_id,grant_version,assigned_by)
     values(target_club_id,s.id,target_profile_id,g.id,g.grant_version,auth.uid())
-    on conflict(shift_id,profile_id) do update set grant_id=excluded.grant_id,grant_version=excluded.grant_version,assigned_by=auth.uid(),assigned_at=now(),revoked_at=null;
+    on conflict(shift_id,profile_id) do update set grant_id=excluded.grant_id,grant_version=excluded.grant_version,assigned_by=auth.uid(),assigned_at=now(),assignment_version=gen_random_uuid(),revoked_at=null;
 end;
 $$;
 
