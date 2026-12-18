@@ -291,12 +291,14 @@ assert.equal(preview.rows.length, 324);
 assert.ok(preview.rows.every((row) => row.status === "proposed"));
 for (const [index, a] of preview.rows.entries()) {
   assert.ok(
-    !preview.rows.slice(index + 1).some(
-      (b) =>
-        a.referee_profile_id === b.referee_profile_id &&
-        Date.parse(a.starts_at) < Date.parse(b.ends_at) &&
-        Date.parse(b.starts_at) < Date.parse(a.ends_at),
-    ),
+    !preview.rows
+      .slice(index + 1)
+      .some(
+        (b) =>
+          a.referee_profile_id === b.referee_profile_id &&
+          Date.parse(a.starts_at) < Date.parse(b.ends_at) &&
+          Date.parse(b.starts_at) < Date.parse(a.ends_at),
+      ),
   );
 }
 assert.equal(number("select count(*) from public.referee_slot_assignments"), 0);
