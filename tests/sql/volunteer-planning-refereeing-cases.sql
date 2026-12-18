@@ -7,7 +7,7 @@ insert into public.tournament_matches(id,tournament_id,phase) select ('91000000-
 insert into public.events select ('92000000-0000-0000-0000-00000000000'||i)::uuid,'00000000-0000-0000-0000-000000000001',
   (((current_date+1)+time '10:00') at time zone 'Europe/Paris') + (case i when 1 then 0 when 2 then 0 when 3 then 1 when 4 then 2 else 3 end)*interval '1 hour',
   (((current_date+1)+time '11:00') at time zone 'Europe/Paris') + (case i when 1 then 0 when 2 then 0 when 3 then 1 when 4 then 2 else 3 end)*interval '1 hour',
-  case when i=5 then 'draft' else 'published' end,null from generate_series(1,5) i;
+  (case when i=5 then 'draft' else 'published' end)::public.event_publication_status,null from generate_series(1,5) i;
 insert into public.tournament_match_events select ('91000000-0000-0000-0000-00000000000'||i)::uuid,('92000000-0000-0000-0000-00000000000'||i)::uuid from generate_series(1,5) i;
 insert into public.calendar_occupations select ('93000000-0000-0000-0000-00000000000'||right(e.id::text,1))::uuid,case when right(e.id::text,1)='2' then '90000000-0000-0000-0000-000000000002'::uuid else '90000000-0000-0000-0000-000000000001'::uuid end,e.starts_at,e.ends_at,null from public.events e;
 insert into public.event_resources select e.id,o.resource_id,o.id from public.events e join public.calendar_occupations o on right(o.id::text,1)=right(e.id::text,1);

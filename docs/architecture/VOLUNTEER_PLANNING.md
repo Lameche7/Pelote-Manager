@@ -228,3 +228,34 @@ et les valeurs textuelles sont échappées. La mise en page A4 paysage est
 imprimable et convertible en PDF via la boîte d'impression du navigateur ;
 aucun fichier PDF n'est créé ou envoyé par le serveur. Le document est un
 instantané : il doit être réédité en cas de modification.
+
+## Recette d'installation et prérequis (18/12/2026)
+
+Le fichier `tests/sql/volunteer-planning-preflight.sql` ne lit que les
+catalogues système : colonnes/types attendus, signatures, collisions, présence
+de pg_cron et empreinte de la version de `list_my_notifications_v2` que le
+patch préserve. Avant toute migration, il doit retourner zéro blocage.
+La lecture du catalogue de production a trouvé **un blocage** : le
+RPC `public.my_club_has_permission(uuid,text)` est absent. La migration
+existante `20261112180000_explicit_club_permission_guard.sql` n'est pas
+enregistrée dans l'historique de la base réelle. Ses tables de référence
+sont présentes. Il faudra valider et appliquer ce prérequis de sécurité
+séparément ; ne pas le contourner en utilisant un rôle global ou une
+permission de plateforme. Aucune modification n'a été effectuée en production.
+
+La CI utilise PostgreSQL 17 (production : 17.6), les énumérations réelles
+des statuts sportifs et les contraintes/défauts de communication observés.
+Le script candidat `tests/sql/volunteer-planning-install-candidate.sql`
+installe tous les drafts en une transaction sur cette base jetable, après
+avoir vérifié le garde de permission et la signature du corps précédent
+des notifications. De nouvelles assertions couvrent les anciens liens de
+notification. Les cas fonctionnels s'exécutent ensuite sur le schéma final.
+Le cron et le webhook distant restent désactivés dans cette recette.
+
+Cette projection est volontairement limitée aux contrats utilisés, et
+ne constitue pas une restauration intégrale de Supabase : les données
+sont fictives, les résolveurs sportifs sont simulés et les appels réseau
+ne sont pas déclenchés. Il reste à faire une recette sur un vrai
+environnement isolé Supabase avant toute mise en service. L'ancien projet
+de test est inactif ; ne pas le réactiver ni créer une branche facturée
+sans accord préalable.

@@ -28,37 +28,30 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
-      - name: Load fixture, draft and isolation cases
+      - name: Load production-shaped fixtures and explicit club permission guard
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/network-user-admin-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f supabase/migrations/20261112180000_explicit_club_permission_guard.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access.draft.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access-cases.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning.draft.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-tournament-fixture.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-tournament.draft.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-tournament-cases.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-availability.draft.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-availability-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-conflicts-fixture.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-links.draft.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-conflicts.draft.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-conflicts-cases.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-publication.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-notifications-fixture.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-notifications.draft.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-notifications-routes.draft.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-exchanges.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-fixture.sql
+      - name: Install all volunteer SQL drafts atomically
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-install-candidate.sql
+      - name: Exercise all cases on the fully installed schema
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-tournament-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-availability-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-conflicts-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-publication-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-notifications-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-exchanges-cases.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-fixture.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-cases.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-print.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-print-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-legacy-routes-cases.sql
   print-render:
     runs-on: ubuntu-latest
     steps:

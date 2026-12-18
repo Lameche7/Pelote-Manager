@@ -1,3 +1,5 @@
+-- Enum values copied from the data-free production catalogue (2026-12-18).
+create type public.tournament_status as enum ('preparation','configuration','registrations_open','registrations_closed','pools_generated','pools_validated','planning_generated','planning_published','in_progress','completed','archived','cancelled');
 -- Extends network-user-admin-fixture.sql on a disposable database.
 alter table public.clubs add column name text;
 update public.clubs set name = 'Club ' || right(id::text,1);
@@ -15,7 +17,7 @@ create table public.tournaments (
   name text not null,
   starts_on date not null,
   ends_on date not null,
-  status text not null
+  status public.tournament_status not null
 );
 insert into public.tournaments values
  ('50000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','A',current_date,current_date+5,'in_progress'),
