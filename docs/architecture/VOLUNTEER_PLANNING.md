@@ -319,7 +319,9 @@ droits administrateur/bénévole, accès et retrait d'un compte désigné,
 lecture des missions et notifications personnelles, refus interclubs,
 refus des accès directs au schéma privé et aux routes de notification,
 lecture du planning, du brouillon et de l'instantané imprimable,
-puis prévisualisation, retrait et réaffectation d'un lot d'arbitrages.
+réouverture d'une campagne de 72 h, saisie par le bénévole, clôture,
+enregistrement du brouillon et republication du planning, puis prévisualisation,
+retrait et réaffectation d'un lot d'arbitrages.
 Elle ne contacte aucune URL distante et ne crée aucun compte réel.
 
 La CI ne constitue toujours pas une copie intégrale des services
