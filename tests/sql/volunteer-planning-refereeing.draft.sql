@@ -19,10 +19,39 @@ returns boolean language sql stable set search_path='' as $$
  or public.is_verified_tournament_player(person,target_tournament_id);
 $$;
 
+-- The browser requests server-derived batches of at most six distinct start
+-- times. No time is invented; each simultaneous set stays together.
+create function volunteer_private.referee_batches(target_club_id uuid,target_event_id uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare e volunteer_private.events; enabled boolean; batches jsonb;
+begin
+  perform volunteer_private.require_referee_admin(target_club_id);
+  select * into e from volunteer_private.events where id=target_event_id and club_id=target_club_id and tournament_id is not null;
+  if e.id is null then raise exception 'Tournoi non autorisé' using errcode='42501'; end if;
+  select t.refereeing_enabled and t.status not in ('archived','cancelled') and e.ends_on >= (now() at time zone 'Europe/Paris')::date into enabled from public.tournaments t where t.id=e.tournament_id and t.club_id=e.club_id;
+  if not coalesce(enabled,false) then return jsonb_build_object('enabled',false,'batches','[]'::jsonb,'linked',volunteer_private.event_linked_referee_count(target_club_id,target_event_id)); end if;
+  if (select count(*) from volunteer_private.published_tournament_windows() v where v.club_id=e.club_id and v.tournament_id=e.tournament_id and v.starts_at>now())>2000 then raise exception 'Trop de parties à traiter en une fois' using errcode='22023'; end if;
+  with times as (
+    select v.starts_at,count(*) matches from volunteer_private.published_tournament_windows() v
+    where v.club_id=e.club_id and v.tournament_id=e.tournament_id and v.starts_at>now()
+    group by v.starts_at
+  ), numbered as (
+    select starts_at,matches,(row_number() over(order by starts_at)-1)/6 part from times
+  ), counted as (
+    select starts_at,part,sum(matches) over(partition by part) total_matches from numbered
+  ), batch_groups as (
+    select min(starts_at) first_start,jsonb_agg(starts_at order by starts_at) starts
+    from counted group by part,case when total_matches>30 then starts_at else null end
+  )
+  select coalesce(jsonb_agg(starts order by first_start),'[]'::jsonb) into batches from batch_groups;
+  return jsonb_build_object('enabled',true,'batches',batches,'linked',volunteer_private.event_linked_referee_count(target_club_id,target_event_id));
+end;
+$$;
+
 -- Preview and apply run the same deterministic, least-assigned algorithm.
 -- Preview is read-only. Apply recomputes under the event/profile/slot locks.
 -- A parallel match needs a different referee. Every existing official row wins.
-create function volunteer_private.referee_plan(target_club_id uuid,target_event_id uuid,apply_plan boolean)
+create function volunteer_private.referee_plan(target_club_id uuid,target_event_id uuid,apply_plan boolean,batch_starts timestamptz[] default null,prior_preview jsonb default '[]'::jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare e volunteer_private.events; w record; person record; a volunteer_private.assignments; s volunteer_private.shifts;
   official public.referee_slot_assignments; chosen jsonb:='[]'; rows jsonb:='[]'; state text; proposed uuid; proposed_name text;
@@ -34,6 +63,20 @@ begin
   select t.refereeing_enabled and t.status not in ('archived','cancelled') and e.ends_on >= (now() at time zone 'Europe/Paris')::date into enabled from public.tournaments t where t.id=e.tournament_id and t.club_id=target_club_id;
   if not coalesce(enabled,false) then return jsonb_build_object('enabled',false,'rows','[]'::jsonb,'created',0,'linked',volunteer_private.event_linked_referee_count(target_club_id,target_event_id)); end if;
   if apply_plan is null then raise exception 'Action invalide' using errcode='22023'; end if;
+  -- Prior preview rows only constrain a read-only proposal; they can never
+  -- authorize a write. Application always consults actual official rows.
+  if not apply_plan then
+    if prior_preview is null or jsonb_typeof(prior_preview)<>'array' or jsonb_array_length(prior_preview)>2000 or pg_column_size(prior_preview)>500000 then
+      raise exception 'Prévisualisation précédente invalide' using errcode='22023';
+    end if;
+    chosen:=prior_preview;
+  end if;
+  if batch_starts is not null and (cardinality(batch_starts) not between 1 and 6 or array_position(batch_starts,null) is not null) then
+    raise exception 'Lot de créneaux invalide' using errcode='22023';
+  end if;
+  if (select count(*) from volunteer_private.published_tournament_windows() v where v.club_id=e.club_id and v.tournament_id=e.tournament_id and v.starts_at>now() and (batch_starts is null or v.starts_at=any(batch_starts)))>30 then
+    raise exception 'Lot trop important : actualisez le découpage du calendrier' using errcode='22023';
+  end if;
   if apply_plan then
     perform 1 from volunteer_private.events where id=e.id and club_id=e.club_id for update;
     perform 1 from volunteer_private.availability_campaigns where club_id=e.club_id and event_id=e.id for update;
@@ -44,9 +87,12 @@ begin
   end if;
   if (select count(*) from volunteer_private.published_tournament_windows() v where v.club_id=e.club_id and v.tournament_id=e.tournament_id and v.starts_at>now())>2000 then raise exception 'Trop de parties à traiter en une fois' using errcode='22023'; end if;
   for w in
-    select v.*,count(*) over(partition by v.resource_id,v.starts_at) competing_slots,count(*) over(partition by v.match_id) competing_matches
-    from volunteer_private.published_tournament_windows() v
-    where v.club_id=e.club_id and v.tournament_id=e.tournament_id and v.starts_at>now()
+    with all_windows as materialized (
+      select v.*,count(*) over(partition by v.resource_id,v.starts_at) competing_slots,count(*) over(partition by v.match_id) competing_matches
+      from volunteer_private.published_tournament_windows() v
+      where v.club_id=e.club_id and v.tournament_id=e.tournament_id and v.starts_at>now()
+    )
+    select * from all_windows v where batch_starts is null or v.starts_at=any(batch_starts)
     order by v.starts_at,v.resource_id,v.match_id
   loop
     proposed:=null; proposed_name:=null; candidate_shift:=null; state:='uncovered'; actual:=false;
@@ -110,7 +156,7 @@ begin
         end if;
       end if;
     end if;
-    rows:=rows||jsonb_build_array(jsonb_build_object('match_id',w.match_id,'resource_id',w.resource_id,'resource_name',(select rr.name from public.reservable_resources rr where rr.id=w.resource_id and rr.club_id=e.club_id),'starts_at',w.starts_at,'ends_at',w.ends_at,'status',state,'referee_name',proposed_name));
+    rows:=rows||jsonb_build_array(jsonb_build_object('match_id',w.match_id,'resource_id',w.resource_id,'resource_name',(select rr.name from public.reservable_resources rr where rr.id=w.resource_id and rr.club_id=e.club_id),'starts_at',w.starts_at,'ends_at',w.ends_at,'status',state,'referee_name',proposed_name,'referee_profile_id',proposed));
   end loop;
   linked_count:=volunteer_private.event_linked_referee_count(target_club_id,target_event_id);
   return jsonb_build_object('enabled',true,'rows',rows,'created',created_count,'linked',linked_count);
@@ -131,9 +177,11 @@ begin
 end;
 $$;
 
-create function public.admin_volunteer_referee_plan(target_club_id uuid,target_event_id uuid,apply_plan boolean default false)
-returns jsonb language sql security invoker set search_path='' as $$ select volunteer_private.referee_plan(target_club_id,target_event_id,apply_plan) $$;
+create function public.admin_volunteer_referee_batches(target_club_id uuid,target_event_id uuid)
+returns jsonb language sql stable security invoker set search_path='' as $$ select volunteer_private.referee_batches(target_club_id,target_event_id) $$;
+create function public.admin_volunteer_referee_plan(target_club_id uuid,target_event_id uuid,apply_plan boolean default false,batch_starts timestamptz[] default null,prior_preview jsonb default '[]'::jsonb)
+returns jsonb language sql security invoker set search_path='' as $$ select volunteer_private.referee_plan(target_club_id,target_event_id,apply_plan,batch_starts,prior_preview) $$;
 create function public.admin_release_volunteer_referees(target_club_id uuid,target_event_id uuid)
 returns integer language sql security invoker set search_path='' as $$ select volunteer_private.release_referee_plan(target_club_id,target_event_id) $$;
-revoke all on function volunteer_private.require_referee_admin(uuid),volunteer_private.official_referee_eligible(uuid,uuid,uuid),volunteer_private.referee_plan(uuid,uuid,boolean),volunteer_private.release_referee_plan(uuid,uuid),public.admin_volunteer_referee_plan(uuid,uuid,boolean),public.admin_release_volunteer_referees(uuid,uuid) from public,anon,authenticated;
-grant execute on function volunteer_private.referee_plan(uuid,uuid,boolean),volunteer_private.release_referee_plan(uuid,uuid),public.admin_volunteer_referee_plan(uuid,uuid,boolean),public.admin_release_volunteer_referees(uuid,uuid) to authenticated;
+revoke all on function volunteer_private.require_referee_admin(uuid),volunteer_private.official_referee_eligible(uuid,uuid,uuid),volunteer_private.referee_batches(uuid,uuid),volunteer_private.referee_plan(uuid,uuid,boolean,timestamptz[],jsonb),volunteer_private.release_referee_plan(uuid,uuid),public.admin_volunteer_referee_batches(uuid,uuid),public.admin_volunteer_referee_plan(uuid,uuid,boolean,timestamptz[],jsonb),public.admin_release_volunteer_referees(uuid,uuid) from public,anon,authenticated;
+grant execute on function volunteer_private.referee_batches(uuid,uuid),volunteer_private.referee_plan(uuid,uuid,boolean,timestamptz[],jsonb),volunteer_private.release_referee_plan(uuid,uuid),public.admin_volunteer_referee_batches(uuid,uuid),public.admin_volunteer_referee_plan(uuid,uuid,boolean,timestamptz[],jsonb),public.admin_release_volunteer_referees(uuid,uuid) to authenticated;

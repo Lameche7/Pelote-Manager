@@ -23,6 +23,7 @@ type Plan = {
     ends_at: string;
     status: Status;
     referee_name: string | null;
+    referee_profile_id: string | null;
   }[];
 };
 const labels: Record<Status, string> = {
@@ -57,18 +58,64 @@ export function VolunteerRefereeing({
     "refereeing",
   ];
   async function getPlan(applyPlan: boolean): Promise<Plan> {
-    const { data, error: rpcError } = await supabase.rpc(
-      "admin_volunteer_referee_plan",
-      {
-        target_club_id: clubId,
-        target_event_id: eventId,
-        apply_plan: applyPlan,
-      },
+    const { data: manifest, error: manifestError } = await supabase.rpc(
+      "admin_volunteer_referee_batches",
+      { target_club_id: clubId, target_event_id: eventId },
     );
-    if (rpcError) throw new Error(rpcError.message);
-    if (!data || !Array.isArray(data.rows))
+    if (manifestError) throw new Error(manifestError.message);
+    if (!manifest || !Array.isArray(manifest.batches))
       throw new Error("Arbitrages indisponibles.");
-    return data;
+    const combined: Plan = {
+      enabled: manifest.enabled,
+      created: 0,
+      linked: manifest.linked,
+      rows: [],
+    };
+    const prior: {
+      profile_id: string;
+      starts_at: string;
+      ends_at: string;
+    }[] = [];
+    // The calendar, not the administrator, determines batches. A partial
+    // application is safe to retry: each official slot is unique and retained.
+    for (const [index, starts] of manifest.batches.entries()) {
+      if (applyPlan)
+        setNotice(
+          `Traitement du lot ${index + 1}/${manifest.batches.length} · ${combined.created} arbitrage(s) ajouté(s)…`,
+        );
+      const { data, error: rpcError } = await supabase.rpc(
+        "admin_volunteer_referee_plan",
+        {
+          target_club_id: clubId,
+          target_event_id: eventId,
+          apply_plan: applyPlan,
+          batch_starts: starts,
+          prior_preview: applyPlan ? [] : prior,
+        },
+      );
+      if (rpcError || !data || !Array.isArray(data.rows)) {
+        const detail = rpcError?.message ?? "Arbitrages indisponibles.";
+        if (applyPlan)
+          throw new Error(
+            `${combined.created} arbitrage(s) confirmé(s) dans les lots précédents. Actualisez puis relancez les créneaux libres. ${detail}`,
+          );
+        throw new Error(detail);
+      }
+      combined.created += data.created;
+      combined.linked = data.linked;
+      combined.enabled = data.enabled;
+      combined.rows.push(...data.rows);
+      if (!applyPlan)
+        for (const row of data.rows as Plan["rows"]) {
+          if (row.status === "proposed" && row.referee_profile_id)
+            prior.push({
+              profile_id: row.referee_profile_id,
+              starts_at: row.starts_at,
+              ends_at: row.ends_at,
+            });
+        }
+    }
+    return combined;
   }
   const plan = useQuery({
     queryKey,
@@ -120,6 +167,11 @@ export function VolunteerRefereeing({
       ]);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Action impossible.");
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["volunteer-planning"] }),
+        client.invalidateQueries({ queryKey: ["my-volunteer-missions"] }),
+        client.invalidateQueries({ queryKey: ["volunteer-exchanges"] }),
+      ]);
     } finally {
       setBusy(false);
     }

@@ -282,3 +282,21 @@ le test contrôle l'absence de double affectation simultanée, l'intégrité
 du calendrier et l'instantané imprimable. Ce scénario n'appelle ni le
 webhook réel ni Supabase : le résolveur reste une fixture contractuelle,
 et une recette sur une véritable branche Supabase est encore requise.
+
+### Arbitrage des grands tournois
+
+Le premier scénario complet (324 parties) a réussi, mais la phase
+arbitrage a pris plusieurs dizaines de secondes sur le runner.
+Le catalogue de production confirme un `statement_timeout` de 8 s
+pour `authenticated` et `authenticator`. Aucun délai global n'est changé.
+Le RPC de découverte propose des lots de six heures de début publiées
+au maximum (les parties simultanées restent ensemble) et le client les
+traite automatiquement. Chaque lot revalide les autorisations, les
+créneaux, la disponibilité, les conflits et les arbitrages existants.
+La prévisualisation transmet ses précédentes propositions uniquement
+comme contraintes de non-chevauchement et d'équité ; ces données ne
+peuvent jamais autoriser une écriture. L'application utilise les lignes
+officielles déjà enregistrées. Les lots déjà confirmés sont conservés
+en cas d'interruption ; relancer l'action ne crée pas de doublon.
+La recette impose explicitement le délai de 8 s par requête authentifiée
+et mesure chaque lot dans le journal CI.

@@ -194,6 +194,7 @@ with required_columns(schema_name,table_name,column_name,type_name) as (
       'admin_volunteer_planning',
       'admin_volunteer_print_snapshot',
       'admin_volunteer_referee_plan',
+      'admin_volunteer_referee_batches',
       'admin_volunteer_team_draft',
       'admin_volunteer_workspace',
       'cancel_volunteer_exchange',
