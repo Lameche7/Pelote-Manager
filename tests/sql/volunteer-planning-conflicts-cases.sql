@@ -23,9 +23,9 @@ insert into public.championship_players values ('96000000-0000-0000-0000-0000000
 insert into public.championship_team_players values ('96000000-0000-0000-0000-000000000003','96000000-0000-0000-0000-000000000004');
 insert into public.championship_matches values ('96000000-0000-0000-0000-000000000005','96000000-0000-0000-0000-000000000002','96000000-0000-0000-0000-000000000003',null,'scheduled',null,null,null);
 insert into public.fixture_championship_schedule values ('96000000-0000-0000-0000-000000000005',((current_date+1)+time '10:00') at time zone 'Europe/Paris',((current_date+1)+time '20:00') at time zone 'Europe/Paris','import_date_only');
-insert into public.referee_slot_assignments select e.club_id,er.resource_id,e.starts_at,e.ends_at,'20000000-0000-0000-0000-000000000003' from public.events e join public.event_resources er on er.event_id=e.id where e.id='92000000-0000-0000-0000-000000000004';
+insert into public.referee_slot_assignments(club_id,resource_id,starts_at,ends_at,referee_profile_id) select e.club_id,er.resource_id,e.starts_at,e.ends_at,'20000000-0000-0000-0000-000000000003' from public.events e join public.event_resources er on er.event_id=e.id where e.id='92000000-0000-0000-0000-000000000004';
 -- Unattached referee row must not block a volunteer.
-insert into public.referee_slot_assignments values ('00000000-0000-0000-0000-000000000002','90000000-0000-0000-0000-000000000002',((current_date+1)+time '10:00') at time zone 'Europe/Paris',((current_date+1)+time '11:00') at time zone 'Europe/Paris','20000000-0000-0000-0000-000000000003');
+insert into public.referee_slot_assignments(club_id,resource_id,starts_at,ends_at,referee_profile_id) values ('00000000-0000-0000-0000-000000000002','90000000-0000-0000-0000-000000000002',((current_date+1)+time '10:00') at time zone 'Europe/Paris',((current_date+1)+time '11:00') at time zone 'Europe/Paris','20000000-0000-0000-0000-000000000003');
 set local role authenticated;
 do $$
 declare a constant uuid := '00000000-0000-0000-0000-000000000001'; b constant uuid := '00000000-0000-0000-0000-000000000002';

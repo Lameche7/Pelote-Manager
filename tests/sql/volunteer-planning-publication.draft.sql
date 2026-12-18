@@ -25,7 +25,7 @@ returns boolean language sql stable security invoker set search_path='' as $$
   select s.published_at is not null and s.ends_at>now() and (
     not exists(select 1 from volunteer_private.tournament_sessions(s.club_id,s.event_id) w where w.starts_at=s.starts_at and w.ends_at=s.ends_at)
     or not exists(select 1 from volunteer_private.availability_responses r where r.club_id=s.club_id and r.event_id=s.event_id and r.profile_id=a.profile_id and r.starts_at=s.starts_at and r.ends_at=s.ends_at and r.available and volunteer_private.response_valid(r))
-    or cardinality(volunteer_private.busy_sources(a.profile_id,s.starts_at,s.ends_at,s.event_id))>0
+    or cardinality(volunteer_private.busy_sources(a.profile_id,s.starts_at,s.ends_at,s.event_id,s.id))>0
   );
 $$;
 
@@ -36,6 +36,7 @@ begin
   perform volunteer_private.require_admin(target_club_id);
   perform 1 from volunteer_private.events where club_id=target_club_id and id=target_event_id and tournament_id is not null and ends_on >= (now() at time zone 'Europe/Paris')::date for update;
   if not found then raise exception 'Tournoi non autorisé ou terminé' using errcode='42501'; end if;
+  if volunteer_private.event_linked_referee_count(target_club_id,target_event_id)>0 then raise exception 'Retirez les arbitrages générés avant de republier les équipes' using errcode='22023'; end if;
   if volunteer_private.has_applied_exchanges(target_club_id,target_event_id) and not coalesce(replace_exchanges,false) then raise exception 'Des échanges validés seraient remplacés : confirmez leur remplacement' using errcode='22023'; end if;
   select * into c from volunteer_private.availability_campaigns where club_id=target_club_id and event_id=target_event_id for update;
   if c.event_id is null or volunteer_private.campaign_open(c) then raise exception 'Clôturez la saisie des disponibilités avant publication' using errcode='22023'; end if;
@@ -99,7 +100,7 @@ $$;
 create or replace function volunteer_private.my_missions()
 returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'club_name',c.name,'event_title',e.title,
-    'post',s.post,'starts_at',s.starts_at,'ends_at',s.ends_at,'team_name',s.team_name,'can_exchange',s.published_at is not null and s.starts_at>now(),'needs_review',volunteer_private.tournament_mission_review(a,s)) order by s.starts_at),'[]'::jsonb)
+    'post',s.post,'starts_at',s.starts_at,'ends_at',s.ends_at,'team_name',s.team_name,'official_referee_count',volunteer_private.linked_referee_count(s.id,a.profile_id),'can_exchange',s.published_at is not null and s.starts_at>now() and volunteer_private.linked_referee_count(s.id,a.profile_id)=0,'needs_review',volunteer_private.tournament_mission_review(a,s)) order by s.starts_at),'[]'::jsonb)
     from volunteer_private.assignments a join volunteer_private.shifts s on s.id=a.shift_id and s.club_id=a.club_id
     join volunteer_private.events e on e.id=s.event_id and e.club_id=s.club_id join public.clubs c on c.id=s.club_id
     where auth.uid() is not null and a.profile_id=auth.uid() and volunteer_private.valid_assignment(a,s)

@@ -17,6 +17,7 @@ export type Mission = {
   team_name?: string | null;
   needs_review?: boolean;
   can_exchange?: boolean;
+  official_referee_count?: number;
   post: string;
   starts_at: string;
   ends_at: string;

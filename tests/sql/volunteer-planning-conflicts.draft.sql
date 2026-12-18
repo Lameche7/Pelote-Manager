@@ -14,7 +14,7 @@ language sql stable security invoker set search_path='' as $$
   where t.status not in ('archived','cancelled') and e.publication_status='published' and e.archived_at is null and o.cancelled_at is null;
 $$;
 
-create function volunteer_private.busy_sources(target_profile_id uuid,window_start timestamptz,window_end timestamptz,ignore_event_id uuid)
+create function volunteer_private.busy_sources(target_profile_id uuid,window_start timestamptz,window_end timestamptz,ignore_event_id uuid,ignore_referee_shift_id uuid default null)
 returns text[] language sql stable security invoker set search_path='' as $$
   with actor as (
     select p.id,p.member_id,p.sport_player_id,u.email from public.profiles p left join auth.users u on u.id=p.id and u.email_confirmed_at is not null where p.id=target_profile_id
@@ -43,7 +43,7 @@ returns text[] language sql stable security invoker set search_path='' as $$
       and (case when s.source='import_date_only' then (date_trunc('day',s.starts_at at time zone 'Europe/Paris')+interval '1 day') at time zone 'Europe/Paris' else s.ends_at end)>window_start
     limit 1
   ), referee as (
-    select 1 from public.referee_slot_assignments r where r.referee_profile_id=target_profile_id and r.starts_at<window_end and r.ends_at>window_start and (
+    select 1 from public.referee_slot_assignments r where r.referee_profile_id=target_profile_id and r.starts_at<window_end and r.ends_at>window_start and not exists(select 1 from volunteer_private.referee_links l where l.official_id=r.id and l.shift_id=ignore_referee_shift_id and volunteer_private.owns_referee(l,r)) and (
       exists(select 1 from volunteer_private.published_tournament_windows() w join public.tournaments t on t.id=w.tournament_id and t.refereeing_enabled where w.club_id=r.club_id and w.resource_id=r.resource_id and w.starts_at=r.starts_at and w.ends_at=r.ends_at)
       or exists(select 1 from public.reservations rv join public.reservable_resources rs on rs.id=rv.resource_id and rs.club_id=r.club_id join public.championship_matches m on m.id=rv.championship_match_id and m.status not in ('cancelled','forfeit') where rv.resource_id=r.resource_id and rv.starts_at=r.starts_at and rv.ends_at=r.ends_at and rv.status in ('pending','confirmed'))
     ) limit 1
@@ -57,7 +57,7 @@ returns text[] language sql stable security invoker set search_path='' as $$
     case when exists(select 1 from other_mission) then 'volunteer' end
   ],null);
 $$;
-revoke all on function volunteer_private.published_tournament_windows(),volunteer_private.busy_sources(uuid,timestamptz,timestamptz,uuid) from public,anon,authenticated;
+revoke all on function volunteer_private.published_tournament_windows(),volunteer_private.busy_sources(uuid,timestamptz,timestamptz,uuid,uuid) from public,anon,authenticated;
 
 -- Only current positive responders are examined. Their nominal answer remains
 -- unchanged; conflicts are returned independently and can disappear on a report.

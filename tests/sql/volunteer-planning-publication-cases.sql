@@ -54,7 +54,7 @@ end $$;
 reset role;
 -- A new official refereeing commitment after publication must be detected,
 -- including when the draft/availability revision itself has not changed.
-insert into public.referee_slot_assignments select e.club_id,er.resource_id,e.starts_at,e.ends_at,'20000000-0000-0000-0000-000000000003' from public.events e join public.event_resources er on er.event_id=e.id where e.id='92000000-0000-0000-0000-000000000004';
+insert into public.referee_slot_assignments(club_id,resource_id,starts_at,ends_at,referee_profile_id) select e.club_id,er.resource_id,e.starts_at,e.ends_at,'20000000-0000-0000-0000-000000000003' from public.events e join public.event_resources er on er.event_id=e.id where e.id='92000000-0000-0000-0000-000000000004';
 set local role authenticated;
 do $$ begin
   perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);

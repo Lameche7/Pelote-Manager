@@ -43,10 +43,10 @@ returns boolean language sql stable set search_path='' as $$
   select exists(
     select 1 from volunteer_private.shifts s join volunteer_private.assignments a on a.shift_id=s.id and a.club_id=s.club_id
     where s.id=r.source_shift_id and s.club_id=r.club_id and s.event_id=r.event_id and a.profile_id=r.requester_id and a.assignment_version=r.source_version and volunteer_private.valid_assignment(a,s)
-      and volunteer_private.can_take_exchange(r.recipient_id,s,r.target_shift_id)
+      and volunteer_private.linked_referee_count(s.id,r.requester_id)=0 and volunteer_private.can_take_exchange(r.recipient_id,s,r.target_shift_id)
       and (r.target_shift_id is null or exists(select 1 from volunteer_private.shifts t join volunteer_private.assignments b on b.shift_id=t.id and b.club_id=t.club_id
         where t.id=r.target_shift_id and t.club_id=r.club_id and t.event_id=r.event_id and b.profile_id=r.recipient_id and b.assignment_version=r.target_version and volunteer_private.valid_assignment(b,t)
-          and volunteer_private.can_take_exchange(r.requester_id,t,r.source_shift_id)))
+          and volunteer_private.linked_referee_count(t.id,r.recipient_id)=0 and volunteer_private.can_take_exchange(r.requester_id,t,r.source_shift_id)))
   );
 $$;
 
@@ -66,7 +66,7 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare s volunteer_private.shifts;
 begin
   select sh.* into s from volunteer_private.shifts sh join volunteer_private.assignments a on a.shift_id=sh.id and a.club_id=sh.club_id where sh.id=source_id and a.profile_id=auth.uid() and volunteer_private.valid_assignment(a,sh);
-  if not coalesce(volunteer_private.exchange_shift_current(s),false) then raise exception 'Mission non autorisée ou modifiée' using errcode='42501'; end if;
+  if not coalesce(volunteer_private.exchange_shift_current(s),false) or volunteer_private.linked_referee_count(s.id,auth.uid())>0 then raise exception 'Mission non autorisée ou modifiée' using errcode='42501'; end if;
   return coalesce((select jsonb_agg(to_jsonb(o) order by o.name,o.starts_at nulls first) from (
     select distinct g.profile_id,volunteer_private.exchange_name(g.profile_id) name,null::uuid shift_id,null::text post,null::timestamptz starts_at,null::timestamptz ends_at
     from volunteer_private.access_grants g where g.club_id=s.club_id and (g.event_id is null or g.event_id=s.event_id) and g.revoked_at is null and g.profile_id<>auth.uid() and volunteer_private.can_take_exchange(g.profile_id,s,null)
@@ -74,7 +74,7 @@ begin
     select b.profile_id,volunteer_private.exchange_name(b.profile_id),t.id,t.post,t.starts_at,t.ends_at
     from volunteer_private.shifts t join volunteer_private.assignments b on b.shift_id=t.id and b.club_id=t.club_id
     where t.club_id=s.club_id and t.event_id=s.event_id and t.id<>s.id and b.profile_id<>auth.uid() and volunteer_private.valid_assignment(b,t)
-      and volunteer_private.can_take_exchange(b.profile_id,s,t.id) and volunteer_private.can_take_exchange(auth.uid(),t,s.id)
+      and volunteer_private.linked_referee_count(t.id,b.profile_id)=0 and volunteer_private.can_take_exchange(b.profile_id,s,t.id) and volunteer_private.can_take_exchange(auth.uid(),t,s.id)
   ) o),'[]'::jsonb);
 end;
 $$;

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/shared/hooks/useAuth";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { UserSpaceShell } from "@/features/user-space/components/UserSpaceShell";
 import { ROUTES } from "@/shared/config";
 import {
@@ -78,6 +78,12 @@ export function MyMissionsPage() {
                   {formatMissionTime(mission.starts_at)} —{" "}
                   {formatMissionTime(mission.ends_at)}
                 </p>
+                {!!mission.official_referee_count && (
+                  <p>
+                    {mission.official_referee_count} arbitrage(s) officiel(s) ·{" "}
+                    <Link to={ROUTES.myRefereeing}>Mes arbitrages</Link>
+                  </p>
+                )}
                 {user?.id && mission.can_exchange && (
                   <VolunteerExchangeRequest
                     actorId={user.id}

@@ -170,3 +170,37 @@ les deux bénévoles et l'administrateur ; le refus est consultable dans
 l'application, sans notification dédiée à ce stade. Aucun match ni arbitrage
 officiel n'est modifié. Exécution du SQL de test après les drafts de publication,
 notifications et routes ; pas de migration ni activation en production.
+
+## Interface avec les arbitrages officiels (draft)
+
+Après publication des équipes, le responsable possédant à la fois
+`settings.manage` et `championships.manage` peut prévisualiser puis affecter
+les créneaux libres. Le poste « Arbitrage » (sans distinction de casse) sert
+de vivier ; seuls les comptes déjà éligibles au véritable arbitrage du tournoi
+(membre affilié ou joueur vérifié) sont retenus, avec disponibilité confirmée,
+mission publiée actuelle et absence de conflit. Aucune nouvelle permission
+sportive générale n'est créée. Le calendrier publié **et** le résolveur officiel
+doivent désigner exactement le même créneau non ambigu, sans résultat enregistré.
+Les parties simultanées exigent des arbitres distincts. L'heuristique
+choisit le compte ayant le moins d'arbitrages futurs ; les trous restent visibles.
+
+L'action ajoute uniquement les créneaux libres dans
+`public.referee_slot_assignments`, sous les verrous existants de créneau et
+de compte, sans déplacer une partie ni écraser un arbitre existant.
+L'affectation est donc lue par les modules d'arbitrage, calendrier et score
+existants. Le lien privé identifie la ligne officielle générée et sa version :
+elle ne constitue pas un conflit avec sa propre permanence. Un changement
+manuel d'arbitre prime toujours sur ce lien. Une republication des équipes
+ou un échange concernant un arbitre lié impose de retirer préalablement les
+arbitrages générés ; le bouton ne retire que les lignes futures encore
+strictement identiques à leur version générée. Un changement ou une révocation
+de l'habilitation bénévole retire également ces seules lignes à venir.
+Les arbitrages déjà commencés et les arbitrages indépendants sont conservés.
+Les nouveaux arbitrages apparaissent dans Mes missions (lien Mes arbitrages).
+Pas de notification spécifique de ce pont dans ce lot.
+
+La prévisualisation est recalculée lors de la validation. Le module officiel
+existant peut modifier les équipes/horaires/arbitres après celle-ci ; le pont
+ne remplace pas ses mécanismes de concurrence et ne modifie pas ses RPC.
+Les tests utilisent une fixture du contrat du résolveur canonique : recette
+sur une copie du véritable schéma impérative avant migration et déploiement.

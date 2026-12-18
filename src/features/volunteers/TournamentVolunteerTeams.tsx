@@ -1,3 +1,4 @@
+import { VolunteerRefereeing } from "./VolunteerRefereeing";
 import { AdminVolunteerExchanges } from "./VolunteerExchanges";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -632,6 +633,9 @@ function TeamEditor({
       </button>
       {published.isError && (
         <p role="alert">Impossible de vérifier le planning déjà publié.</p>
+      )}
+      {published.data?.published_at && (
+        <VolunteerRefereeing actorId={actorId} clubId={clubId} eventId={event.id} />
       )}
       {published.data?.published_at && (
         <AdminVolunteerExchanges
