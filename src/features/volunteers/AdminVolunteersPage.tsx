@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
 import { useAuth } from "@/shared/hooks/useAuth";
 import { volunteerService, type VolunteerWorkspace } from "./volunteerService";
+import { VolunteerPlanningPanel } from "./VolunteerPlanningPanel";
 import "./volunteers.css";
 
 const initialEvent = { tournamentId: "", title: "", start: "", end: "" };
@@ -67,6 +68,9 @@ function VolunteerManager({
       await action();
       onSuccess?.();
       await client.invalidateQueries({ queryKey });
+      await client.invalidateQueries({
+        queryKey: ["volunteer-planning", actorId, clubId],
+      });
       await client.invalidateQueries({
         queryKey: ["my-volunteer-access", actorId],
       });
@@ -299,6 +303,7 @@ function VolunteerManager({
           </p>
         </form>
       </div>
+      <VolunteerPlanningPanel clubId={clubId} actorId={actorId} data={data} />
       <section className="volunteer-card">
         <h2>Habilitations</h2>
         {data.grants.length === 0 && <p>Aucun bénévole désigné.</p>}

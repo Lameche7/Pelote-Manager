@@ -68,3 +68,23 @@
 .volunteer-empty {
   color: #475569;
 }
+.volunteer-shift-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.volunteer-shift-heading h3 {
+  margin: 0;
+}
+.volunteer-covered {
+  color: #166534;
+}
+.volunteer-missing {
+  color: #b45309;
+}
+.volunteer-shift-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}

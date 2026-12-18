@@ -24,15 +24,18 @@ active conserve naturellement l'espace personnel. Aucune actualisation périodiq
   différents. Vérifier la feuille de route et le contrat du schéma réel avant de
   convertir le SQL en migration officielle avec le CLI Supabase ; installation
   et revue de sécurité avant activation du frontend. Ne pas fusionner au stade draft.
-- La page personnelle montre les habilitations, pas encore les missions planifiées.
+- Planning manuel par événement : créneaux, poste libre, effectif, affectation et
+  annulation. Couverture et missions personnelles. Les attributions utilisent le
+  compte, la version de son habilitation et le poste : une modification ou
+  révocation invalide les anciennes affectations sans les ressusciter. Capacité
+  et chevauchements entre missions sont vérifiés en base. Les conflits avec les
+  parties/arbitrages existants ne sont pas encore vérifiés et aucun arbitrage
+  officiel n’est créé par un poste bénévole nommé « Arbitrage ».
 
 ## Lots suivants
 
-1. Créneaux par manifestation et poste, dates/heures, effectif nécessaire, tableau
-   de couverture ; affectation manuelle selon les habilitations effectives au
-   moment du créneau. Revalidation serveur lors de chaque affectation/lecture.
-2. Disponibilités des bénévoles, conflit de créneaux, détection des parties et
+1. Disponibilités des bénévoles, conflit de créneaux, détection des parties et
    arbitrages existants ; aucune duplication des affectations d'arbitre existantes.
-3. Proposition automatique, échanges de missions, rappel des missions et
+2. Proposition automatique, échanges de missions, rappel des missions et
    publication ciblée ; export et impression. Intégrer le mode super-admin avec
    périmètre explicite et bail valide, sans assouplir les protections historiques.

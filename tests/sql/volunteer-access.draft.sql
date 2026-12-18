@@ -23,6 +23,7 @@ create table volunteer_private.access_grants (
   posts text[] not null default '{}',
   granted_by uuid references public.profiles(id) on delete set null,
   granted_at timestamptz not null default now(),
+  grant_version uuid not null default gen_random_uuid(),
   revoked_at timestamptz,
   revoked_by uuid references public.profiles(id) on delete set null,
   foreign key (club_id, event_id) references volunteer_private.events(club_id, id) on delete cascade,
@@ -149,7 +150,7 @@ begin
   insert into volunteer_private.access_grants(club_id, profile_id, event_id, posts, granted_at, granted_by)
     values(target_club_id, selected_profile, target_event_id, normalized_posts, now(), auth.uid())
     on conflict (club_id, profile_id, event_id) do update set
-      posts = excluded.posts, granted_at = now(), granted_by = auth.uid(), revoked_at = null, revoked_by = null
+      posts = excluded.posts, granted_at = now(), granted_by = auth.uid(), grant_version = gen_random_uuid(), revoked_at = null, revoked_by = null
     returning id into new_id;
   return new_id;
 end;

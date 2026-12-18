@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "tests/sql/volunteer-access*"
+      - "tests/sql/volunteer-planning*"
       - "src/features/volunteers/**"
       - ".github/workflows/volunteers-security.yml"
 permissions:
@@ -33,3 +34,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f supabase/migrations/20261112180000_explicit_club_permission_guard.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access-cases.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning.draft.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-cases.sql

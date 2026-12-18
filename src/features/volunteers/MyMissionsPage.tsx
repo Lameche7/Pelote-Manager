@@ -1,11 +1,23 @@
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/shared/hooks/useAuth";
 import { Navigate } from "react-router-dom";
 import { UserSpaceShell } from "@/features/user-space/components/UserSpaceShell";
 import { ROUTES } from "@/shared/config";
 import { useVolunteerAccess } from "./useVolunteerAccess";
+import { formatMissionTime, volunteerPlanningService } from "./volunteerPlanningService";
 import "./volunteers.css";
 
 export function MyMissionsPage() {
   const { access, canAccess, loading, error } = useVolunteerAccess();
+  const { user } = useAuth();
+  const missions = useQuery({
+    queryKey: ["my-volunteer-missions", user?.id],
+    queryFn: () => volunteerPlanningService.mine(),
+    enabled: canAccess && Boolean(user?.id),
+    retry: false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
   if (loading) return <p role="status">Vérification de vos habilitations…</p>;
   if (error) return <p role="alert">Accès aux missions indisponible.</p>;
   if (!canAccess) return <Navigate to={ROUTES.forbidden} replace />;
@@ -30,10 +42,24 @@ export function MyMissionsPage() {
             </article>
           ))}
         </div>
-        <p className="volunteer-empty">
-          Le planning des missions sera disponible après sa configuration par
-          votre club.
-        </p>
+        <h2>Créneaux attribués</h2>
+        {missions.isFetching ? (
+          <p role="status">Chargement de vos missions…</p>
+        ) : missions.isError ? (
+          <p role="alert">Impossible de charger vos missions.</p>
+        ) : missions.data?.length ? (
+          <div className="volunteer-grid">
+            {missions.data.map((mission) => (
+              <article key={mission.id} className="volunteer-card">
+                <h3>{mission.post}</h3>
+                <p>{mission.club_name} · {mission.event_title}</p>
+                <p>{formatMissionTime(mission.starts_at)} — {formatMissionTime(mission.ends_at)}</p>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="volunteer-empty">Aucune mission attribuée pour le moment.</p>
+        )}
       </section>
     </UserSpaceShell>
   );
