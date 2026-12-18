@@ -7,6 +7,7 @@ on:
       - "src/features/volunteers/**"
       - "tests/volunteerPrint*"
       - "tests/volunteerPlanningScenario.mjs"
+      - "tests/volunteerPlanningRest.mjs"
       - ".github/workflows/volunteers-security.yml"
 permissions:
   contents: read
@@ -63,6 +64,35 @@ jobs:
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -c 'CREATE DATABASE volunteer_scenario TEMPLATE postgres'
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d volunteer_scenario -f tests/sql/volunteer-planning-scale-fixture.sql
           node tests/volunteerPlanningScenario.mjs
+      - name: Exercise browser RPC JSON over isolated PostgREST
+        env:
+          VOLUNTEER_SCENARIO_TEST: "1"
+        run: |
+          set -euo pipefail
+          rest_password="$(openssl rand -hex 24)"
+          export VOLUNTEER_REST_JWT="$(openssl rand -hex 32)"
+          echo "::add-mask::$rest_password"
+          echo "::add-mask::$VOLUNTEER_REST_JWT"
+          psql -v ON_ERROR_STOP=1 -v rest_password="$rest_password" -h localhost -U postgres -d volunteer_scenario -f tests/sql/volunteer-planning-rest-fixture.sql
+          trap 'docker logs volunteer-postgrest 2>/dev/null | tail -30 || true; docker rm -f volunteer-postgrest >/dev/null 2>&1 || true' EXIT
+          docker run -d --name volunteer-postgrest --network host \
+            -e PGRST_DB_URI="postgres://volunteer_rest_authenticator:$rest_password@127.0.0.1:5432/volunteer_scenario" \
+            -e PGRST_DB_SCHEMAS=public \
+            -e PGRST_DB_ANON_ROLE=anon \
+            -e PGRST_JWT_SECRET="$VOLUNTEER_REST_JWT" \
+            -e PGRST_SERVER_HOST=127.0.0.1 \
+            -e PGRST_SERVER_PORT=3017 \
+            postgrest/postgrest:v14.18
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3017/ >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          node tests/volunteerPlanningRest.mjs
   print-render:
     runs-on: ubuntu-latest
     steps:

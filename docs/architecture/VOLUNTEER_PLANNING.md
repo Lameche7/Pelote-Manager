@@ -300,3 +300,28 @@ officielles déjà enregistrées. Les lots déjà confirmés sont conservés
 en cas d'interruption ; relancer l'action ne crée pas de doublon.
 La recette impose explicitement le délai de 8 s par requête authentifiée
 et mesure chaque lot dans le journal CI.
+
+### Recette HTTP isolée (sans projet Supabase supplémentaire)
+
+L'utilisateur préfère rester sur GitHub Actions sans engager de frais
+Supabase supplémentaires. Le projet de test antérieur reste inactif ;
+ni restauration, ni branche Supabase facturée ne sont lancées.
+
+Après le scénario de 324 parties, la CI démarre PostgREST v14.18 sur
+la base jetable, avec un rôle de connexion sans privilège propriétaire,
+les rôles `authenticated` et `anon`, un délai de 8 s et des JWT
+éphémères signés exclusivement pour le test. La fonction de fixture
+`auth.uid()` lit les claims JSON de PostgREST comme Supabase. L'API
+expose uniquement le schéma `public`, pas `volunteer_private`.
+
+La recette envoie les mêmes arguments JSON nommés que l'interface :
+droits administrateur/bénévole, accès et retrait d'un compte désigné,
+lecture des missions et notifications personnelles, refus interclubs,
+refus des accès directs au schéma privé et aux routes de notification,
+lecture du planning, du brouillon et de l'instantané imprimable,
+puis prévisualisation, retrait et réaffectation d'un lot d'arbitrages.
+Elle ne contacte aucune URL distante et ne crée aucun compte réel.
+
+La CI ne constitue toujours pas une copie intégrale des services
+hébergés de production : Auth est simulé par des JWT émis localement,
+le contrat sportif reste synthétique et le webhook distant est désactivé.
