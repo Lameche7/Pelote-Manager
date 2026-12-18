@@ -197,7 +197,9 @@ function TeamEditor({
       if (publishError) throw new Error(publishError.message);
       setNotice(`${Number(data)} permanences publiées dans Mes missions.`);
       await client.invalidateQueries({ queryKey: publishedKey });
-      await client.invalidateQueries({ queryKey: ["volunteer-planning", actorId, clubId, event.id, "print"] });
+      await client.invalidateQueries({
+        queryKey: ["volunteer-planning", actorId, clubId, event.id, "print"],
+      });
       await client.invalidateQueries({ queryKey: ["volunteer-exchanges"] });
       await client.invalidateQueries({ queryKey: ["my-volunteer-missions"] });
     } catch (reason) {
@@ -651,7 +653,11 @@ function TeamEditor({
         />
       )}
       {published.data?.published_at && (
-        <VolunteerPublishedPrint actorId={actorId} clubId={clubId} eventId={event.id} />
+        <VolunteerPublishedPrint
+          actorId={actorId}
+          clubId={clubId}
+          eventId={event.id}
+        />
       )}
     </>
   );

@@ -5,6 +5,7 @@ on:
       - "tests/sql/volunteer-access*"
       - "tests/sql/volunteer-planning*"
       - "src/features/volunteers/**"
+      - "tests/volunteerPrint*"
       - ".github/workflows/volunteers-security.yml"
 permissions:
   contents: read
@@ -58,3 +59,34 @@ jobs:
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-print.draft.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-print-cases.sql
+  print-render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Render an A4 PDF from the synthetic published roster
+        run: |
+          node tests/volunteerPrintFixture.mjs "$RUNNER_TEMP/volunteer-print.html"
+          browser="$(command -v google-chrome || command -v chromium)"
+          "$browser" --headless --no-sandbox --disable-gpu --no-pdf-header-footer --print-to-pdf="$RUNNER_TEMP/volunteer-print.pdf" "file://$RUNNER_TEMP/volunteer-print.html"
+          test "$(head -c 5 "$RUNNER_TEMP/volunteer-print.pdf")" = "%PDF-"
+          if ! command -v pdfinfo >/dev/null || ! command -v pdftotext >/dev/null || ! command -v pdftoppm >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          pdfinfo "$RUNNER_TEMP/volunteer-print.pdf"
+          test "$(pdfinfo "$RUNNER_TEMP/volunteer-print.pdf" | awk '/^Pages:/ {print $2}')" = "2"
+          pdftotext -layout "$RUNNER_TEMP/volunteer-print.pdf" "$RUNNER_TEMP/volunteer-print.txt"
+          grep -q "Camille Démonstration" "$RUNNER_TEMP/volunteer-print.txt"
+          grep -q "Arbitrages officiels" "$RUNNER_TEMP/volunteer-print.txt"
+          grep -q "permanence sans planning publié" "$RUNNER_TEMP/volunteer-print.txt"
+          if grep -q "Enregistrer au format PDF" "$RUNNER_TEMP/volunteer-print.txt"; then
+            echo "Print toolbar leaked into PDF"
+            exit 1
+          fi
+          pdftoppm -f 1 -l 1 -singlefile -scale-to 900 -jpeg -jpegopt quality=65 "$RUNNER_TEMP/volunteer-print.pdf" "$RUNNER_TEMP/volunteer-print-preview"
+          echo "::group::Synthetic print preview (JPEG)"
+          echo "VOLUNTEER_PRINT_PREVIEW:$(base64 -w 0 "$RUNNER_TEMP/volunteer-print-preview.jpg")"
+          echo "::endgroup::"
