@@ -8,6 +8,8 @@ on:
       - "tests/volunteerPrint*"
       - "tests/volunteerPlanningScenario.mjs"
       - "tests/volunteerPlanningRest.mjs"
+      - "tests/volunteerPlanningRelease*.mjs"
+      - "supabase/migrations/20261112180000_explicit_club_permission_guard.sql"
       - ".github/workflows/volunteers-security.yml"
 permissions:
   contents: read
@@ -30,17 +32,32 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build the review-only release candidate
+        run: |
+          node tests/volunteerPlanningRelease.mjs "$RUNNER_TEMP/volunteer-release"
+          cp supabase/migrations/20261112180000_explicit_club_permission_guard.sql "$RUNNER_TEMP/volunteer-release/01_permission_prerequisite.sql"
+          cd "$RUNNER_TEMP/volunteer-release"
+          sha256sum 01_permission_prerequisite.sql >> SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Load production-shaped fixtures and explicit club permission guard
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/network-user-admin-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access-fixture.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f supabase/migrations/20261112180000_explicit_club_permission_guard.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$RUNNER_TEMP/volunteer-release/01_permission_prerequisite.sql"
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-tournament-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-conflicts-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-notifications-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-fixture.sql
-      - name: Install all volunteer SQL drafts atomically
-        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-install-candidate.sql
+      - name: Install the exact bundled candidate atomically
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$RUNNER_TEMP/volunteer-release/02_install_candidate.sql"
+          test "$(psql -qAt -h localhost -U postgres -d postgres -c 'select enabled from volunteer_private.notice_control')" = f
+          test "$(psql -qAt -h localhost -U postgres -d postgres -c 'select volunteer_private.run_due_volunteer_notices()')" = 0
+          # Enable only the direct worker calls on this disposable CI database.
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -c 'update volunteer_private.notice_control set enabled=true where singleton'
       - name: Exercise all cases on the fully installed schema
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access-cases.sql
@@ -54,9 +71,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-print-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-legacy-routes-cases.sql
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
       - name: Rehearse 324 matches and 12 mixed teams through actual RPCs
         env:
           VOLUNTEER_SCENARIO_TEST: "1"
@@ -93,6 +107,15 @@ jobs:
           done
           test "$ready" = 1
           node tests/volunteerPlanningRest.mjs
+      - name: Rehearse non-destructive pause and resume
+        env:
+          VOLUNTEER_SCENARIO_TEST: "1"
+        run: node tests/volunteerPlanningReleaseCheck.mjs "$RUNNER_TEMP/volunteer-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volunteer-release-candidate
+          path: ${{ runner.temp }}/volunteer-release/
+          retention-days: 7
   print-render:
     runs-on: ubuntu-latest
     steps:

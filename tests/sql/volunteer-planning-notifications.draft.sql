@@ -17,6 +17,16 @@ alter table volunteer_private.notice_queue enable row level security;
 revoke all on volunteer_private.notice_queue from public,anon,authenticated;
 create index volunteer_notice_pending_idx on volunteer_private.notice_queue(created_at) where delivered_at is null and skipped_at is null;
 
+-- The worker can be paused independently of other Pilotoki notifications.
+-- Retain queued notices and revalidate them when dispatch is explicitly resumed.
+create table volunteer_private.notice_control (
+  singleton boolean primary key default true check(singleton),
+  enabled boolean not null default false
+);
+insert into volunteer_private.notice_control(singleton,enabled) values(true,false);
+alter table volunteer_private.notice_control enable row level security;
+revoke all on volunteer_private.notice_control from public,anon,authenticated,service_role;
+
 -- A minimal route marker, not a public directory of notifications or recipients.
 -- Used by the server's existing web-push sender and the network notification RPC.
 create table public.volunteer_notification_routes(communication_id uuid primary key references public.club_communications(id) on delete cascade);
@@ -155,6 +165,7 @@ returns integer language plpgsql set search_path='' as $$
 declare q volunteer_private.notice_queue; delivered integer:=0;
 begin
   if not pg_try_advisory_xact_lock(717,1226) then return 0; end if;
+  if not exists(select 1 from volunteer_private.notice_control where singleton and enabled) then return 0; end if;
   perform volunteer_private.queue_due_volunteer_notices();
   -- Archive campaign alerts when the campaign closes or the recipient is no
   -- longer designated. Historic notifications remain in the user's archive.

@@ -327,3 +327,68 @@ Elle ne contacte aucune URL distante et ne crée aucun compte réel.
 La CI ne constitue toujours pas une copie intégrale des services
 hébergés de production : Auth est simulé par des JWT émis localement,
 le contrat sportif reste synthétique et le webhook distant est désactivé.
+
+### Dossier de mise en service et retour arrière (recette GitHub uniquement)
+
+La CI construit l'artefact `volunteer-release-candidate` à partir des
+douze scripts existants, sans créer de migration exécutable automatiquement
+dans `supabase/migrations`. Les fichiers sont vérifiables via `SHA256SUMS`.
+Le SQL d'installation, sans commandes propres à psql, est appliqué en une
+transaction sur la base de recette avant les tests SQL et HTTP.
+
+**Ne pas appliquer en production sans décision explicite.**
+
+1. Vérifier la révision de la PR, les résultats CI et les empreintes des fichiers.
+   Planifier une fenêtre de maintenance, un point de restauration conforme au
+   forfait existant, et identifier le dernier déploiement Vercel sain.
+2. Exécuter uniquement `00_preflight.sql` (catalogue, lecture seule) et
+   examiner chaque anomalie. La lecture précédente a constaté l'absence de
+   `public.my_club_has_permission(uuid,text)`. Le fichier
+   `01_permission_prerequisite.sql` est la migration existante
+   `20261112180000_explicit_club_permission_guard.sql`, non une nouvelle
+   définition à imposer : réconcilier d'abord l'historique de migrations,
+   comparer les permissions en place et appliquer cette dépendance séparément
+   si l'absence est confirmée. Ne jamais marquer une migration appliquée par
+   simple supposition. Refaire le précontrôle après correction.
+3. Après autorisation, créer la migration officielle avec la CLI Supabase
+   (`supabase migration new`), y intégrer exactement le SQL validé de
+   `02_install_candidate.sql`, vérifier le plan de migrations et déployer
+   avant le frontend. Le candidat refuse une base sans la garde explicite
+   ou dont le corps du RPC historique de notifications a changé. La file
+   de rappels est installée désactivée; aucune tâche cron n'est créée.
+4. Contrôler les droits de comptes de recette explicitement convenus,
+   l'absence de fuite interclub, la visibilité de « Mes missions » et les
+   fonctions historiques. Déployer l'interface seulement ensuite. La
+   confirmation en environnement Supabase hébergé et les essais sur des
+   comptes de production ne font pas partie de cette recette GitHub.
+5. Pour suspendre, revenir au déploiement frontend précédent, puis appliquer
+   `03_pause_preserve_data.sql` après validation du préflight local à la
+   version et de l'empreinte du RPC de notification. La transaction attend le
+   verrou du worker, désactive durablement celui-ci, désinscrit uniquement
+   la tâche cron des bénévoles si elle existe, révoque les droits des RPC
+   du module et restaure le corps exact du RPC de notification antérieur
+   sans modifier ses ACL. Si ce dernier a changé depuis, le script refuse
+   de l'écraser et exige une intervention revue. Les arbitrages officiels,
+   équipes, disponibilités, missions, échanges, files d'attente et avis
+   déjà délivrés sont conservés. Une notification déjà envoyée ne peut
+   pas être annulée; le déploiement frontend précédent retire les liens
+   spécifiques aux missions côté expéditeur.
+6. Pour reprendre après analyse, appliquer `04_resume_without_notices.sql`
+   puis restaurer le frontend compatible. Les droits explicites et le
+   routage des missions sont rétablis, mais le worker reste désactivé et
+   la tâche cron n'est pas recréée. La CI refait deux cycles sur la base
+   synthétique remplie et compare le contenu de toutes les tables du module
+   (hors l'interrupteur), les parties, l'arbitrage et les notifications.
+7. Le fichier `05_enable_notices_OPTIONAL.sql` est une décision distincte :
+   vérifier en amont l'extension pg_cron, le webhook et l'expéditeur de
+   notifications; après accord, lancer le worker et enregistrer uniquement
+   sa tâche dédiée. La CI vérifie son refus lorsque pg_cron manque mais
+   ne simule pas de livraison externe ni de planification cron réelle.
+   Les rappels encore en attente sont revalidés lors d'un passage du worker.
+
+Il s'agit d'une suspension sans perte de données, pas d'une désinstallation
+destructrice. En cas de retour arrière complet de la base, conserver le point
+de restauration et analyser les écritures intervenues depuis celui-ci avant
+de restaurer; ne pas supprimer automatiquement les tables ou les arbitrages
+officiels. Aucune opération ci-dessus n'est exécutée sur la production par
+la CI.
