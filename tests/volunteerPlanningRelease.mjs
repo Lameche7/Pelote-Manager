@@ -13,7 +13,7 @@ const sql = (name) =>
 const sha = (value, algorithm = "sha256") =>
   createHash(algorithm).update(value).digest("hex");
 const parts = new Map();
-const install = sql("volunteer-planning-install-candidate.sql")
+const installDraft = sql("volunteer-planning-install-candidate.sql")
   .replace(/^\\set ON_ERROR_STOP on\n/m, "")
   .replace(/^\\ir (volunteer-[\w-]+\.draft\.sql)$/gm, (_, name) => {
     assert.ok(!parts.has(name) && !name.includes("cron"));
@@ -22,7 +22,7 @@ const install = sql("volunteer-planning-install-candidate.sql")
     return `-- Source: ${name}\n${source.trimEnd()}\n`;
   });
 assert.equal(parts.size, 12);
-assert.ok(!/^\\/m.test(install));
+assert.ok(!/^\\/m.test(installDraft));
 const baseHash = "ddce4f105b18e433fce3b014d20ca1b7";
 const route = parts.get("volunteer-planning-notifications-routes.draft.sql");
 const nextHash = sha(route.match(/as \$\$([\s\S]*?)\$\$;/i)[1], "md5");
@@ -65,6 +65,56 @@ assert.ok(
   ),
 );
 const acl = [...signatures].sort().join(",\n  ");
+const install = installDraft.replace(
+  /\ncommit;\s*$/,
+  `\n-- Hosted Supabase defaults grant service_role execution on public RPCs.
+-- This module only exposes explicit authenticated RPC rights.
+revoke execute on function ${acl} from service_role;
+commit;\n`,
+);
+assert.notEqual(install, installDraft);
+const canonicalGuard = readFileSync(
+  new URL(
+    "../supabase/migrations/20261112180000_explicit_club_permission_guard.sql",
+    import.meta.url,
+  ),
+  "utf8",
+).trimEnd();
+const permissionHash = sha(
+  canonicalGuard.match(/as \$function\$([\s\S]*?)\$function\$;/i)[1],
+  "md5",
+);
+assert.equal(permissionHash, "05ba84d1878a0e0ec6252f8a49ebb7f7");
+assert.ok(
+  install.includes(permissionHash) && preflight.includes(permissionHash),
+);
+const permissionValid = `exists (
+    select 1 from pg_proc p where p.oid=to_regprocedure('public.my_club_has_permission(uuid,text)')
+    and md5(p.prosrc)='${permissionHash}'
+    and p.prorettype='boolean'::regtype and p.prosecdef and p.provolatile='s'
+    and p.proconfig=array['search_path=""']
+    and has_function_privilege('authenticated',p.oid,'execute')
+    and not has_function_privilege('anon',p.oid,'execute')
+  )`;
+const prerequisite = `-- Review-only wrapper of the existing canonical migration 20261112180000.
+-- No migration history rows are inserted. Never overwrite an unexpected guard.
+begin;
+do $$
+begin
+  if to_regprocedure('public.my_club_has_permission(uuid,text)') is not null
+     and not ${permissionValid} then
+    raise exception 'Existing permission guard differs; stop and review';
+  end if;
+end $$;
+${canonicalGuard}
+do $$
+begin
+  if not ${permissionValid} then
+    raise exception 'Permission guard verification failed; rollback';
+  end if;
+end $$;
+commit;
+`;
 const guard = `do $$
 begin
   if not exists (select 1 from pg_proc where oid=to_regprocedure('public.list_my_notifications_v2()')
@@ -125,13 +175,20 @@ commit;
 `;
 const files = {
   "00_preflight.sql": preflight,
+  "01_permission_prerequisite.sql": prerequisite,
   "02_install_candidate.sql": install,
   "03_pause_preserve_data.sql": pause,
   "04_resume_without_notices.sql": resume,
   "05_enable_notices_OPTIONAL.sql": enable,
   "module-rpcs.json":
     JSON.stringify(
-      { publicRpcs, signatures: [...signatures].sort(), baseHash, nextHash },
+      {
+        publicRpcs,
+        signatures: [...signatures].sort(),
+        baseHash,
+        nextHash,
+        permissionHash,
+      },
       null,
       2,
     ) + "\n",

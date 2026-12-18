@@ -35,27 +35,72 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Build the review-only release candidate
+      - uses: supabase/setup-cli@v1
+        with:
+          version: "2.98.2"
+      - name: Build the review-only release candidate and CLI migration
         run: |
           node tests/volunteerPlanningRelease.mjs "$RUNNER_TEMP/volunteer-release"
-          cp supabase/migrations/20261112180000_explicit_club_permission_guard.sql "$RUNNER_TEMP/volunteer-release/01_permission_prerequisite.sql"
+          # Only timestamps from committed migration filenames; no database access.
+          git ls-files 'supabase/migrations/*.sql' | sed -nE 's|^supabase/migrations/([0-9]{14})_.*\.sql$|\1|p' | sort -u > "$RUNNER_TEMP/volunteer-release/repository-migration-versions.txt"
+          test -s "$RUNNER_TEMP/volunteer-release/repository-migration-versions.txt"
+          echo "REPOSITORY_MIGRATION_VERSIONS:$(paste -sd, "$RUNNER_TEMP/volunteer-release/repository-migration-versions.txt")"
+          # Generate only in an unlinked temporary directory. Never run link/db push.
+          supabase --version
+          supabase migration new --help
+          mkdir -p "$RUNNER_TEMP/volunteer-official"
+          cd "$RUNNER_TEMP/volunteer-official"
+          supabase migration new volunteer_planning
+          migration="$(find supabase/migrations -maxdepth 1 -name '*_volunteer_planning.sql' -print)"
+          test -f "$migration"
+          name="$(basename "$migration")"
           cd "$RUNNER_TEMP/volunteer-release"
-          sha256sum 01_permission_prerequisite.sql >> SHA256SUMS
+          cp 02_install_candidate.sql "$name"
+          sha256sum "$name" repository-migration-versions.txt >> SHA256SUMS
           sha256sum -c SHA256SUMS
-      - name: Load production-shaped fixtures and explicit club permission guard
+          cmp 02_install_candidate.sql "$name"
+          echo "VOLUNTEER_INSTALL_SQL=$RUNNER_TEMP/volunteer-release/$name" >> "$GITHUB_ENV"
+      - name: Load production-shaped fixtures (including hosted default privileges)
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/network-user-admin-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-access-fixture.sql
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$RUNNER_TEMP/volunteer-release/01_permission_prerequisite.sql"
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-tournament-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-conflicts-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-notifications-fixture.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-fixture.sql
-      - name: Install the exact bundled candidate atomically
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-hosted-default-acls.sql
+      - name: Rehearse missing, altered and unsafe permission prerequisite
         run: |
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$RUNNER_TEMP/volunteer-release/02_install_candidate.sql"
+          set -euo pipefail
+          db=(psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres)
+          release="$RUNNER_TEMP/volunteer-release"
+          reject() {
+            if "${db[@]}" -f "$1" >"$RUNNER_TEMP/volunteer-guard-rejection.log" 2>&1; then
+              echo "Unsafe migration unexpectedly succeeded"
+              exit 1
+            fi
+            grep -F "$2" "$RUNNER_TEMP/volunteer-guard-rejection.log"
+            test "$("${db[@]}" -qAt -c "select to_regnamespace('volunteer_private') is null")" = t
+          }
+          reject "$VOLUNTEER_INSTALL_SQL" 'Missing explicit club permission guard'
+          "${db[@]}" -c "create function public.my_club_has_permission(target_club_id uuid,required_permission text) returns boolean language sql stable security definer set search_path='' as 'select true'"
+          reject "$release/01_permission_prerequisite.sql" 'Existing permission guard differs'
+          reject "$VOLUNTEER_INSTALL_SQL" 'Explicit club permission guard differs'
+          test "$("${db[@]}" -qAt -c "select prosrc from pg_proc where oid='public.my_club_has_permission(uuid,text)'::regprocedure")" = 'select true'
+          "${db[@]}" -c 'drop function public.my_club_has_permission(uuid,text)'
+          "${db[@]}" -f "$release/01_permission_prerequisite.sql"
+          "${db[@]}" -f "$release/01_permission_prerequisite.sql"
+          "${db[@]}" -c 'grant execute on function public.my_club_has_permission(uuid,text) to anon'
+          reject "$release/01_permission_prerequisite.sql" 'Existing permission guard differs'
+          reject "$VOLUNTEER_INSTALL_SQL" 'Explicit club permission guard differs'
+          "${db[@]}" -c 'revoke execute on function public.my_club_has_permission(uuid,text) from anon'
+          echo 'PASS: missing, forged, and unsafe ACL guards refused without creating the module'
+      - name: Install the exact CLI-named migration atomically
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$VOLUNTEER_INSTALL_SQL"
           test "$(psql -qAt -h localhost -U postgres -d postgres -c 'select enabled from volunteer_private.notice_control')" = f
           test "$(psql -qAt -h localhost -U postgres -d postgres -c 'select volunteer_private.run_due_volunteer_notices()')" = 0
+          test "$(psql -qAt -h localhost -U postgres -d postgres -c "select has_table_privilege('service_role','public.volunteer_notification_routes','select') and not has_table_privilege('service_role','public.volunteer_notification_routes','insert,update,delete,truncate')")" = t
           # Enable only the direct worker calls on this disposable CI database.
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -c 'update volunteer_private.notice_control set enabled=true where singleton'
       - name: Exercise all cases on the fully installed schema

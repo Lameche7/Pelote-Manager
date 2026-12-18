@@ -8,6 +8,16 @@ begin
     raise exception 'Missing explicit club permission guard';
   end if;
   if not exists (
+    select 1 from pg_proc p where p.oid=to_regprocedure('public.my_club_has_permission(uuid,text)')
+    and md5(p.prosrc)='05ba84d1878a0e0ec6252f8a49ebb7f7'
+    and p.prorettype='boolean'::regtype and p.prosecdef and p.provolatile='s'
+    and p.proconfig=array['search_path=""']
+    and has_function_privilege('authenticated',p.oid,'execute')
+    and not has_function_privilege('anon',p.oid,'execute')
+  ) then
+    raise exception 'Explicit club permission guard differs from the reviewed definition or rights';
+  end if;
+  if not exists (
     select 1 from pg_proc where oid=to_regprocedure('public.list_my_notifications_v2()')
     and md5(prosrc)='ddce4f105b18e433fce3b014d20ca1b7'
   ) then

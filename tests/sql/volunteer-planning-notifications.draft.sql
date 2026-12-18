@@ -31,7 +31,7 @@ revoke all on volunteer_private.notice_control from public,anon,authenticated,se
 -- Used by the server's existing web-push sender and the network notification RPC.
 create table public.volunteer_notification_routes(communication_id uuid primary key references public.club_communications(id) on delete cascade);
 alter table public.volunteer_notification_routes enable row level security;
-revoke all on public.volunteer_notification_routes from public,anon,authenticated;
+revoke all on public.volunteer_notification_routes from public,anon,authenticated,service_role;
 grant select on public.volunteer_notification_routes to service_role;
 create policy volunteer_notification_routes_dispatcher on public.volunteer_notification_routes for select to service_role using (true);
 

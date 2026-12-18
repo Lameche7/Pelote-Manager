@@ -88,7 +88,7 @@ assert.equal(hash(), registry.nextHash);
 assert.equal(enabled(), "t");
 assert.equal(
   query(
-    `select count(*) from unnest(array[${registry.signatures.map(q).join(",")}]) s(signature) where not has_function_privilege('authenticated',signature,'execute')`,
+    `select count(*) from unnest(array[${registry.signatures.map(q).join(",")}]) s(signature) where not has_function_privilege('authenticated',signature,'execute') or has_function_privilege('anon',signature,'execute') or has_function_privilege('service_role',signature,'execute')`,
   ),
   "0",
 );
@@ -140,7 +140,7 @@ for (let i = 0; i < 2; i++) {
   assert.equal(worker(), "0");
   assert.equal(
     query(
-      `select count(*) from unnest(array[${registry.signatures.map(q).join(",")}]) s(signature) where not has_function_privilege('authenticated',signature,'execute') or has_function_privilege('anon',signature,'execute')`,
+      `select count(*) from unnest(array[${registry.signatures.map(q).join(",")}]) s(signature) where not has_function_privilege('authenticated',signature,'execute') or has_function_privilege('anon',signature,'execute') or has_function_privilege('service_role',signature,'execute')`,
     ),
     "0",
   );

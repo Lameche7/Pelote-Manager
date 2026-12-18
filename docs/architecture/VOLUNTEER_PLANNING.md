@@ -344,16 +344,16 @@ transaction sur la base de recette avant les tests SQL et HTTP.
 2. Exécuter uniquement `00_preflight.sql` (catalogue, lecture seule) et
    examiner chaque anomalie. La lecture précédente a constaté l'absence de
    `public.my_club_has_permission(uuid,text)`. Le fichier
-   `01_permission_prerequisite.sql` est la migration existante
+   `01_permission_prerequisite.sql` encapsule la migration existante
    `20261112180000_explicit_club_permission_guard.sql`, non une nouvelle
    définition à imposer : réconcilier d'abord l'historique de migrations,
    comparer les permissions en place et appliquer cette dépendance séparément
    si l'absence est confirmée. Ne jamais marquer une migration appliquée par
    simple supposition. Refaire le précontrôle après correction.
-3. Après autorisation, créer la migration officielle avec la CLI Supabase
-   (`supabase migration new`), y intégrer exactement le SQL validé de
-   `02_install_candidate.sql`, vérifier le plan de migrations et déployer
-   avant le frontend. Le candidat refuse une base sans la garde explicite
+3. Après autorisation, intégrer à la PR de déploiement le fichier de
+   migration nommé par la CLI Supabase (`supabase migration new`) dans
+   l'artefact, identique au SQL validé de `02_install_candidate.sql`,
+   vérifier le plan de migrations et déployer avant le frontend. Le candidat refuse une base sans la garde explicite
    ou dont le corps du RPC historique de notifications a changé. La file
    de rappels est installée désactivée; aucune tâche cron n'est créée.
 4. Contrôler les droits de comptes de recette explicitement convenus,
@@ -392,3 +392,48 @@ de restauration et analyser les écritures intervenues depuis celui-ci avant
 de restaurer; ne pas supprimer automatiquement les tables ou les arbitrages
 officiels. Aucune opération ci-dessus n'est exécutée sur la production par
 la CI.
+
+### Réconciliation ciblée et durcissement avant activation
+
+Le 18 décembre 2026, la lecture du catalogue de la base métier a confirmé
+que le précontrôle ne détecte que la garde de permission explicite manquante.
+La migration `20261112180000` est également absente de l'historique :
+367 versions sont enregistrées, dont 111 postérieures. L'intégration
+Supabase indique toujours `MIGRATIONS_FAILED` pour la branche principale,
+alors que le projet est actif. Ni le schéma ni l'historique n'ont été modifiés.
+Ne pas lancer une remontée automatique de toutes les migrations manquantes,
+ni marquer cette version comme appliquée avant vérification effective.
+
+Le dossier de recette inclut désormais un wrapper transactionnel
+`01_permission_prerequisite.sql` de la migration canonique existante.
+Il ne peut pas écraser une définition différente ou un droit anonyme
+inattendu. Le candidat d'installation contrôle non seulement l'existence
+de la fonction, mais aussi l'empreinte de son corps, son type de retour,
+son caractère stable, l'exécution en tant que propriétaire, son chemin de
+recherche vide et ses droits d'exécution. La CI teste le refus sans
+création du module lorsque la garde manque, a été falsifiée ou est
+exécutable par un rôle anonyme, puis l'installation idempotente de la
+définition canonique. Le wrapper n'enregistre aucune migration.
+
+Le catalogue hébergé confirme aussi des ACL par défaut en schéma public
+sur les tables et les fonctions. La recette les reproduit avant
+l'installation, retire l'exécution des RPC bénévoles au rôle
+`service_role` et borne son accès à la table de routage à la lecture
+seulement. Ce rôle conserve ses droits historiques sur la boîte à
+notifications existante. Les RPC bénévoles restent réservés aux rôles
+authentifiés et aux contrôles métier internes.
+
+Enfin, la CLI Supabase à version fixée crée le nom du fichier de migration
+dans un répertoire temporaire non lié. Le contenu est exactement celui
+de `02_install_candidate.sql`, vérifié octet par octet et par somme SHA-256,
+puis ce fichier nommé par la CLI est réellement installé sur PostgreSQL
+jetable. Il n'est PAS ajouté au répertoire de migrations du dépôt.
+L'artefact contient aussi l'inventaire des versions Git pour comparer
+les historiques, sans récupération de données applicatives.
+
+Après accord explicite de mise en service : refaire le rapprochement
+des historiques, appliquer uniquement la dépendance manquante selon
+la procédure approuvée, confirmer sa définition avant toute régularisation
+de l'historique, refaire le précontrôle, puis intégrer le fichier nommé par
+la CLI dans une PR de déploiement. Aucun `link`, `db push`,
+`migration repair` ni déploiement Vercel n'est lancé par cette CI.

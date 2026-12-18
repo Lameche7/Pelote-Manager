@@ -163,6 +163,16 @@ with required_columns(schema_name,table_name,column_name,type_name) as (
   select 'function', signature, 'Missing prerequisite (check migrations)' from required_functions
   where to_regprocedure(signature) is null
   union all
+  select 'permission guard', 'public.my_club_has_permission(uuid,text)', 'Implementation or grants differ from reviewed prerequisite'
+  from pg_proc p where p.oid=to_regprocedure('public.my_club_has_permission(uuid,text)')
+    and not coalesce((
+      md5(p.prosrc)='05ba84d1878a0e0ec6252f8a49ebb7f7'
+      and p.prorettype='boolean'::regtype and p.prosecdef and p.provolatile='s'
+      and p.proconfig=array['search_path=""']
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute')
+    ),false)
+  union all
   select 'notification routing', 'public.list_my_notifications_v2()', 'Existing implementation changed; review and rebase the route patch'
   from pg_proc where oid=to_regprocedure('public.list_my_notifications_v2()')
     and md5(prosrc)<>'ddce4f105b18e433fce3b014d20ca1b7'
