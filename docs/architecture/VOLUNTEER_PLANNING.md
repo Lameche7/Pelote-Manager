@@ -259,3 +259,26 @@ ne sont pas déclenchés. Il reste à faire une recette sur un vrai
 environnement isolé Supabase avant toute mise en service. L'ancien projet
 de test est inactif ; ne pas le réactiver ni créer une branche facturée
 sans accord préalable.
+
+### Scénario de charge fonctionnelle
+
+La CI clone la base jetable dans `volunteer_scenario` et crée un tournoi
+synthétique de 324 parties : douze soirées, trois terrains, neuf créneaux
+de trente minutes par terrain et par soirée. Soixante-quinze comptes
+désignés et un compte non désigné sont fictifs. Chaque permanence requiert
+trois arbitres, une personne au bar, une en cuisine et une à l'accueil.
+
+Le scénario JavaScript charge le JSON des vrais RPC avec le rôle
+`authenticated`, ouvre la campagne de 72 h, saisit les réponses de chaque
+compte, clôture la campagne, enregistre quatre équipes manuelles,
+puis appelle exactement le moteur de génération et de rotation de
+l'interface pour obtenir les huit équipes restantes. Il vérifie la
+conservation des équipes manuelles, les réponses négatives/absentes,
+un conflit avec une partie sportive, la publication serveur des douze
+permanences, les missions personnelles, les avis et les droits interclubs.
+
+Le pont d'arbitrage prévisualise puis affecte les 324 créneaux officiels ;
+le test contrôle l'absence de double affectation simultanée, l'intégrité
+du calendrier et l'instantané imprimable. Ce scénario n'appelle ni le
+webhook réel ni Supabase : le résolveur reste une fixture contractuelle,
+et une recette sur une véritable branche Supabase est encore requise.

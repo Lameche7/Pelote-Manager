@@ -6,6 +6,7 @@ on:
       - "tests/sql/volunteer-planning*"
       - "src/features/volunteers/**"
       - "tests/volunteerPrint*"
+      - "tests/volunteerPlanningScenario.mjs"
       - ".github/workflows/volunteers-security.yml"
 permissions:
   contents: read
@@ -52,6 +53,16 @@ jobs:
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-refereeing-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-print-cases.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/volunteer-planning-legacy-routes-cases.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Rehearse 324 matches and 12 mixed teams through actual RPCs
+        env:
+          VOLUNTEER_SCENARIO_TEST: "1"
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -c 'CREATE DATABASE volunteer_scenario TEMPLATE postgres'
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d volunteer_scenario -f tests/sql/volunteer-planning-scale-fixture.sql
+          node tests/volunteerPlanningScenario.mjs
   print-render:
     runs-on: ubuntu-latest
     steps:
