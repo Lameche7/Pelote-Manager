@@ -142,7 +142,8 @@ function VolunteerManager({
       candidate.id === grant.profileId,
   );
   const active = data.grants.filter((item) => item.active);
-  const distinctVolunteers = new Set(active.map((item) => item.profile_id)).size;
+  const distinctVolunteers = new Set(active.map((item) => item.profile_id))
+    .size;
   const plural = distinctVolunteers === 1 ? "" : "s";
   return (
     <section
@@ -194,7 +195,9 @@ function VolunteerManager({
                   required
                   maxLength={254}
                   value={grant.email}
-                  onChange={(e) => setGrant({ ...grant, email: e.target.value })}
+                  onChange={(e) =>
+                    setGrant({ ...grant, email: e.target.value })
+                  }
                 />
               </label>
             )}
@@ -202,7 +205,9 @@ function VolunteerManager({
               Habilitation
               <select
                 value={grant.eventId}
-                onChange={(e) => setGrant({ ...grant, eventId: e.target.value })}
+                onChange={(e) =>
+                  setGrant({ ...grant, eventId: e.target.value })
+                }
               >
                 <option value="">Permanente — club</option>
                 {data.events
@@ -289,7 +294,9 @@ function VolunteerManager({
               Créer la manifestation
             </button>
           </fieldset>
-          <p>Les habilitations temporaires expirent à la fin de la manifestation.</p>
+          <p>
+            Les habilitations temporaires expirent à la fin de la manifestation.
+          </p>
         </form>
       </div>
       <section className="volunteer-card">
@@ -301,10 +308,13 @@ function VolunteerManager({
               <div>
                 <strong>{item.name}</strong>
                 <p>
-                  {item.event_title ?? "Permanente"} · {item.active ? "Active" : "Inactive"}
+                  {item.event_title ?? "Permanente"} ·{" "}
+                  {item.active ? "Active" : "Inactive"}
                 </p>
                 <div className="volunteer-tags">
-                  {item.posts.map((post) => <span key={post}>{post}</span>)}
+                  {item.posts.map((post) => (
+                    <span key={post}>{post}</span>
+                  ))}
                 </div>
               </div>
               {item.active && (
@@ -313,7 +323,11 @@ function VolunteerManager({
                   className="button button--small button--ghost"
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm(`Retirer cette habilitation à ${item.name} ?`)) {
+                    if (
+                      window.confirm(
+                        `Retirer cette habilitation à ${item.name} ?`,
+                      )
+                    ) {
                       void save(
                         () => volunteerService.revoke(clubId, item.id),
                         "Habilitation retirée.",
