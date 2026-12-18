@@ -46,7 +46,9 @@ export function MyMissionsPage() {
             </article>
           ))}
         </div>
-        {user?.id && <MyVolunteerAvailability key={user.id} actorId={user.id} />}
+        {user?.id && (
+          <MyVolunteerAvailability key={user.id} actorId={user.id} />
+        )}
         <h2>Créneaux attribués</h2>
         {missions.isFetching ? (
           <p role="status">Chargement de vos missions…</p>
@@ -57,6 +59,8 @@ export function MyMissionsPage() {
             {missions.data.map((mission) => (
               <article key={mission.id} className="volunteer-card">
                 <h3>{mission.post}</h3>
+                {mission.team_name && <p>{mission.team_name}</p>}
+                {mission.needs_review && <p role="alert" className="volunteer-missing">Mission à vérifier : le planning ou vos disponibilités ont changé. Contactez l’organisateur.</p>}
                 <p>
                   {mission.club_name} · {mission.event_title}
                 </p>

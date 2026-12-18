@@ -14,6 +14,8 @@ export type Mission = {
   id: string;
   club_name: string;
   event_title: string;
+  team_name?: string | null;
+  needs_review?: boolean;
   post: string;
   starts_at: string;
   ends_at: string;

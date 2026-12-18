@@ -97,6 +97,7 @@ create function volunteer_private.remove_assignment(target_club_id uuid,target_s
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   perform volunteer_private.require_admin(target_club_id);
+  if exists(select 1 from volunteer_private.shifts s join volunteer_private.events e on e.club_id=s.club_id and e.id=s.event_id where s.club_id=target_club_id and s.id=target_shift_id and e.tournament_id is not null) then raise exception 'Modifiez le brouillon puis republiez le tournoi' using errcode='22023'; end if;
   if target_profile_id is null then raise exception 'Compte requis' using errcode='22023'; end if;
   perform pg_advisory_xact_lock(hashtextextended(target_profile_id::text, 717));
   update volunteer_private.assignments set revoked_at=coalesce(revoked_at,now())
@@ -109,6 +110,7 @@ create function volunteer_private.cancel_shift(target_club_id uuid,target_shift_
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   perform volunteer_private.require_admin(target_club_id);
+  if exists(select 1 from volunteer_private.shifts s join volunteer_private.events e on e.club_id=s.club_id and e.id=s.event_id where s.club_id=target_club_id and s.id=target_shift_id and e.tournament_id is not null) then raise exception 'Modifiez le brouillon puis republiez le tournoi' using errcode='22023'; end if;
   update volunteer_private.shifts set cancelled_at=coalesce(cancelled_at,now()) where club_id=target_club_id and id=target_shift_id;
   if not found then raise exception 'Créneau non autorisé' using errcode='42501'; end if;
 end;

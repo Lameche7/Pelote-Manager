@@ -86,3 +86,30 @@ preuve d'optimalité globale. Les permanences non couvertes restent à traiter.
 Les réponses sont privées, liées au compte, à l'intervalle exact et à la version
 d'habilitation ; l'administration voit les compteurs. Aucune notification, aucun
 contrôle des matches/arbitrages officiels et aucune publication de missions à ce stade.
+
+## Conflits sportifs et publication (draft)
+
+Les réponses positives restent enregistrées comme telles, mais sont écartées
+lorsque la permanence chevauche un match de tournoi réellement publié, un
+championnat lié à l'identité sportive (date seule : journée entière), un arbitrage
+rattaché à un match encore présent au calendrier ou une autre mission active.
+Un compte n'est pas assimilé à un joueur uniquement parce qu'il a inscrit une
+équipe. Les conflits inter-clubs ne sont exposés à l'administrateur que sous forme
+de catégorie, jamais de noms d'adversaires, de clubs ou de détails du match.
+Les postes bénévoles « Arbitrage » restent des missions de présence, sans
+écriture dans le registre des arbitres officiels.
+
+La publication exige la clôture de la campagne, un brouillon enregistré de même
+révision, une équipe complète par permanence à venir, toutes ses disponibilités
+confirmées, ses habilitations actuelles et aucun conflit détecté. Le serveur
+revalide le calendrier exact et verrouille les affectations par compte ; en cas
+d'échec aucune ancienne mission n'est supprimée. Les publications successives
+remplacent uniquement les missions futures du même tournoi. Les API manuelles
+des manifestations indépendantes ne peuvent pas modifier les missions publiées
+d'un tournoi. Un changement ultérieur de partie, horaire ou disponibilité signale
+la mission « à vérifier » sans la déplacer implicitement. Les joueurs voient leur
+équipe et uniquement leurs missions. La publication ne modifie aucun match ni
+arbitrage officiel. Les notifications restent hors de ce lot ; la détection des
+modifications se fait à la lecture, sans réservation atomique dans les modules
+sportifs qui peuvent toujours changer après publication. Une validation sur le
+schéma réel hors production et une revue de performance restent indispensables.

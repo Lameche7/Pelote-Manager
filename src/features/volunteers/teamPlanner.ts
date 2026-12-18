@@ -141,16 +141,19 @@ export type AvailabilityResponse = {
   starts_at: string;
   ends_at: string;
   available: boolean;
+  conflicts?: ("tournament" | "championship" | "refereeing" | "volunteer")[];
 };
 
-export function sessionKey(session: Pick<TournamentSession, "starts_at" | "ends_at">) {
+export function sessionKey(
+  session: Pick<TournamentSession, "starts_at" | "ends_at">,
+) {
   return `${Date.parse(session.starts_at)}:${Date.parse(session.ends_at)}`;
 }
 
 function confirmedAvailability(responses: AvailabilityResponse[]) {
   const available = new Map<string, Set<string>>();
   for (const response of responses) {
-    if (!response.available) continue;
+    if (!response.available || response.conflicts?.length) continue;
     const key = sessionKey(response);
     const people = available.get(key) ?? new Set<string>();
     people.add(response.profile_id);
@@ -176,28 +179,80 @@ export function previewAvailableRotation(
     candidate.posts.forEach((post) => posts.add(normalized(post)));
     roles.set(candidate.profileId, posts);
   }
-  const validTeams = teams.filter((team) => team.members.length && !missingNeeds(team, needs).length && new Set(team.members.map((m) => m.profileId)).size === team.members.length && team.members.every((m) => roles.get(m.profileId)?.has(normalized(m.post))));
+  const validTeams = teams.filter(
+    (team) =>
+      team.members.length &&
+      !missingNeeds(team, needs).length &&
+      new Set(team.members.map((m) => m.profileId)).size ===
+        team.members.length &&
+      team.members.every((m) =>
+        roles.get(m.profileId)?.has(normalized(m.post)),
+      ),
+  );
   const load = new Map<string, number>();
   const personLoad = new Map<string, number>();
   const bookings = new Map<string, TournamentSession[]>();
-  const chronological = [...sessions].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+  const chronological = [...sessions].sort(
+    (a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at),
+  );
   // Place the least flexible sessions first, then return the calendar order.
-  const options = chronological.map((session) => ({ session, choices: validTeams.filter((team) => team.members.every((m) => available.get(sessionKey(session))?.has(m.profileId))) }));
-  options.sort((a, b) => a.choices.length - b.choices.length || Date.parse(a.session.starts_at) - Date.parse(b.session.starts_at));
+  const options = chronological.map((session) => ({
+    session,
+    choices: validTeams.filter((team) =>
+      team.members.every((m) =>
+        available.get(sessionKey(session))?.has(m.profileId),
+      ),
+    ),
+  }));
+  options.sort(
+    (a, b) =>
+      a.choices.length - b.choices.length ||
+      Date.parse(a.session.starts_at) - Date.parse(b.session.starts_at),
+  );
   const planned = new Map<string, VolunteerTeam>();
   for (const { session, choices } of options) {
-    const availableTeams = choices.filter((team) => team.members.every((m) => !(bookings.get(m.profileId) ?? []).some((other) => Date.parse(other.starts_at) < Date.parse(session.ends_at) && Date.parse(other.ends_at) > Date.parse(session.starts_at))));
-    availableTeams.sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.members.reduce((sum,m) => sum + (personLoad.get(m.profileId) ?? 0),0) - b.members.reduce((sum,m) => sum + (personLoad.get(m.profileId) ?? 0),0) || a.id.localeCompare(b.id));
+    const availableTeams = choices.filter((team) =>
+      team.members.every(
+        (m) =>
+          !(bookings.get(m.profileId) ?? []).some(
+            (other) =>
+              Date.parse(other.starts_at) < Date.parse(session.ends_at) &&
+              Date.parse(other.ends_at) > Date.parse(session.starts_at),
+          ),
+      ),
+    );
+    availableTeams.sort(
+      (a, b) =>
+        (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) ||
+        a.members.reduce(
+          (sum, m) => sum + (personLoad.get(m.profileId) ?? 0),
+          0,
+        ) -
+          b.members.reduce(
+            (sum, m) => sum + (personLoad.get(m.profileId) ?? 0),
+            0,
+          ) ||
+        a.id.localeCompare(b.id),
+    );
     const team = availableTeams[0];
     if (!team) continue;
     planned.set(sessionKey(session), team);
     load.set(team.id, (load.get(team.id) ?? 0) + 1);
     for (const member of team.members) {
-      personLoad.set(member.profileId, (personLoad.get(member.profileId) ?? 0) + 1);
-      bookings.set(member.profileId, [...(bookings.get(member.profileId) ?? []), session]);
+      personLoad.set(
+        member.profileId,
+        (personLoad.get(member.profileId) ?? 0) + 1,
+      );
+      bookings.set(member.profileId, [
+        ...(bookings.get(member.profileId) ?? []),
+        session,
+      ]);
     }
   }
-  return chronological.map((session) => ({ ...session, team: planned.get(sessionKey(session)) ?? null }));
+  return chronological.map((session) => ({
+    ...session,
+    team: planned.get(sessionKey(session)) ?? null,
+  }));
 }
 
 export function completeAvailableTeams(
@@ -207,26 +262,65 @@ export function completeAvailableTeams(
   responses: AvailabilityResponse[],
 ): VolunteerTeam[] {
   const manual = draft.teams.filter((team) => team.manual);
-  if (!Number.isInteger(draft.targetCount) || draft.targetCount < manual.length || draft.targetCount > 100 || draft.targetCount < 1) throw new Error("Nombre d’équipes incompatible avec les équipes manuelles.");
+  if (
+    !Number.isInteger(draft.targetCount) ||
+    draft.targetCount < manual.length ||
+    draft.targetCount > 100 ||
+    draft.targetCount < 1
+  )
+    throw new Error(
+      "Nombre d’équipes incompatible avec les équipes manuelles.",
+    );
   const teams = [...manual];
   const available = confirmedAvailability(responses);
   while (teams.length < draft.targetCount) {
-    const rotation = previewAvailableRotation(sessions, teams, draft.needs, candidates, responses);
+    const rotation = previewAvailableRotation(
+      sessions,
+      teams,
+      draft.needs,
+      candidates,
+      responses,
+    );
     const uncovered = rotation.filter((session) => !session.team);
     const windows = uncovered.length ? uncovered : rotation;
     // Build a team from each narrowest confirmed pool in turn, retaining the
     // strongest coverage; already-manual teams are never altered.
-    const pools = windows.map((session) => ({ session, people: candidates.filter((candidate) => available.get(sessionKey(session))?.has(candidate.profileId)) })).sort((a,b) => a.people.length - b.people.length);
+    const pools = windows
+      .map((session) => ({
+        session,
+        people: candidates.filter((candidate) =>
+          available.get(sessionKey(session))?.has(candidate.profileId),
+        ),
+      }))
+      .sort((a, b) => a.people.length - b.people.length);
     let best: VolunteerTeam | undefined;
     let bestScore = -1;
     for (const { people } of pools) {
-      const proposal = completeTeams({ ...draft, targetCount: teams.length + 1, teams: teams.map((team) => ({ ...team, manual: true })) }, people).at(-1);
+      const proposal = completeTeams(
+        {
+          ...draft,
+          targetCount: teams.length + 1,
+          teams: teams.map((team) => ({ ...team, manual: true })),
+        },
+        people,
+      ).at(-1);
       if (!proposal) continue;
       const count = proposal.members.length;
-      if (count > bestScore) { best = proposal; bestScore = count; }
+      if (count > bestScore) {
+        best = proposal;
+        bestScore = count;
+      }
       if (!missingNeeds(proposal, draft.needs).length) break;
     }
-    if (!best) best = completeTeams({ ...draft, targetCount: teams.length + 1, teams: teams.map((team) => ({ ...team, manual: true })) }, []).at(-1);
+    if (!best)
+      best = completeTeams(
+        {
+          ...draft,
+          targetCount: teams.length + 1,
+          teams: teams.map((team) => ({ ...team, manual: true })),
+        },
+        [],
+      ).at(-1);
     if (!best) break;
     teams.push(best);
   }

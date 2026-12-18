@@ -97,17 +97,72 @@ test("une personne polyvalente peut être déplacée vers un autre poste sans sa
 });
 
 test("la génération mixte avec disponibilités conserve le manuel et ne retient que les personnes confirmées", async () => {
+  const { completeAvailableTeams, previewAvailableRotation } =
+    await import("../.test-dist/src/features/volunteers/teamPlanner.js");
+  const s1 = {
+    starts_at: "2027-01-03T18:00:00Z",
+    ends_at: "2027-01-03T20:00:00Z",
+    match_count: 2,
+  };
+  const s2 = {
+    starts_at: "2027-01-04T18:00:00Z",
+    ends_at: "2027-01-04T20:00:00Z",
+    match_count: 2,
+  };
+  const locked = {
+    id: "manual",
+    name: "Manuelle",
+    manual: true,
+    members: [{ profileId: "a", post: "Bar" }],
+  };
+  const volunteers = [
+    { profileId: "a", posts: ["Bar"] },
+    { profileId: "b", posts: ["Bar"] },
+    { profileId: "c", posts: ["Bar"] },
+  ];
+  const responses = [
+    { ...s1, profile_id: "a", available: true },
+    { ...s2, profile_id: "b", available: true },
+    { ...s2, profile_id: "c", available: false },
+  ];
+  const needs = [{ post: "Bar", count: 1 }];
+  const teams = completeAvailableTeams(
+    { targetCount: 2, needs, teams: [locked] },
+    volunteers,
+    [s1, s2],
+    responses,
+  );
+  assert.deepEqual(teams[0], locked);
+  assert.deepEqual(teams[1].members, [{ profileId: "b", post: "Bar" }]);
+  assert.deepEqual(
+    previewAvailableRotation([s1, s2], teams, needs, volunteers, responses).map(
+      (s) => s.team?.id,
+    ),
+    [locked.id, teams[1].id],
+  );
+  assert.equal(
+    previewAvailableRotation([s1], teams, needs, volunteers, [])[0].team,
+    null,
+  );
+  assert.equal(
+    previewAvailableRotation(
+      [{ ...s1, ends_at: "2027-01-03T20:30:00Z" }],
+      teams,
+      needs,
+      volunteers,
+      responses,
+    )[0].team,
+    null,
+  );
+});
+
+test("une disponibilité positive en conflit sportif ne devient jamais une mission", async () => {
   const { completeAvailableTeams, previewAvailableRotation } = await import("../.test-dist/src/features/volunteers/teamPlanner.js");
-  const s1={starts_at:"2027-01-03T18:00:00Z",ends_at:"2027-01-03T20:00:00Z",match_count:2};
-  const s2={starts_at:"2027-01-04T18:00:00Z",ends_at:"2027-01-04T20:00:00Z",match_count:2};
-  const locked={id:"manual",name:"Manuelle",manual:true,members:[{profileId:"a",post:"Bar"}]};
-  const volunteers=[{profileId:"a",posts:["Bar"]},{profileId:"b",posts:["Bar"]},{profileId:"c",posts:["Bar"]}];
-  const responses=[{...s1,profile_id:"a",available:true},{...s2,profile_id:"b",available:true},{...s2,profile_id:"c",available:false}];
+  const session={starts_at:"2027-01-03T18:00:00Z",ends_at:"2027-01-03T20:00:00Z",match_count:1};
   const needs=[{post:"Bar",count:1}];
-  const teams=completeAvailableTeams({targetCount:2,needs,teams:[locked]},volunteers,[s1,s2],responses);
-  assert.deepEqual(teams[0],locked);
-  assert.deepEqual(teams[1].members,[{profileId:"b",post:"Bar"}]);
-  assert.deepEqual(previewAvailableRotation([s1,s2],teams,needs,volunteers,responses).map((s)=>s.team?.id),[locked.id,teams[1].id]);
-  assert.equal(previewAvailableRotation([s1],teams,needs,volunteers,[])[0].team,null);
-  assert.equal(previewAvailableRotation([{...s1,ends_at:"2027-01-03T20:30:00Z"}],teams,needs,volunteers,responses)[0].team,null);
+  const candidates=[{profileId:"a",posts:["Bar"]},{profileId:"b",posts:["Bar"]}];
+  const responses=[{...session,profile_id:"a",available:true,conflicts:["tournament"]},{...session,profile_id:"b",available:true,conflicts:[]}];
+  const teams=completeAvailableTeams({targetCount:1,needs,teams:[]},candidates,[session],responses);
+  assert.deepEqual(teams[0].members,[{profileId:"b",post:"Bar"}]);
+  assert.equal(previewAvailableRotation([session],teams,needs,candidates,[{...responses[1],conflicts:["refereeing"]}])[0].team,null);
 });
