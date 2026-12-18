@@ -1,0 +1,38 @@
+# Bénévoles et planning des missions
+
+Premier lot : désignation de comptes existants par un administrateur du club,
+postes personnalisables, habilitation permanente ou temporaire liée à une
+manifestation (avec ou sans tournoi). L'accès personnel est vérifié par compte
+et non par statut de licence. Aucun rôle sportif ou administratif n'est changé.
+Les administrateurs dotés de `settings.manage` pour le club cible peuvent gérer
+les habilitations. L'accès super-admin inter-clubs reste hors périmètre de ce lot.
+
+Un compte local est recherchable par nom ou adresse. Pour un compte extérieur,
+l'administrateur doit connaître son adresse de connexion confirmée : la recherche
+par adresse exacte ne fournit aucun annuaire global. L'habilitation s'applique
+uniquement au club et, lorsqu'elle est temporaire, à la manifestation sélectionnée.
+La validité inclut le dernier jour au fuseau Europe/Paris. Le retrait conserve
+une trace minimale et retire l'accès ; un compte avec une autre habilitation
+active conserve naturellement l'espace personnel. Aucune actualisation périodique.
+
+## État de la livraison
+
+- Interface administration et entrée conditionnelle « Mes missions ».
+- SQL expérimental dans `tests/sql/volunteer-access.draft.sql`, aucun changement de
+  base de production. Les requêtes serveur contrôlent l'acteur et le club cible.
+- Les tests CI SQL utilisent une PostgreSQL jetable, avec deux clubs et des acteurs
+  différents. Vérifier la feuille de route et le contrat du schéma réel avant de
+  convertir le SQL en migration officielle avec le CLI Supabase ; installation
+  et revue de sécurité avant activation du frontend. Ne pas fusionner au stade draft.
+- La page personnelle montre les habilitations, pas encore les missions planifiées.
+
+## Lots suivants
+
+1. Créneaux par manifestation et poste, dates/heures, effectif nécessaire, tableau
+   de couverture ; affectation manuelle selon les habilitations effectives au
+   moment du créneau. Revalidation serveur lors de chaque affectation/lecture.
+2. Disponibilités des bénévoles, conflit de créneaux, détection des parties et
+   arbitrages existants ; aucune duplication des affectations d'arbitre existantes.
+3. Proposition automatique, échanges de missions, rappel des missions et
+   publication ciblée ; export et impression. Intégrer le mode super-admin avec
+   périmètre explicite et bail valide, sans assouplir les protections historiques.

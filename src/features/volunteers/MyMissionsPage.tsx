@@ -1,0 +1,40 @@
+import { Navigate } from "react-router-dom";
+import { UserSpaceShell } from "@/features/user-space/components/UserSpaceShell";
+import { ROUTES } from "@/shared/config";
+import { useVolunteerAccess } from "./useVolunteerAccess";
+import "./volunteers.css";
+
+export function MyMissionsPage() {
+  const { access, canAccess, loading, error } = useVolunteerAccess();
+  if (loading) return <p role="status">Vérification de vos habilitations…</p>;
+  if (error) return <p role="alert">Accès aux missions indisponible.</p>;
+  if (!canAccess) return <Navigate to={ROUTES.forbidden} replace />;
+  return (
+    <UserSpaceShell>
+      <section className="simple-page volunteer-page">
+        <h1>Mes missions</h1>
+        <p>Vos habilitations bénévoles actives.</p>
+        <div className="volunteer-grid">
+          {access.map((grant) => (
+            <article key={grant.id} className="volunteer-card">
+              <h2>{grant.club_name}</h2>
+              <p>{grant.event_title ?? "Bénévole permanent"}</p>
+              {grant.ends_on && (
+                <p>Jusqu’au {grant.ends_on.split("-").reverse().join("/")}</p>
+              )}
+              <div className="volunteer-tags">
+                {grant.posts.map((post) => (
+                  <span key={post}>{post}</span>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+        <p className="volunteer-empty">
+          Le planning des missions sera disponible après sa configuration par
+          votre club.
+        </p>
+      </section>
+    </UserSpaceShell>
+  );
+}

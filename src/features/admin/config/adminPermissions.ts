@@ -133,6 +133,11 @@ export const adminNavigation = [
     permission: ADMIN_PERMISSIONS.members,
   },
   {
+    label: "Bénévoles",
+    to: ROUTES.adminVolunteers,
+    permission: ADMIN_PERMISSIONS.settings,
+  },
+  {
     label: "Évènements",
     to: ROUTES.adminEvents,
     permission: ADMIN_PERMISSIONS.events,
