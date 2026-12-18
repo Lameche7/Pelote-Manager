@@ -29,21 +29,41 @@ const nextHash = sha(route.match(/as \$\$([\s\S]*?)\$\$;/i)[1], "md5");
 const legacy = sql("volunteer-planning-notifications-fixture.sql").match(
   /CREATE OR REPLACE FUNCTION public\.list_my_notifications_v2\(\)[\s\S]*?\$function\$;/,
 )[0];
-assert.equal(sha(legacy.match(/AS \$function\$([\s\S]*?)\$function\$;/)[1], "md5"), baseHash);
-const legacyDefinition = legacy.replace("priority communication_priority,", "priority public.communication_priority,");
-const newDefinition = route.slice(0, route.indexOf("revoke all on function public.list_my_notifications_v2()")).trim();
+assert.equal(
+  sha(legacy.match(/AS \$function\$([\s\S]*?)\$function\$;/)[1], "md5"),
+  baseHash,
+);
+const legacyDefinition = legacy.replace(
+  "priority communication_priority,",
+  "priority public.communication_priority,",
+);
+const newDefinition = route
+  .slice(
+    0,
+    route.indexOf("revoke all on function public.list_my_notifications_v2()"),
+  )
+  .trim();
 const signatures = new Set();
 for (const part of parts.values()) {
-  for (const grant of part.matchAll(/^grant execute on function (.+?) to authenticated;$/gim)) {
-    for (const match of grant[1].matchAll(/(?:public|volunteer_private)\.[a-z_]+\([a-z0-9_,\[\] ]*\)/g)) {
-      if (match[0] !== "public.list_my_notifications_v2()") signatures.add(match[0]);
+  for (const grant of part.matchAll(
+    /^grant execute on function (.+?) to authenticated;$/gim,
+  )) {
+    for (const match of grant[1].matchAll(
+      /(?:public|volunteer_private)\.[a-z_]+\([a-z0-9_,\[\] ]*\)/g,
+    )) {
+      if (match[0] !== "public.list_my_notifications_v2()")
+        signatures.add(match[0]);
     }
   }
 }
 const publicRpcs = [...signatures].filter((s) => s.startsWith("public."));
 const preflight = sql("volunteer-planning-preflight.sql");
 assert.equal(publicRpcs.length, 32);
-assert.ok(publicRpcs.every((s) => preflight.includes("'" + s.split("(")[0].split(".")[1] + "'")));
+assert.ok(
+  publicRpcs.every((s) =>
+    preflight.includes("'" + s.split("(")[0].split(".")[1] + "'"),
+  ),
+);
 const acl = [...signatures].sort().join(",\n  ");
 const guard = `do $$
 begin
@@ -109,9 +129,21 @@ const files = {
   "03_pause_preserve_data.sql": pause,
   "04_resume_without_notices.sql": resume,
   "05_enable_notices_OPTIONAL.sql": enable,
-  "module-rpcs.json": JSON.stringify({ publicRpcs, signatures: [...signatures].sort(), baseHash, nextHash }, null, 2) + "\n",
+  "module-rpcs.json":
+    JSON.stringify(
+      { publicRpcs, signatures: [...signatures].sort(), baseHash, nextHash },
+      null,
+      2,
+    ) + "\n",
 };
 for (const [file, body] of Object.entries(files))
   writeFileSync(resolve(dest, file), body);
-writeFileSync(resolve(dest, "SHA256SUMS"), Object.entries(files).map(([name, body]) => `${sha(body)}  ${name}`).join("\n") + "\n");
-console.log(`Review-only bundle: ${parts.size} drafts, ${publicRpcs.length} public RPCs, ${signatures.size} explicit grants; cron activation separate.`);
+writeFileSync(
+  resolve(dest, "SHA256SUMS"),
+  Object.entries(files)
+    .map(([name, body]) => `${sha(body)}  ${name}`)
+    .join("\n") + "\n",
+);
+console.log(
+  `Review-only bundle: ${parts.size} drafts, ${publicRpcs.length} public RPCs, ${signatures.size} explicit grants; cron activation separate.`,
+);
