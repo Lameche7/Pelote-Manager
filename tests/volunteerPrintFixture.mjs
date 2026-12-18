@@ -6,13 +6,9 @@ const shifts = Array.from({ length: 10 }, (_, i) => {
   const day = i < 5 ? "05" : "06";
   return {
     id: String(i),
-    post: [
-      "Arbitrage",
-      "Bar / buvette",
-      "Cuisine",
-      "Accueil",
-      "Installation",
-    ][i % 5],
+    post: ["Arbitrage", "Bar / buvette", "Cuisine", "Accueil", "Installation"][
+      i % 5
+    ],
     starts_at: `2027-06-${day}T08:00:00Z`,
     ends_at: `2027-06-${day}T11:00:00Z`,
     team_name: i < 5 ? "Équipe A" : "Équipe B",

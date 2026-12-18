@@ -72,7 +72,7 @@ jobs:
           browser="$(command -v google-chrome || command -v chromium)"
           "$browser" --headless --no-sandbox --disable-gpu --no-pdf-header-footer --print-to-pdf="$RUNNER_TEMP/volunteer-print.pdf" "file://$RUNNER_TEMP/volunteer-print.html"
           test "$(head -c 5 "$RUNNER_TEMP/volunteer-print.pdf")" = "%PDF-"
-          if ! command -v pdfinfo >/dev/null || ! command -v pdftotext >/dev/null || ! command -v pdftoppm >/dev/null; then
+          if ! command -v pdfinfo >/dev/null || ! command -v pdftotext >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends poppler-utils
           fi
@@ -86,7 +86,11 @@ jobs:
             echo "Print toolbar leaked into PDF"
             exit 1
           fi
-          pdftoppm -f 1 -l 1 -singlefile -scale-to 900 -jpeg -jpegopt quality=65 "$RUNNER_TEMP/volunteer-print.pdf" "$RUNNER_TEMP/volunteer-print-preview"
-          echo "::group::Synthetic print preview (JPEG)"
-          echo "VOLUNTEER_PRINT_PREVIEW:$(base64 -w 0 "$RUNNER_TEMP/volunteer-print-preview.jpg")"
-          echo "::endgroup::"
+          pdfinfo "$RUNNER_TEMP/volunteer-print.pdf" | awk '/^Page size:/ { if ($3>840 && $3<843 && $5>593 && $5<597) good=1 } END { exit !good }'
+          pdftotext -f 2 -l 2 "$RUNNER_TEMP/volunteer-print.pdf" "$RUNNER_TEMP/volunteer-print-day2.txt"
+          grep -q "Club de démonstration" "$RUNNER_TEMP/volunteer-print-day2.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volunteer-print-demo
+          path: ${{ runner.temp }}/volunteer-print.pdf
+          retention-days: 7
