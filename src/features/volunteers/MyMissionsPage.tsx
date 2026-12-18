@@ -60,7 +60,12 @@ export function MyMissionsPage() {
               <article key={mission.id} className="volunteer-card">
                 <h3>{mission.post}</h3>
                 {mission.team_name && <p>{mission.team_name}</p>}
-                {mission.needs_review && <p role="alert" className="volunteer-missing">Mission à vérifier : le planning ou vos disponibilités ont changé. Contactez l’organisateur.</p>}
+                {mission.needs_review && (
+                  <p role="alert" className="volunteer-missing">
+                    Mission à vérifier : le planning ou vos disponibilités ont
+                    changé. Contactez l’organisateur.
+                  </p>
+                )}
                 <p>
                   {mission.club_name} · {mission.event_title}
                 </p>

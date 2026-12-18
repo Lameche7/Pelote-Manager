@@ -72,13 +72,36 @@ function TeamEditor({
 }: Props & { workspace: Workspace }) {
   const client = useQueryClient();
   const availability = useAdminVolunteerAvailability(clubId, event.id, actorId);
-  const publishedKey = ["volunteer-planning", actorId, clubId, event.id, "published"];
-  const published = useQuery({ queryKey: publishedKey, retry: false, refetchOnWindowFocus: true, queryFn: async (): Promise<{published_at: string | null; sessions: {starts_at:string;ends_at:string;team_name:string;needs_review:boolean}[]}> => {
-    const {data,error} = await supabase.rpc("admin_published_volunteer_team_status", {target_club_id:clubId,target_event_id:event.id});
-    if(error) throw new Error(error.message);
-    if(!data || !Array.isArray(data.sessions)) throw new Error("État du planning indisponible.");
-    return data;
-  } });
+  const publishedKey = [
+    "volunteer-planning",
+    actorId,
+    clubId,
+    event.id,
+    "published",
+  ];
+  const published = useQuery({
+    queryKey: publishedKey,
+    retry: false,
+    refetchOnWindowFocus: true,
+    queryFn: async (): Promise<{
+      published_at: string | null;
+      sessions: {
+        starts_at: string;
+        ends_at: string;
+        team_name: string;
+        needs_review: boolean;
+      }[];
+    }> => {
+      const { data, error } = await supabase.rpc(
+        "admin_published_volunteer_team_status",
+        { target_club_id: clubId, target_event_id: event.id },
+      );
+      if (error) throw new Error(error.message);
+      if (!data || !Array.isArray(data.sessions))
+        throw new Error("État du planning indisponible.");
+      return data;
+    },
+  });
   const eligible = grants.filter(
     (grant) => grant.active && (!grant.event_id || grant.event_id === event.id),
   );
@@ -119,20 +142,56 @@ function TeamEditor({
     candidates,
     availability.data?.responses ?? [],
   );
-  const dirty = !workspace.revision || JSON.stringify(draft) !== JSON.stringify(workspace.draft);
+  const dirty =
+    !workspace.revision ||
+    JSON.stringify(draft) !== JSON.stringify(workspace.draft);
   const covered = rotation.filter((session) => session.team).length;
-  const canPublish = canEdit && !dirty && campaignClosed && !availability.isFetching && !published.isError && !published.isPending && rotation.length > 0 && covered === rotation.length;
+  const canPublish =
+    canEdit &&
+    !dirty &&
+    campaignClosed &&
+    !availability.isFetching &&
+    !published.isError &&
+    !published.isPending &&
+    rotation.length > 0 &&
+    covered === rotation.length;
   async function publish() {
-    if (!canPublish || !window.confirm(`Publier ${rotation.length} permanences dans Mes missions ? Le précédent planning futur sera remplacé.`)) return;
-    setBusy(true);setError("");setNotice("");
+    if (
+      !canPublish ||
+      !window.confirm(
+        `Publier ${rotation.length} permanences dans Mes missions ? Le précédent planning futur sera remplacé.`,
+      )
+    )
+      return;
+    setBusy(true);
+    setError("");
+    setNotice("");
     try {
-      const {data,error:publishError} = await supabase.rpc("admin_publish_volunteer_team_plan",{target_club_id:clubId,target_event_id:event.id,expected_revision:workspace.revision,rotation:rotation.map((session)=>({starts_at:session.starts_at,ends_at:session.ends_at,team_id:session.team?.id}))});
-      if(publishError) throw new Error(publishError.message);
+      const { data, error: publishError } = await supabase.rpc(
+        "admin_publish_volunteer_team_plan",
+        {
+          target_club_id: clubId,
+          target_event_id: event.id,
+          expected_revision: workspace.revision,
+          rotation: rotation.map((session) => ({
+            starts_at: session.starts_at,
+            ends_at: session.ends_at,
+            team_id: session.team?.id,
+          })),
+        },
+      );
+      if (publishError) throw new Error(publishError.message);
       setNotice(`${Number(data)} permanences publiées dans Mes missions.`);
-      await client.invalidateQueries({queryKey:publishedKey});
-      await client.invalidateQueries({queryKey:["my-volunteer-missions"]});
-    } catch(reason){setError(reason instanceof Error?reason.message:"Publication impossible."); await availability.refetch();}
-    finally{setBusy(false);}
+      await client.invalidateQueries({ queryKey: publishedKey });
+      await client.invalidateQueries({ queryKey: ["my-volunteer-missions"] });
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Publication impossible.",
+      );
+      await availability.refetch();
+    } finally {
+      setBusy(false);
+    }
   }
   const validFor = (id: string, role: string) =>
     eligible.some(
@@ -525,10 +584,16 @@ function TeamEditor({
         </p>
       )}
       <p>
-        Cette proposition exclut les conflits sportifs détectés et les autres missions. Rien n’est envoyé dans Mes missions avant publication.
+        Cette proposition exclut les conflits sportifs détectés et les autres
+        missions. Rien n’est envoyé dans Mes missions avant publication.
       </p>
       {!rotation.length && <p>Aucune permanence publiée à venir.</p>}
-      {campaignClosed && <p role="status">{covered}/{rotation.length} permanences couvertes. {dirty && "Enregistrez le brouillon avant publication."}</p>}
+      {campaignClosed && (
+        <p role="status">
+          {covered}/{rotation.length} permanences couvertes.{" "}
+          {dirty && "Enregistrez le brouillon avant publication."}
+        </p>
+      )}
       {campaignClosed &&
         rotation.map((session) => (
           <div className="volunteer-roster-row" key={session.starts_at}>
@@ -542,9 +607,44 @@ function TeamEditor({
             </strong>
           </div>
         ))}
-      <button type="button" className="button button--primary" disabled={!canPublish} onClick={() => void publish()}>{published.data?.published_at ? "Republier le planning des bénévoles" : "Publier le planning des bénévoles"}</button>
-      {published.isError && <p role="alert">Impossible de vérifier le planning déjà publié.</p>}
-      {published.data?.published_at && <section className="volunteer-card"><h3>Planning bénévole publié</h3><p>Dernière publication : {formatMissionTime(published.data.published_at)}</p>{published.data.sessions.map((session)=><div className="volunteer-roster-row" key={`${session.starts_at}:${session.ends_at}:${session.team_name}`}><span>{formatMissionTime(session.starts_at)} — {formatMissionTime(session.ends_at)} · {session.team_name}</span>{session.needs_review && <strong className="volunteer-missing">À vérifier : conflit, horaire ou habilitation modifiée</strong>}</div>)}</section>}
+      <button
+        type="button"
+        className="button button--primary"
+        disabled={!canPublish}
+        onClick={() => void publish()}
+      >
+        {published.data?.published_at
+          ? "Republier le planning des bénévoles"
+          : "Publier le planning des bénévoles"}
+      </button>
+      {published.isError && (
+        <p role="alert">Impossible de vérifier le planning déjà publié.</p>
+      )}
+      {published.data?.published_at && (
+        <section className="volunteer-card">
+          <h3>Planning bénévole publié</h3>
+          <p>
+            Dernière publication :{" "}
+            {formatMissionTime(published.data.published_at)}
+          </p>
+          {published.data.sessions.map((session) => (
+            <div
+              className="volunteer-roster-row"
+              key={`${session.starts_at}:${session.ends_at}:${session.team_name}`}
+            >
+              <span>
+                {formatMissionTime(session.starts_at)} —{" "}
+                {formatMissionTime(session.ends_at)} · {session.team_name}
+              </span>
+              {session.needs_review && (
+                <strong className="volunteer-missing">
+                  À vérifier : conflit, horaire ou habilitation modifiée
+                </strong>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
     </>
   );
 }

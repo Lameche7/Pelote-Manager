@@ -83,8 +83,8 @@ begin
   if not exists(select 1 from volunteer_private.events where club_id=target_club_id and id=target_event_id and tournament_id is not null) then raise exception 'Tournoi non autorisé' using errcode='42501'; end if;
   return jsonb_build_object('published_at',(select max(s.published_at) from volunteer_private.shifts s where s.club_id=target_club_id and s.event_id=target_event_id and s.cancelled_at is null),
     'sessions',coalesce((select jsonb_agg(to_jsonb(w) order by w.starts_at) from (
-      select s.starts_at,s.ends_at,s.team_name, bool_or(not volunteer_private.valid_assignment(a,s) or volunteer_private.tournament_mission_review(a,s)) as needs_review
-      from volunteer_private.shifts s join volunteer_private.assignments a on a.shift_id=s.id and a.club_id=s.club_id
+      select s.starts_at,s.ends_at,s.team_name, bool_or(a.profile_id is null or not volunteer_private.valid_assignment(a,s) or volunteer_private.tournament_mission_review(a,s) or (select count(*) from volunteer_private.assignments actual where actual.shift_id=s.id and actual.club_id=s.club_id and volunteer_private.valid_assignment(actual,s))<s.required_count) as needs_review
+      from volunteer_private.shifts s left join volunteer_private.assignments a on a.shift_id=s.id and a.club_id=s.club_id
       where s.club_id=target_club_id and s.event_id=target_event_id and s.cancelled_at is null and s.published_at is not null and s.ends_at>now()
       group by s.starts_at,s.ends_at,s.team_name
     ) w),'[]'::jsonb));

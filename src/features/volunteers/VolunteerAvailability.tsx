@@ -8,7 +8,12 @@ import {
   type TournamentSession,
 } from "./teamPlanner";
 
-const conflictNames = { tournament: "Partie de tournoi", championship: "Championnat", refereeing: "Arbitrage", volunteer: "Autre mission" };
+const conflictNames = {
+  tournament: "Partie de tournoi",
+  championship: "Championnat",
+  refereeing: "Arbitrage",
+  volunteer: "Autre mission",
+};
 
 export type AvailabilityWorkspace = {
   campaign: { closes_at: string; open: boolean } | null;
@@ -210,7 +215,32 @@ export function AdminAvailabilityCampaign({
           ))}
         </details>
       )}
-      {campaign && responses.some((answer) => answer.conflicts?.length) && <details><summary>Conflits détectés ({responses.filter((answer) => answer.conflicts?.length).length})</summary>{responses.filter((answer) => answer.conflicts?.length).map((answer) => <div className="volunteer-roster-row" key={`${answer.profile_id}:${sessionKey(answer)}`}><span>{names.get(answer.profile_id) ?? "Bénévole"} · {formatMissionTime(answer.starts_at)}</span><strong className="volunteer-missing">{answer.conflicts?.map((kind) => conflictNames[kind]).join(", ")}</strong></div>)}</details>}
+      {campaign && responses.some((answer) => answer.conflicts?.length) && (
+        <details>
+          <summary>
+            Conflits détectés (
+            {responses.filter((answer) => answer.conflicts?.length).length})
+          </summary>
+          {responses
+            .filter((answer) => answer.conflicts?.length)
+            .map((answer) => (
+              <div
+                className="volunteer-roster-row"
+                key={`${answer.profile_id}:${sessionKey(answer)}`}
+              >
+                <span>
+                  {names.get(answer.profile_id) ?? "Bénévole"} ·{" "}
+                  {formatMissionTime(answer.starts_at)}
+                </span>
+                <strong className="volunteer-missing">
+                  {answer.conflicts
+                    ?.map((kind) => conflictNames[kind])
+                    .join(", ")}
+                </strong>
+              </div>
+            ))}
+        </details>
+      )}
       {campaign && (
         <details>
           <summary>Disponibilités par permanence</summary>
@@ -225,7 +255,11 @@ export function AdminAvailabilityCampaign({
                   {formatMissionTime(session.ends_at)}
                 </span>
                 <strong>
-                  {list.filter((r) => r.available && !r.conflicts?.length).length} disponibles sans conflit ·{" "}
+                  {
+                    list.filter((r) => r.available && !r.conflicts?.length)
+                      .length
+                  }{" "}
+                  disponibles sans conflit ·{" "}
                   {list.filter((r) => !r.available).length} non ·{" "}
                   {Math.max(0, names.size - list.length)} sans réponse
                 </strong>

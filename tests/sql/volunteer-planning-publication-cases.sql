@@ -52,6 +52,18 @@ begin
   perform set_config('fixture.rotation',rotation::text,true);
 end $$;
 reset role;
+-- A new official refereeing commitment after publication must be detected,
+-- including when the draft/availability revision itself has not changed.
+insert into public.referee_slot_assignments select e.club_id,er.resource_id,e.starts_at,e.ends_at,'20000000-0000-0000-0000-000000000003' from public.events e join public.event_resources er on er.event_id=e.id where e.id='92000000-0000-0000-0000-000000000004';
+set local role authenticated;
+do $$ begin
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+  begin perform public.admin_publish_volunteer_team_plan('00000000-0000-0000-0000-000000000001',current_setting('fixture.event_id')::uuid,current_setting('fixture.revision')::uuid,current_setting('fixture.rotation')::jsonb); raise exception 'New sporting conflict published' using errcode='XX000'; exception when check_violation then null; end;
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+  if (select count(*) from jsonb_array_elements(public.my_volunteer_missions()) m where (m->>'needs_review')::boolean)<>1 then raise exception 'New refereeing conflict not flagged'; end if;
+end $$;
+reset role;
+delete from public.referee_slot_assignments;
 -- New published match date must flag the previously committed mission rather
 -- than silently move it or allow a stale rotation to replace the valid plan.
 update public.events set starts_at=starts_at+interval '1 hour',ends_at=ends_at+interval '1 hour' where id='92000000-0000-0000-0000-000000000004';

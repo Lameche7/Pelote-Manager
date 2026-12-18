@@ -157,12 +157,33 @@ test("la génération mixte avec disponibilités conserve le manuel et ne retien
 });
 
 test("une disponibilité positive en conflit sportif ne devient jamais une mission", async () => {
-  const { completeAvailableTeams, previewAvailableRotation } = await import("../.test-dist/src/features/volunteers/teamPlanner.js");
-  const session={starts_at:"2027-01-03T18:00:00Z",ends_at:"2027-01-03T20:00:00Z",match_count:1};
-  const needs=[{post:"Bar",count:1}];
-  const candidates=[{profileId:"a",posts:["Bar"]},{profileId:"b",posts:["Bar"]}];
-  const responses=[{...session,profile_id:"a",available:true,conflicts:["tournament"]},{...session,profile_id:"b",available:true,conflicts:[]}];
-  const teams=completeAvailableTeams({targetCount:1,needs,teams:[]},candidates,[session],responses);
-  assert.deepEqual(teams[0].members,[{profileId:"b",post:"Bar"}]);
-  assert.equal(previewAvailableRotation([session],teams,needs,candidates,[{...responses[1],conflicts:["refereeing"]}])[0].team,null);
+  const { completeAvailableTeams, previewAvailableRotation } =
+    await import("../.test-dist/src/features/volunteers/teamPlanner.js");
+  const session = {
+    starts_at: "2027-01-03T18:00:00Z",
+    ends_at: "2027-01-03T20:00:00Z",
+    match_count: 1,
+  };
+  const needs = [{ post: "Bar", count: 1 }];
+  const candidates = [
+    { profileId: "a", posts: ["Bar"] },
+    { profileId: "b", posts: ["Bar"] },
+  ];
+  const responses = [
+    { ...session, profile_id: "a", available: true, conflicts: ["tournament"] },
+    { ...session, profile_id: "b", available: true, conflicts: [] },
+  ];
+  const teams = completeAvailableTeams(
+    { targetCount: 1, needs, teams: [] },
+    candidates,
+    [session],
+    responses,
+  );
+  assert.deepEqual(teams[0].members, [{ profileId: "b", post: "Bar" }]);
+  assert.equal(
+    previewAvailableRotation([session], teams, needs, candidates, [
+      { ...responses[1], conflicts: ["refereeing"] },
+    ])[0].team,
+    null,
+  );
 });
