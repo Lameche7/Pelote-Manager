@@ -3,6 +3,7 @@ import { useAuth } from "@/shared/hooks/useAuth";
 import { Navigate } from "react-router-dom";
 import { UserSpaceShell } from "@/features/user-space/components/UserSpaceShell";
 import { ROUTES } from "@/shared/config";
+import { MyVolunteerAvailability } from "./VolunteerAvailability";
 import { useVolunteerAccess } from "./useVolunteerAccess";
 import {
   formatMissionTime,
@@ -45,6 +46,7 @@ export function MyMissionsPage() {
             </article>
           ))}
         </div>
+        {user?.id && <MyVolunteerAvailability key={user.id} actorId={user.id} />}
         <h2>Créneaux attribués</h2>
         {missions.isFetching ? (
           <p role="status">Chargement de vos missions…</p>

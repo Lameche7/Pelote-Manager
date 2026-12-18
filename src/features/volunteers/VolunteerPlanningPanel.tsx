@@ -34,7 +34,13 @@ export function VolunteerPlanningPanel({
         </select>
       </label>
       {event?.tournament_id ? (
-        <TournamentVolunteerTeams key={event.id} event={event} clubId={clubId} actorId={actorId} grants={data.grants} />
+        <TournamentVolunteerTeams
+          key={event.id}
+          event={event}
+          clubId={clubId}
+          actorId={actorId}
+          grants={data.grants}
+        />
       ) : event ? (
         <EventPlanning
           key={event.id}

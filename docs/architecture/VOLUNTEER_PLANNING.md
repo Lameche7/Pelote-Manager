@@ -64,3 +64,25 @@ la gestion des conflits sportifs et inter-équipes, l'affectation officielle des
 arbitres et la publication des missions sont nécessaires avant toute activation.
 Une rotation simple est affichée sur les permanences à venir, recalculée depuis
 le calendrier courant ; elle ne constitue pas un planning validé.
+
+## Campagne de disponibilités avant génération
+
+L'administrateur ouvre une campagne de 24 à 168 heures (72 par défaut),
+clôturable manuellement. La date de clôture est limitée au début de la première
+permanence à venir. Une réouverture préserve les réponses pour les mêmes horaires
+et la même version d'habilitation. Les bénévoles désignés répondent individuellement
+(et peuvent indiquer « disponible », « indisponible » ou laisser sans réponse)
+dans Mes missions. Les autres comptes n'ont ni droit de lecture ni droit de saisie.
+Une permanence dont les horaires changent redevient sans réponse. Les réponses
+négatives ou manquantes ne sont jamais utilisées par le moteur comme positives.
+
+La composition automatique est déclenchée après clôture ; elle conserve les
+équipes manuelles et forme les nouvelles à partir d'une permanence publiée et
+des réponses positives à celle-ci. Le moteur propose une rotation utilisant les
+équipes complètes habilitées et dont tous les membres sont disponibles, en donnant
+la priorité aux permanences les moins flexibles et en évitant les chevauchements
+internes à cette proposition. Il s'agit d'une heuristique conservative, pas d'une
+preuve d'optimalité globale. Les permanences non couvertes restent à traiter.
+Les réponses sont privées, liées au compte, à l'intervalle exact et à la version
+d'habilitation ; l'administration voit les compteurs. Aucune notification, aucun
+contrôle des matches/arbitrages officiels et aucune publication de missions à ce stade.

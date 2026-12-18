@@ -1,99 +1,477 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/infrastructure/supabase/client";
+import { AdminAvailabilityCampaign, useAdminVolunteerAvailability } from "./VolunteerAvailability";
 import type { VolunteerWorkspace } from "./volunteerService";
 import { formatMissionTime } from "./volunteerPlanningService";
-import { completeTeams, missingNeeds, previewRotation, type TeamDraft, type TournamentSession, type VolunteerTeam } from "./teamPlanner";
+import {
+  completeAvailableTeams,
+  missingNeeds,
+  previewAvailableRotation,
+  type TeamDraft,
+  type TournamentSession,
+  type VolunteerTeam,
+} from "./teamPlanner";
 
-type Workspace = { draft: TeamDraft | null; revision: string | null; sessions: TournamentSession[] };
-type Props = { clubId: string; actorId: string; event: VolunteerWorkspace["events"][number]; grants: VolunteerWorkspace["grants"] };
+type Workspace = {
+  draft: TeamDraft | null;
+  revision: string | null;
+  sessions: TournamentSession[];
+};
+type Props = {
+  clubId: string;
+  actorId: string;
+  event: VolunteerWorkspace["events"][number];
+  grants: VolunteerWorkspace["grants"];
+};
 const norm = (value: string) => value.trim().toLocaleLowerCase("fr");
 
 export function TournamentVolunteerTeams(props: Props) {
-  const queryKey = ["volunteer-planning", props.actorId, props.clubId, props.event.id, "teams"];
-  const query = useQuery({ queryKey, retry: false, queryFn: async (): Promise<Workspace> => {
-    const { data, error } = await supabase.rpc("admin_volunteer_team_draft", { target_club_id: props.clubId, target_event_id: props.event.id });
-    if (error) throw new Error(error.message);
-    if (!data || !Array.isArray(data.sessions)) throw new Error("Planning indisponible.");
-    return data as Workspace;
-  } });
+  const queryKey = [
+    "volunteer-planning",
+    props.actorId,
+    props.clubId,
+    props.event.id,
+    "teams",
+  ];
+  const query = useQuery({
+    queryKey,
+    retry: false,
+    queryFn: async (): Promise<Workspace> => {
+      const { data, error } = await supabase.rpc("admin_volunteer_team_draft", {
+        target_club_id: props.clubId,
+        target_event_id: props.event.id,
+      });
+      if (error) throw new Error(error.message);
+      if (!data || !Array.isArray(data.sessions))
+        throw new Error("Planning indisponible.");
+      return data as Workspace;
+    },
+  });
   if (query.isPending) return <p role="status">Lecture du tournoi publié…</p>;
-  if (!query.data || query.isError) return <p role="alert">Planning du tournoi indisponible.</p>;
-  return <TeamEditor key={query.data.revision ?? "new"} {...props} workspace={query.data} />;
+  if (!query.data || query.isError)
+    return <p role="alert">Planning du tournoi indisponible.</p>;
+  return (
+    <TeamEditor
+      key={query.data.revision ?? "new"}
+      {...props}
+      workspace={query.data}
+    />
+  );
 }
 
-function TeamEditor({ clubId, actorId, event, grants, workspace }: Props & { workspace: Workspace }) {
+function TeamEditor({
+  clubId,
+  actorId,
+  event,
+  grants,
+  workspace,
+}: Props & { workspace: Workspace }) {
   const client = useQueryClient();
-  const eligible = grants.filter((grant) => grant.active && (!grant.event_id || grant.event_id === event.id));
-  const names = new Map(eligible.map((grant) => [grant.profile_id, grant.name]));
+  const availability = useAdminVolunteerAvailability(clubId,event.id,actorId);
+  const eligible = grants.filter(
+    (grant) => grant.active && (!grant.event_id || grant.event_id === event.id),
+  );
+  const names = new Map(
+    eligible.map((grant) => [grant.profile_id, grant.name]),
+  );
   const posts = [...new Set(eligible.flatMap((grant) => grant.posts))];
-  const [draft, setDraft] = useState<TeamDraft>(workspace.draft ?? { targetCount: 1, needs: [], teams: [] });
+  const [draft, setDraft] = useState<TeamDraft>(
+    workspace.draft ?? { targetCount: 1, needs: [], teams: [] },
+  );
   const [post, setPost] = useState("");
-  const [choice, setChoice] = useState<Record<string, { profileId: string; post: string }>>({});
+  const [choice, setChoice] = useState<
+    Record<string, { profileId: string; post: string }>
+  >({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const manualCount = draft.teams.filter((team) => team.manual).length;
   const autoCount = draft.teams.length - manualCount;
-  const future = workspace.sessions.filter((session) => Date.parse(session.ends_at) > Date.now());
-  const rotation = previewRotation(future, draft.teams);
+  const future = (availability.data?.sessions ?? workspace.sessions).filter(
+    (session) => Date.parse(session.starts_at) > Date.now(),
+  );
   const canEdit = !event.expired && !busy;
-  const candidates = eligible.map((grant) => ({ profileId: grant.profile_id, posts: grant.posts }));
-  const validFor = (id: string, role: string) => eligible.some((grant) => grant.profile_id === id && grant.posts.some((p) => norm(p) === norm(role)));
-  const updateTeam = (team: VolunteerTeam) => setDraft((old) => ({ ...old, teams: old.teams.map((item) => item.id === team.id ? team : item) }));
+  const candidates = eligible.map((grant) => ({
+    profileId: grant.profile_id,
+    posts: grant.posts,
+  }));
+  const campaign = availability.data?.campaign;
+  const campaignClosed = Boolean(campaign && (!campaign.open || Date.parse(campaign.closes_at) <= Date.now()) && !availability.isError);
+  const rotation = previewAvailableRotation(future, draft.teams, draft.needs, candidates, availability.data?.responses ?? []);
+  const validFor = (id: string, role: string) =>
+    eligible.some(
+      (grant) =>
+        grant.profile_id === id &&
+        grant.posts.some((p) => norm(p) === norm(role)),
+    );
+  const updateTeam = (team: VolunteerTeam) =>
+    setDraft((old) => ({
+      ...old,
+      teams: old.teams.map((item) => (item.id === team.id ? team : item)),
+    }));
   function generate() {
     setError("");
-    try { setDraft({ ...draft, teams: completeTeams(draft, candidates) }); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Génération impossible."); }
+    try {
+      if (!campaignClosed || !availability.data) throw new Error("Clôturez la saisie des disponibilités avant de générer les équipes.");
+      setDraft({ ...draft, teams: completeAvailableTeams(draft, candidates, availability.data.sessions, availability.data.responses) });
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Génération impossible.",
+      );
+    }
   }
   async function save() {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const { error: saveError } = await supabase.rpc("admin_save_volunteer_team_draft", { target_club_id: clubId, target_event_id: event.id, expected_revision: workspace.revision, draft });
+      const { error: saveError } = await supabase.rpc(
+        "admin_save_volunteer_team_draft",
+        {
+          target_club_id: clubId,
+          target_event_id: event.id,
+          expected_revision: workspace.revision,
+          draft,
+        },
+      );
       if (saveError) throw new Error(saveError.message);
-      await client.invalidateQueries({ queryKey: ["volunteer-planning", actorId, clubId, event.id, "teams"] });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Enregistrement impossible."); }
-    finally { setBusy(false); }
+      await client.invalidateQueries({
+        queryKey: ["volunteer-planning", actorId, clubId, event.id, "teams"],
+      });
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "Enregistrement impossible.",
+      );
+    } finally {
+      setBusy(false);
+    }
   }
-  return <>
-    <h3>Composition des équipes</h3>
-    <p>{workspace.sessions.length} permanences issues du calendrier publié. {future.length} à venir. Les horaires ne sont pas modifiables ici.</p>
-    <p role="status">{manualCount} manuelles · {autoCount} automatiques · {Math.max(0, draft.targetCount - draft.teams.length)} à construire</p>
-    {error && <p role="alert">{error}</p>}
-    <fieldset disabled={!canEdit}>
-      <label>Nombre total d’équipes<input type="number" min={Math.max(1, manualCount)} max={100} value={draft.targetCount} onChange={(e) => setDraft({ ...draft, targetCount: Number(e.target.value) })} /></label>
-      <h3>Besoins par équipe</h3>
-      {draft.needs.map((need) => <div key={need.post} className="volunteer-roster-row"><label>{need.post}<input type="number" min={1} max={50} value={need.count} onChange={(e) => setDraft({ ...draft, needs: draft.needs.map((n) => n.post === need.post ? { ...n, count: Number(e.target.value) } : n) })} /></label><button type="button" className="button button--small button--ghost" disabled={draft.teams.some((team) => team.members.some((m) => norm(m.post) === norm(need.post)))} onClick={() => setDraft({ ...draft, needs: draft.needs.filter((n) => n.post !== need.post) })}>Retirer</button></div>)}
-      <label>Poste à couvrir<input list="team-post-options" value={post} maxLength={60} onChange={(e) => setPost(e.target.value)} /></label>
-      <datalist id="team-post-options">{posts.map((p) => <option key={p} value={p} />)}</datalist>
-      <button type="button" className="button button--ghost" disabled={!post.trim() || draft.needs.some((n) => norm(n.post) === norm(post)) || draft.needs.length >= 20} onClick={() => { setDraft({ ...draft, needs: [...draft.needs, { post: post.trim(), count: 1 }] }); setPost(""); }}>Ajouter le besoin</button>
-      <button type="button" className="button button--ghost" disabled={draft.teams.length >= draft.targetCount} onClick={() => setDraft({ ...draft, teams: [...draft.teams, { id: crypto.randomUUID(), name: `Équipe ${draft.teams.length + 1}`, manual: true, members: [] }] })}>Créer une équipe manuellement</button>
-      <button type="button" className="button button--primary" disabled={!draft.needs.length || draft.targetCount < manualCount || draft.needs.some((n) => !Number.isInteger(n.count) || n.count < 1 || n.count > 50)} onClick={generate}>Compléter automatiquement les équipes</button>
-    </fieldset>
-    <div className="volunteer-grid">{draft.teams.map((team) => {
-      const picked = choice[team.id];
-      const missing = missingNeeds(team, draft.needs);
-      const invalid = team.members.some((member) => !validFor(member.profileId, member.post));
-      return <article className="volunteer-card" key={team.id}>
-        <h3>{team.name} · {team.manual ? "Manuelle, conservée" : "Automatique"}</h3>
-        <p className={missing.length || invalid ? "volunteer-missing" : "volunteer-covered"}>{invalid ? "Habilitation à vérifier · " : ""}{missing.length ? missing.map((n) => `${n.count} ${n.post}`).join(", ") + " à couvrir" : "Besoins couverts"}</p>
-        <fieldset disabled={!canEdit}>
-          {team.manual && <label>Nom de l’équipe<input value={team.name} maxLength={120} onChange={(e) => updateTeam({ ...team, name: e.target.value })} /></label>}
-          {team.members.map((member) => <div className="volunteer-roster-row" key={member.profileId}><span>{names.get(member.profileId) ?? "Compte non habilité"} · {member.post}</span>{team.manual && <button type="button" className="button button--small button--ghost" onClick={() => updateTeam({ ...team, members: team.members.filter((m) => m.profileId !== member.profileId) })}>Retirer</button>}</div>)}
-          {team.manual ? <>
-            <label>Poste<select value={picked?.post ?? ""} onChange={(e) => setChoice({ ...choice, [team.id]: { post: e.target.value, profileId: "" } })}><option value="">Sélectionner</option>{draft.needs.map((need) => <option key={need.post} value={need.post}>{need.post}</option>)}</select></label>
-            <label>Bénévole<select value={picked?.profileId ?? ""} onChange={(e) => setChoice({ ...choice, [team.id]: { post: picked?.post ?? "", profileId: e.target.value } })}><option value="">Sélectionner</option>{[...names].filter(([id]) => !team.members.some((m) => m.profileId === id) && validFor(id, picked?.post ?? "")).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-            <button type="button" className="button button--small button--primary" disabled={!picked?.profileId || !validFor(picked.profileId, picked.post) || team.members.some((m) => m.profileId === picked.profileId)} onClick={() => { if (!picked) return; updateTeam({ ...team, members: [...team.members, picked] }); setChoice({ ...choice, [team.id]: { post: picked.post, profileId: "" } }); }}>Ajouter</button>
-          </> : <button type="button" className="button button--small button--ghost" onClick={() => updateTeam({ ...team, manual: true })}>Conserver et modifier manuellement</button>}
-          <button type="button" className="button button--small button--ghost" onClick={() => { if (window.confirm(`Supprimer ${team.name} ?`)) setDraft({ ...draft, teams: draft.teams.filter((t) => t.id !== team.id) }); }}>Supprimer l’équipe</button>
-        </fieldset>
-      </article>;
-    })}</div>
-    <button type="button" className="button button--primary" disabled={!canEdit || !draft.needs.length || draft.teams.length > draft.targetCount} onClick={() => void save()}>{busy ? "Enregistrement…" : "Enregistrer le brouillon des équipes"}</button>
-    <h3>Proposition de rotation</h3>
-    <p>Cette rotation est indicative : les disponibilités et conflits avec les parties ne sont pas encore vérifiés. Rien n’est envoyé dans Mes missions.</p>
-    {!rotation.length && <p>Aucune permanence publiée à venir.</p>}
-    {rotation.map((session) => <div className="volunteer-roster-row" key={session.starts_at}><span>{formatMissionTime(session.starts_at)} — {formatMissionTime(session.ends_at)} · {session.match_count} partie(s)</span><strong>{session.team?.name ?? "Équipe à définir"}</strong></div>)}
-  </>;
+  return (
+    <>
+      {availability.isPending ? <p role="status">Chargement des disponibilités…</p> : availability.isError || !availability.data ? <p role="alert">Campagne de disponibilités indisponible.</p> : <AdminAvailabilityCampaign clubId={clubId} eventId={event.id} actorId={actorId} workspace={availability.data} names={names} expired={event.expired} />}
+      <h3>Composition des équipes</h3>
+      <p>
+        {workspace.sessions.length} permanences issues du calendrier publié.{" "}
+        {future.length} à venir. Les horaires ne sont pas modifiables ici.
+      </p>
+      <p role="status">
+        {manualCount} manuelles · {autoCount} automatiques ·{" "}
+        {Math.max(0, draft.targetCount - draft.teams.length)} à construire
+      </p>
+      {error && <p role="alert">{error}</p>}
+      <fieldset disabled={!canEdit}>
+        <label>
+          Nombre total d’équipes
+          <input
+            type="number"
+            min={Math.max(1, manualCount)}
+            max={100}
+            value={draft.targetCount}
+            onChange={(e) =>
+              setDraft({ ...draft, targetCount: Number(e.target.value) })
+            }
+          />
+        </label>
+        <h3>Besoins par équipe</h3>
+        {draft.needs.map((need) => (
+          <div key={need.post} className="volunteer-roster-row">
+            <label>
+              {need.post}
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={need.count}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    needs: draft.needs.map((n) =>
+                      n.post === need.post
+                        ? { ...n, count: Number(e.target.value) }
+                        : n,
+                    ),
+                  })
+                }
+              />
+            </label>
+            <button
+              type="button"
+              className="button button--small button--ghost"
+              disabled={draft.teams.some((team) =>
+                team.members.some((m) => norm(m.post) === norm(need.post)),
+              )}
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  needs: draft.needs.filter((n) => n.post !== need.post),
+                })
+              }
+            >
+              Retirer
+            </button>
+          </div>
+        ))}
+        <label>
+          Poste à couvrir
+          <input
+            list="team-post-options"
+            value={post}
+            maxLength={60}
+            onChange={(e) => setPost(e.target.value)}
+          />
+        </label>
+        <datalist id="team-post-options">
+          {posts.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+        <button
+          type="button"
+          className="button button--ghost"
+          disabled={
+            !post.trim() ||
+            draft.needs.some((n) => norm(n.post) === norm(post)) ||
+            draft.needs.length >= 20
+          }
+          onClick={() => {
+            setDraft({
+              ...draft,
+              needs: [...draft.needs, { post: post.trim(), count: 1 }],
+            });
+            setPost("");
+          }}
+        >
+          Ajouter le besoin
+        </button>
+        <button
+          type="button"
+          className="button button--ghost"
+          disabled={draft.teams.length >= draft.targetCount}
+          onClick={() =>
+            setDraft({
+              ...draft,
+              teams: [
+                ...draft.teams,
+                {
+                  id: crypto.randomUUID(),
+                  name: `Équipe ${draft.teams.length + 1}`,
+                  manual: true,
+                  members: [],
+                },
+              ],
+            })
+          }
+        >
+          Créer une équipe manuellement
+        </button>
+        <button
+          type="button"
+          className="button button--primary"
+          disabled={
+            !campaignClosed ||
+            !draft.needs.length ||
+            draft.targetCount < manualCount ||
+            draft.needs.some(
+              (n) => !Number.isInteger(n.count) || n.count < 1 || n.count > 50,
+            )
+          }
+          onClick={generate}
+        >
+          Compléter automatiquement les équipes
+        </button>
+      </fieldset>
+      <div className="volunteer-grid">
+        {draft.teams.map((team) => {
+          const picked = choice[team.id];
+          const missing = missingNeeds(team, draft.needs);
+          const invalid = team.members.some(
+            (member) => !validFor(member.profileId, member.post),
+          );
+          return (
+            <article className="volunteer-card" key={team.id}>
+              <h3>
+                {team.name} ·{" "}
+                {team.manual ? "Manuelle, conservée" : "Automatique"}
+              </h3>
+              <p
+                className={
+                  missing.length || invalid
+                    ? "volunteer-missing"
+                    : "volunteer-covered"
+                }
+              >
+                {invalid ? "Habilitation à vérifier · " : ""}
+                {missing.length
+                  ? missing.map((n) => `${n.count} ${n.post}`).join(", ") +
+                    " à couvrir"
+                  : "Besoins couverts"}
+              </p>
+              <fieldset disabled={!canEdit}>
+                {team.manual && (
+                  <label>
+                    Nom de l’équipe
+                    <input
+                      value={team.name}
+                      maxLength={120}
+                      onChange={(e) =>
+                        updateTeam({ ...team, name: e.target.value })
+                      }
+                    />
+                  </label>
+                )}
+                {team.members.map((member) => (
+                  <div className="volunteer-roster-row" key={member.profileId}>
+                    <span>
+                      {names.get(member.profileId) ?? "Compte non habilité"} ·{" "}
+                      {member.post}
+                    </span>
+                    {team.manual && (
+                      <button
+                        type="button"
+                        className="button button--small button--ghost"
+                        onClick={() =>
+                          updateTeam({
+                            ...team,
+                            members: team.members.filter(
+                              (m) => m.profileId !== member.profileId,
+                            ),
+                          })
+                        }
+                      >
+                        Retirer
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {team.manual ? (
+                  <>
+                    <label>
+                      Poste
+                      <select
+                        value={picked?.post ?? ""}
+                        onChange={(e) =>
+                          setChoice({
+                            ...choice,
+                            [team.id]: { post: e.target.value, profileId: "" },
+                          })
+                        }
+                      >
+                        <option value="">Sélectionner</option>
+                        {draft.needs.map((need) => (
+                          <option key={need.post} value={need.post}>
+                            {need.post}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Bénévole
+                      <select
+                        value={picked?.profileId ?? ""}
+                        onChange={(e) =>
+                          setChoice({
+                            ...choice,
+                            [team.id]: {
+                              post: picked?.post ?? "",
+                              profileId: e.target.value,
+                            },
+                          })
+                        }
+                      >
+                        <option value="">Sélectionner</option>
+                        {[...names]
+                          .filter(
+                            ([id]) =>
+                              !team.members.some((m) => m.profileId === id) &&
+                              validFor(id, picked?.post ?? ""),
+                          )
+                          .map(([id, name]) => (
+                            <option key={id} value={id}>
+                              {name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="button button--small button--primary"
+                      disabled={
+                        !picked?.profileId ||
+                        !validFor(picked.profileId, picked.post) ||
+                        team.members.some(
+                          (m) => m.profileId === picked.profileId,
+                        )
+                      }
+                      onClick={() => {
+                        if (!picked) return;
+                        updateTeam({
+                          ...team,
+                          members: [...team.members, picked],
+                        });
+                        setChoice({
+                          ...choice,
+                          [team.id]: { post: picked.post, profileId: "" },
+                        });
+                      }}
+                    >
+                      Ajouter
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="button button--small button--ghost"
+                    onClick={() => updateTeam({ ...team, manual: true })}
+                  >
+                    Conserver et modifier manuellement
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button button--small button--ghost"
+                  onClick={() => {
+                    if (window.confirm(`Supprimer ${team.name} ?`))
+                      setDraft({
+                        ...draft,
+                        teams: draft.teams.filter((t) => t.id !== team.id),
+                      });
+                  }}
+                >
+                  Supprimer l’équipe
+                </button>
+              </fieldset>
+            </article>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        className="button button--primary"
+        disabled={
+          !canEdit ||
+          !draft.needs.length ||
+          draft.teams.length > draft.targetCount
+        }
+        onClick={() => void save()}
+      >
+        {busy ? "Enregistrement…" : "Enregistrer le brouillon des équipes"}
+      </button>
+      <h3>Proposition de rotation</h3>
+      {!campaignClosed && <p>Clôturez la saisie pour générer une proposition sur les réponses confirmées.</p>}
+      <p>
+        Cette rotation utilise les disponibilités confirmées. Les conflits avec les parties et arbitrages sportifs restent à vérifier. Rien n’est envoyé dans Mes missions.
+      </p>
+      {!rotation.length && <p>Aucune permanence publiée à venir.</p>}
+      {campaignClosed && rotation.map((session) => (
+        <div className="volunteer-roster-row" key={session.starts_at}>
+          <span>
+            {formatMissionTime(session.starts_at)} —{" "}
+            {formatMissionTime(session.ends_at)} · {session.match_count}{" "}
+            partie(s)
+          </span>
+          <strong>{session.team?.name ?? "Aucune équipe complète disponible"}</strong>
+        </div>
+      ))}
+    </>
+  );
 }
