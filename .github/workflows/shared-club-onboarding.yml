@@ -57,6 +57,7 @@ jobs:
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-media-gate.sql
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-access-state.sql
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-refund-obligations.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-checkout-pause.sql
           psql -h localhost -U postgres -d onboarding_platform -f tests/sql/shared-onboarding-platform.sql
       - name: Rehearse interrupted transitions across both databases
         env:

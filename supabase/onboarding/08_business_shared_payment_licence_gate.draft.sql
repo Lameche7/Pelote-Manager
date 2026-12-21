@@ -50,6 +50,43 @@ grant execute on function pilotoki_private.shared_club_module_enabled(uuid,text)
 -- in the hosted database. Restrict additional mapping access to club_id.
 grant select(club_id,access_paused) on pilotoki_private.shared_club_onboardings to service_role;
 
+-- Serialise provider attempt creation and reuse against the pause transition.
+-- Existing clubs have no shared mapping; their behavior remains unchanged.
+create or replace function pilotoki_private.lock_shared_checkout_club(target_club_id uuid)
+returns void language plpgsql security definer set search_path=''
+as $gate$
+begin
+  perform 1 from pilotoki_private.shared_club_onboardings
+    where club_id=target_club_id for share;
+  if found then
+    perform pilotoki_private.require_shared_tournament_payments(target_club_id);
+  end if;
+end
+$gate$;
+revoke all on function pilotoki_private.lock_shared_checkout_club(uuid)
+  from public,anon,authenticated,service_role;
+grant execute on function pilotoki_private.lock_shared_checkout_club(uuid) to service_role;
+
+-- Gate new attempts, not settlement of existing payments or refunds.
+create or replace function pilotoki_private.guard_shared_stripe_attempt_insert()
+returns trigger language plpgsql security definer set search_path=''
+as $gate$
+begin
+  perform pilotoki_private.lock_shared_checkout_club(new.club_id);
+  return new;
+end
+$gate$;
+revoke all on function pilotoki_private.guard_shared_stripe_attempt_insert()
+  from public,anon,authenticated,service_role;
+drop trigger if exists shared_stripe_attempt_insert on public.tournament_stripe_payment_attempts;
+create trigger shared_stripe_attempt_insert before insert
+on public.tournament_stripe_payment_attempts for each row
+execute function pilotoki_private.guard_shared_stripe_attempt_insert();
+drop trigger if exists shared_stripe_diagnostic_insert on public.tournament_stripe_diagnostic_attempts;
+create trigger shared_stripe_diagnostic_insert before insert
+on public.tournament_stripe_diagnostic_attempts for each row
+execute function pilotoki_private.guard_shared_stripe_attempt_insert();
+
 -- Refunds are a narrowly scoped exception for existing obligations, not
 -- a grant of general payments access. Preserve the existing verified lease
 -- path in the refund RPCs. A revoked or foreign role never qualifies.
@@ -92,7 +129,7 @@ begin
     update public.licence_campaigns','  if target_is_open then perform pilotoki_private.require_legacy_helloasso_club(club_id_value); end if;
   if target_is_open then
     update public.licence_campaigns',true),
-    ('public.prepare_tournament_stripe_checkout(uuid,uuid,boolean)','  if expected_livemode and exists(select 1 from public.tournament_payment_refunds','  perform pilotoki_private.require_shared_tournament_payments(tournament_row.club_id);
+    ('public.prepare_tournament_stripe_checkout(uuid,uuid,boolean)','  if expected_livemode and exists(select 1 from public.tournament_payment_refunds','  perform pilotoki_private.lock_shared_checkout_club(tournament_row.club_id);
   if expected_livemode and exists(select 1 from public.tournament_payment_refunds',false),
     ('public.begin_tournament_stripe_oauth(uuid,text,boolean)','  if target_state_hash is null','  perform pilotoki_private.require_shared_tournament_payments(target_club_id);
   if target_state_hash is null',true),

@@ -66,6 +66,7 @@ $double$;
 -- Actual reviewed refund and manual receipt functions, with reduced tables.
 create table public.tournament_teams(id uuid primary key,tournament_id uuid references public.tournaments(id),status text not null default 'accepted',registration_price_cents integer not null default 5000);
 create table public.tournament_stripe_payment_attempts(id uuid primary key,club_id uuid,tournament_id uuid,team_id uuid,livemode boolean,status text,stripe_payment_intent_id text,amount_cents integer);
+create table public.tournament_stripe_diagnostic_attempts(id uuid primary key default gen_random_uuid(),club_id uuid not null,status text not null);
 create table public.tournament_manual_receipts(id uuid primary key default gen_random_uuid(),club_id uuid,tournament_id uuid,team_id uuid,method text,amount_cents integer,recorded_by uuid,request_id uuid unique);
 create table public.tournament_payment_refunds(id uuid primary key default gen_random_uuid(),club_id uuid,tournament_id uuid,team_id uuid,stripe_attempt_id uuid,manual_receipt_id uuid,amount_cents integer,reason text,requested_by uuid,request_id uuid unique,status text,confirmed_at timestamptz);
 alter table public.club_payment_policies add column cash_enabled boolean not null default false,add column cheque_enabled boolean not null default false,add column bank_transfer_enabled boolean not null default false;
@@ -336,7 +337,7 @@ begin
     ('public.admin_save_licence_campaign(uuid,boolean,integer,integer,timestamptz,timestamptz,text,text,text)','  if target_is_open then perform pilotoki_private.require_legacy_helloasso_club(club_id_value); end if;
   if target_is_open then
     update public.licence_campaigns',true),
-    ('public.prepare_tournament_stripe_checkout(uuid,uuid,boolean)','  perform pilotoki_private.require_shared_tournament_payments(tournament_row.club_id);
+    ('public.prepare_tournament_stripe_checkout(uuid,uuid,boolean)','  perform pilotoki_private.lock_shared_checkout_club(tournament_row.club_id);
   if expected_livemode and exists(select 1 from public.tournament_payment_refunds',false),
     ('public.begin_tournament_stripe_oauth(uuid,text,boolean)','  perform pilotoki_private.require_shared_tournament_payments(target_club_id);
   if target_state_hash is null',true),

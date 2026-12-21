@@ -105,6 +105,16 @@ begin
   if entry.access_paused=target_paused then
     return jsonb_build_object('paused',entry.access_paused,'revision',entry.access_revision);
   end if;
+  -- Attempt creation takes a share lock on the mapping row locked above.
+  -- Never treat an uncertain provider session as expired locally.
+  if target_paused and (
+    exists(select 1 from public.tournament_stripe_payment_attempts
+      where club_id=target_business_club_id and status in ('creating','open','processing'))
+    or exists(select 1 from public.tournament_stripe_diagnostic_attempts
+      where club_id=target_business_club_id and status in ('creating','open','processing'))
+  ) then
+    raise exception 'Sessions Stripe à régulariser avant la suspension' using errcode='55000';
+  end if;
   if not target_paused and not public.business_get_shared_onboarding_readiness(
     target_platform_club_id,target_business_club_id) then
     raise exception 'Administrator verification required before resuming' using errcode='55000';

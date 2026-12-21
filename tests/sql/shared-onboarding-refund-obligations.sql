@@ -6,7 +6,7 @@ select set_config('fixture.refund_club',(select id::text from public.clubs where
 insert into public.club_role_permissions(role_id,permission_key)
 select id,'payments.manage' from public.club_roles
 where club_id=current_setting('fixture.refund_club')::uuid and key='administrator' on conflict do nothing;
-update pilotoki_private.club_module_profiles set modules=modules||'{"tournaments":true,"payments":false,"reservations":true}'
+update pilotoki_private.club_module_profiles set modules=modules||'{"tournaments":true,"payments":true,"reservations":true}'
 where club_id=current_setting('fixture.refund_club')::uuid;
 insert into public.tournaments(id,club_id,status) values
  ('16000000-0000-0000-0000-000000000001',current_setting('fixture.refund_club')::uuid,'registrations_open'),
@@ -19,6 +19,8 @@ insert into public.tournament_stripe_payment_attempts values
  ('36000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','16000000-0000-0000-0000-000000000002','26000000-0000-0000-0000-000000000002',true,'paid','pi_other',1000);
 insert into public.tournament_manual_receipts(id,club_id,tournament_id,team_id,method,amount_cents) values
  ('46000000-0000-0000-0000-000000000001',current_setting('fixture.refund_club')::uuid,'16000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000001','cash',500);
+update pilotoki_private.club_module_profiles set modules=modules||'{"payments":false}'
+where club_id=current_setting('fixture.refund_club')::uuid;
 set local role authenticated;
 set local request.jwt.claim.role='authenticated';
 set local request.jwt.claim.sub='00000000-0000-0000-0000-000000000012';
