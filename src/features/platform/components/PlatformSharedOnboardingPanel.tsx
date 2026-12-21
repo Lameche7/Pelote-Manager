@@ -174,7 +174,11 @@ export function PlatformSharedOnboardingPanel({
               </a>
               <p>
                 Les modules peuvent ensuite être modifiés dans l’administration
-                métier sécurisée.
+                métier sécurisée. Avant ouverture au public, configurez les
+                installations, la saison, les horaires et les tarifs du club.
+                Les paiements en ligne et le Mode TV ne sont pas activés
+                automatiquement. Les connexions HelloAsso et Live des nouveaux
+                clubs restent indisponibles jusqu’à leur intégration spécifique.
               </p>
             </>
           ) : (

@@ -89,6 +89,18 @@ begin
     values (btrim(request_row.club_name), target_slug)
     returning id into new_club_id;
 
+    -- Initialize settings using the hosted schema defaults, not another club's
+    -- configuration. No payment provider, TV broadcast, facilities or season
+    -- is activated automatically. Existing insert triggers are idempotent.
+    insert into public.club_reservation_settings(club_id,online_payment_enabled)
+      values(new_club_id,false) on conflict(club_id) do nothing;
+    insert into public.championship_reservation_settings(club_id,enabled,advance_days,max_active_reservations,match_payment_mode)
+      values(new_club_id,false,90,20,'standard') on conflict(club_id) do nothing;
+    insert into public.club_payment_policies(club_id,helloasso_enabled,stripe_tournament_enabled)
+      values(new_club_id,false,false) on conflict(club_id) do nothing;
+    insert into public.club_tv_settings(club_id,is_enabled)
+      values(new_club_id,false) on conflict(club_id) do nothing;
+
     insert into pilotoki_private.club_module_profiles(club_id, modules)
     values (new_club_id, requested_modules);
 

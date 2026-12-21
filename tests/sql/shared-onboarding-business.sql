@@ -11,6 +11,11 @@ $$;
 create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
 create table public.profiles(id uuid primary key references auth.users(id),email text not null,role text default 'visitor');
 create table public.clubs(id uuid primary key default gen_random_uuid(),name text not null,slug text not null unique);
+-- Reduced settings tables with the hosted defaults relevant to bootstrapping.
+create table public.club_reservation_settings(club_id uuid primary key references public.clubs(id),online_payment_enabled boolean not null default false);
+create table public.championship_reservation_settings(club_id uuid primary key references public.clubs(id),enabled boolean not null default false,advance_days integer not null default 90,max_active_reservations integer not null default 20,match_payment_mode text not null default 'standard');
+create table public.club_payment_policies(club_id uuid primary key references public.clubs(id),helloasso_enabled boolean not null default false,stripe_tournament_enabled boolean not null default false);
+create table public.club_tv_settings(club_id uuid primary key references public.clubs(id),public_token uuid unique not null default gen_random_uuid(),is_enabled boolean not null default false,view_duration_seconds integer not null default 60);
 create table public.network_club_registration_requests(id uuid primary key,club_name text,contact_email text,status text,platform_club_id uuid);
 create type public.club_role_key as enum ('administrator','reservation_manager','tournament_manager','communication_manager','treasurer');
 create table public.club_roles(id uuid primary key default gen_random_uuid(),club_id uuid references public.clubs(id),key public.club_role_key,name text,unique(club_id,key));
@@ -60,6 +65,11 @@ begin
   if (select modules from pilotoki_private.club_module_profiles where club_id=cid) is distinct from p then
     raise exception 'Wrong module profile';
   end if;
+  if not exists(select 1 from public.club_reservation_settings where club_id=cid and not online_payment_enabled)
+    or not exists(select 1 from public.championship_reservation_settings where club_id=cid and not enabled)
+    or not exists(select 1 from public.club_payment_policies where club_id=cid and not helloasso_enabled and not stripe_tournament_enabled)
+    or not exists(select 1 from public.club_tv_settings where club_id=cid and not is_enabled)
+    then raise exception 'Missing or unsafe initial settings'; end if;
   if (select count(*) from public.club_roles where club_id=cid)<>5 then raise exception 'Roles missing'; end if;
   if not exists(select 1 from public.club_memberships m join public.club_roles cr on cr.id=m.role_id
     where m.club_id=cid and cr.club_id=cid and cr.key='administrator' and m.profile_id='00000000-0000-0000-0000-000000000012') then

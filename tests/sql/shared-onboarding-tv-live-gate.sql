@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 -- Reduced TV schema exercises token lookup and the real module predicate;
 -- complex TV payloads and broadcaster operations are contract doubles.
-create table public.club_tv_settings(club_id uuid primary key references public.clubs(id),public_token uuid unique not null,is_enabled boolean not null,view_duration_seconds integer not null default 60);
+-- club_tv_settings is now initialized by the shared onboarding fixture.
 create function public.get_public_tv_view_duration(target_token uuid)
 returns integer language sql stable security definer set search_path='' as $body$
   select settings.view_duration_seconds
@@ -69,7 +69,9 @@ declare
   original jsonb:=(select modules from pilotoki_private.club_module_profiles where club_id=cid);
   item record;
 begin
-  insert into public.club_tv_settings values(cid,token,true,45),(legacy,old_token,true,60);
+  insert into public.club_tv_settings values(cid,token,true,45),(legacy,old_token,true,60)
+  on conflict(club_id) do update set public_token=excluded.public_token,
+    is_enabled=excluded.is_enabled,view_duration_seconds=excluded.view_duration_seconds;
   update pilotoki_private.club_module_profiles set modules=original||'{"tv":false,"live":false}' where club_id=cid;
   if public.get_public_tv_display(token)->>'status'<>'disabled'
     or public.get_public_tv_view_duration(token) is not null then
