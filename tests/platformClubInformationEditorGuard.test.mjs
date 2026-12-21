@@ -38,3 +38,43 @@ test("la fiche n'ouvre pas les autres modules administratifs", () => {
   );
   assert.match(shell, /if \(requestedClubId\) \{/);
 });
+
+const brandingUpload = readFileSync(
+  "src/features/admin/club/services/clubBrandingUploadService.ts",
+  "utf8",
+);
+const brandingSql = readFileSync(
+  "tests/sql/platform-admin-club-branding.draft.sql",
+  "utf8",
+);
+
+test("la fiche super-admin permet de personnaliser les images et les couleurs", () => {
+  assert.match(editor, /type="file"/);
+  assert.match(editor, /type="color"/);
+  assert.match(editor, /setForPlatformLease/);
+  assert.match(editor, /club-branding-preview__palette/);
+  for (const key of [
+    "primaryColor",
+    "secondaryColor",
+    "accentColor",
+    "neutralColor",
+  ]) {
+    assert.ok(editor.includes(key));
+  }
+});
+
+test("l’image inter-clubs est limitée au bail actif et au fichier du club cible", () => {
+  assert.match(brandingUpload, /platform_admin_set_club_branding_image/);
+  assert.match(brandingUpload, /target_club_id: clubId/);
+  assert.match(brandingUpload, /platform-branding-/);
+  assert.match(
+    brandingSql,
+    /has_active_platform_lease\(auth.uid\(\), target_club_id\)/,
+  );
+  assert.match(brandingSql, /o.owner_id = auth.uid\(\)::text/);
+  assert.match(
+    brandingSql,
+    /split_part\(object_path, '\/', 1\) <> target_club_id::text/,
+  );
+  assert.doesNotMatch(brandingSql, /for (?:update|delete) to authenticated/i);
+});
