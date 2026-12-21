@@ -125,7 +125,7 @@ $function$;
 create or replace function public.volunteer_push_delivery_allowed(
   target_communication_id uuid, target_profile_id uuid
 ) returns boolean language sql stable security definer set search_path=''
-as $
+as $push_guard$
   select exists (
     select 1 from public.volunteer_notification_routes r
     join public.club_communications m on m.id=r.communication_id
@@ -138,7 +138,7 @@ as $
       and q.delivered_at is not null and q.superseded_at is null
       and volunteer_private.is_current_volunteer(q.club_id,q.event_id,q.profile_id)
   );
-$;
+$push_guard$;
 revoke all on function public.volunteer_push_delivery_allowed(uuid,uuid)
   from public,anon,authenticated;
 grant execute on function public.volunteer_push_delivery_allowed(uuid,uuid)
