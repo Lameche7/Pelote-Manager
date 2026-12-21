@@ -8,6 +8,7 @@ on:
       - "tests/sql/shared-onboarding*"
       - "tests/sharedOnboardingRelease.mjs"
       - "tests/sharedOnboardingMigrationInventory.mjs"
+      - "tests/sharedOnboardingBusinessBundle.mjs"
       - "tests/sharedOnboardingAccessIntegration.mjs"
       - ".github/workflows/shared-club-onboarding.yml"
 permissions:
@@ -65,6 +66,10 @@ jobs:
         env:
           SHARED_ONBOARDING_INTEGRATION_TEST: "1"
         run: node tests/sharedOnboardingAccessIntegration.mjs
+      - name: Rehearse consolidated business DDL in a third disposable database
+        env:
+          SHARED_ONBOARDING_INTEGRATION_TEST: "1"
+        run: node tests/sharedOnboardingBusinessBundle.mjs "$RUNNER_TEMP/shared-onboarding-release"
       - uses: actions/upload-artifact@v4
         with:
           name: shared-onboarding-review-only
