@@ -8,6 +8,20 @@ create table if not exists public.platform_shared_onboardings (
   modules jsonb not null,
   business_club_id uuid unique,
   phase text not null default 'prepared' check (phase in ('prepared','first_admin_pending','ready')),
+  business_access_paused boolean not null default false,
+  business_access_revision bigint not null default 0 check(business_access_revision>=0),
+  pending_access_paused boolean,
+  pending_access_revision bigint,
+  pending_access_actor uuid,
+  pending_access_started_at timestamptz,
+  constraint shared_access_pending_shape check (
+    (pending_access_paused is null and pending_access_revision is null
+      and pending_access_actor is null and pending_access_started_at is null)
+    or (pending_access_paused is not null and pending_access_revision is not null
+      and pending_access_actor is not null and pending_access_started_at is not null
+      and pending_access_paused<>business_access_paused
+      and pending_access_revision=business_access_revision+1)
+  ),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -130,6 +144,120 @@ revoke all on function public.platform_prepare_shared_onboarding(uuid,uuid,jsonb
 revoke all on function public.platform_finish_shared_onboarding(uuid,uuid,uuid,boolean) from public,anon,authenticated;
 grant execute on function public.platform_prepare_shared_onboarding(uuid,uuid,jsonb) to service_role;
 grant execute on function public.platform_finish_shared_onboarding(uuid,uuid,uuid,boolean) to service_role;
+-- Record the intended transition before calling the business database.
+-- The central commercial status is deliberately unchanged by these primitives:
+-- only the access-state mirror is acknowledged. Commercial status activation
+-- and the browser action remain locked until the wider access audit is done.
+create or replace function public.platform_prepare_shared_access_transition(
+  target_club_id uuid, actor_id uuid, expected_revision bigint, target_paused boolean
+) returns jsonb language plpgsql security definer set search_path=''
+as $transition$
+declare
+  club public.platform_clubs%rowtype;
+  entry public.platform_shared_onboardings%rowtype;
+begin
+  if coalesce(auth.role(),'')<>'service_role'
+    or not exists(select 1 from public.platform_admins where user_id=actor_id and is_active) then
+    raise exception 'Service and active super-admin required' using errcode='42501';
+  end if;
+  if expected_revision is null or expected_revision<0 or target_paused is null then
+    raise exception 'Explicit access state and revision required' using errcode='22023';
+  end if;
+  select * into club from public.platform_clubs where id=target_club_id for update;
+  if not found or club.status not in ('trial','active','suspended') then
+    raise exception 'Club not eligible for an access transition' using errcode='55000';
+  end if;
+  select * into entry from public.platform_shared_onboardings
+    where platform_club_id=target_club_id for update;
+  if not found or entry.phase<>'ready' or entry.business_club_id is null then
+    raise exception 'Shared club not ready' using errcode='55000';
+  end if;
+  if entry.pending_access_revision is not null then
+    if entry.business_access_revision<>expected_revision or entry.pending_access_paused<>target_paused then
+      raise exception 'Another access transition is pending' using errcode='40001';
+    end if;
+    return jsonb_build_object('businessClubId',entry.business_club_id,
+      'expectedRevision',entry.business_access_revision,'targetRevision',entry.pending_access_revision,
+      'paused',entry.pending_access_paused,'pending',true);
+  end if;
+  if entry.business_access_revision<>expected_revision then
+    raise exception 'Shared access revision changed' using errcode='40001';
+  end if;
+  if entry.business_access_paused=target_paused then
+    return jsonb_build_object('businessClubId',entry.business_club_id,
+      'expectedRevision',entry.business_access_revision,'targetRevision',entry.business_access_revision,
+      'paused',entry.business_access_paused,'pending',false);
+  end if;
+  update public.platform_shared_onboardings
+    set pending_access_paused=target_paused,pending_access_revision=expected_revision+1,
+      pending_access_actor=actor_id,pending_access_started_at=now(),updated_at=now()
+    where platform_club_id=target_club_id
+    returning * into entry;
+  insert into public.platform_audit_log(actor_user_id,action,target_club_id,details)
+    values(actor_id,'club.shared_access_requested',target_club_id,
+      jsonb_build_object('paused',target_paused,'revision',entry.pending_access_revision));
+  return jsonb_build_object('businessClubId',entry.business_club_id,
+    'expectedRevision',entry.business_access_revision,'targetRevision',entry.pending_access_revision,
+    'paused',entry.pending_access_paused,'pending',true);
+end
+$transition$;
+
+-- Called only by the trusted coordinator AFTER reading back the exact state
+-- from the business RPC. A pending intent is not proof of suspension.
+create or replace function public.platform_confirm_shared_access_transition(
+  target_club_id uuid, actor_id uuid, target_business_club_id uuid,
+  observed_revision bigint, observed_paused boolean
+) returns jsonb language plpgsql security definer set search_path=''
+as $transition$
+declare
+  club public.platform_clubs%rowtype;
+  entry public.platform_shared_onboardings%rowtype;
+begin
+  if coalesce(auth.role(),'')<>'service_role'
+    or not exists(select 1 from public.platform_admins where user_id=actor_id and is_active) then
+    raise exception 'Service and active super-admin required' using errcode='42501';
+  end if;
+  if observed_revision is null or observed_revision<0 or observed_paused is null
+    or target_business_club_id is null then
+    raise exception 'Explicit observation required' using errcode='22023';
+  end if;
+  select * into club from public.platform_clubs where id=target_club_id for update;
+  if not found or club.status not in ('trial','active','suspended') then
+    raise exception 'Club not eligible' using errcode='55000';
+  end if;
+  select * into entry from public.platform_shared_onboardings
+    where platform_club_id=target_club_id for update;
+  if not found or entry.phase<>'ready' or entry.business_club_id is distinct from target_business_club_id then
+    raise exception 'Shared mapping mismatch' using errcode='22023';
+  end if;
+  if entry.pending_access_revision is null then
+    if entry.business_access_revision=observed_revision and entry.business_access_paused=observed_paused then
+      return jsonb_build_object('paused',observed_paused,'revision',observed_revision,'pending',false);
+    end if;
+    raise exception 'No matching access transition' using errcode='40001';
+  end if;
+  if entry.pending_access_revision<>observed_revision or entry.pending_access_paused<>observed_paused then
+    raise exception 'Business state not yet confirmed' using errcode='40001';
+  end if;
+  update public.platform_shared_onboardings
+    set business_access_paused=observed_paused,business_access_revision=observed_revision,
+      pending_access_paused=null,pending_access_revision=null,
+      pending_access_actor=null,pending_access_started_at=null,updated_at=now()
+    where platform_club_id=target_club_id;
+  insert into public.platform_audit_log(actor_user_id,action,target_club_id,details)
+    values(actor_id,'club.shared_access_confirmed',target_club_id,
+      jsonb_build_object('paused',observed_paused,'revision',observed_revision,
+        'requested_by',entry.pending_access_actor));
+  return jsonb_build_object('paused',observed_paused,'revision',observed_revision,'pending',false);
+end
+$transition$;
+revoke all on function public.platform_prepare_shared_access_transition(uuid,uuid,bigint,boolean),
+  public.platform_confirm_shared_access_transition(uuid,uuid,uuid,bigint,boolean)
+  from public,anon,authenticated;
+grant execute on function public.platform_prepare_shared_access_transition(uuid,uuid,bigint,boolean),
+  public.platform_confirm_shared_access_transition(uuid,uuid,uuid,bigint,boolean)
+  to service_role;
+
 -- The legacy dedicated-project queue and commercial suspension are not
 -- allowed to modify shared onboarding records. Shared suspension needs an
 -- explicit business-access lifecycle, not just a commercial status change.

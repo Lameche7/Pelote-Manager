@@ -70,3 +70,71 @@ begin
  if r->>'phase'<>'ready' or r->>'businessClubId'<>business_id::text then raise exception 'Retry failed'; end if;
  if (select count(*) from public.platform_provisioning_jobs where club_id=cid)<>1 then raise exception 'Duplicate job'; end if;
 end $$;
+
+-- Rehearse interrupted transitions independently of the business fixture.
+-- The observation is a contract double; no hosted service is invoked.
+begin;
+set local request.jwt.claim.role='service_role';
+do $lifecycle$
+declare
+  actor constant uuid:='00000000-0000-0000-0000-000000000001';
+  cid constant uuid:='00000000-0000-0000-0000-000000000031';
+  bid constant uuid:='00000000-0000-0000-0000-000000000099';
+  plan jsonb;
+  ack jsonb;
+  original_modules jsonb:=(select modules from public.platform_shared_onboardings where platform_club_id=cid);
+begin
+  if has_function_privilege('authenticated','public.platform_prepare_shared_access_transition(uuid,uuid,bigint,boolean)','execute')
+    or has_function_privilege('anon','public.platform_confirm_shared_access_transition(uuid,uuid,uuid,bigint,boolean)','execute') then
+    raise exception 'Lifecycle RPC exposed'; end if;
+  begin
+    perform public.platform_prepare_shared_access_transition(cid,'00000000-0000-0000-0000-000000000002',0,true);
+    raise exception 'Non-admin transition accepted';
+  exception when insufficient_privilege then null; end;
+  plan:=public.platform_prepare_shared_access_transition(cid,actor,0,true);
+  if plan<>jsonb_build_object('businessClubId',bid,'expectedRevision',0,'targetRevision',1,'paused',true,'pending',true)
+    then raise exception 'Incorrect transition plan'; end if;
+  -- Crash before/after business call: repeat the same persisted intent.
+  if public.platform_prepare_shared_access_transition(cid,actor,0,true)<>plan then
+    raise exception 'Interrupted prepare not idempotent'; end if;
+  begin
+    perform public.platform_prepare_shared_access_transition(cid,actor,0,false);
+    raise exception 'Opposite transition accepted during pending';
+  exception when serialization_failure then null; end;
+  begin
+    perform public.platform_confirm_shared_access_transition(cid,actor,bid,0,false);
+    raise exception 'Unapplied business state confirmed';
+  exception when serialization_failure then null; end;
+  begin
+    perform public.platform_confirm_shared_access_transition(cid,actor,'00000000-0000-0000-0000-000000000098',1,true);
+    raise exception 'Foreign confirmation accepted';
+  exception when invalid_parameter_value then null; end;
+  ack:=public.platform_confirm_shared_access_transition(cid,actor,bid,1,true);
+  if ack<>'{"paused":true,"revision":1,"pending":false}'::jsonb
+    or public.platform_confirm_shared_access_transition(cid,actor,bid,1,true)<>ack then
+    raise exception 'Acknowledgement retry failed'; end if;
+  -- Commercial status remains locked, even after the access mirror is set.
+  begin
+    update public.platform_clubs set status='suspended' where id=cid;
+    raise exception 'Commercial suspension enabled prematurely';
+  exception when object_not_in_prerequisite_state then null; end;
+  begin
+    perform public.platform_prepare_shared_access_transition(cid,actor,0,false);
+    raise exception 'Obsolete transition accepted';
+  exception when serialization_failure then null; end;
+  plan:=public.platform_prepare_shared_access_transition(cid,actor,1,false);
+  if (plan->>'targetRevision')::bigint<>2 then raise exception 'Resume revision wrong'; end if;
+  begin
+    perform public.platform_confirm_shared_access_transition(cid,actor,bid,1,true);
+    raise exception 'Old acknowledgement overwrote newer intent';
+  exception when serialization_failure then null; end;
+  ack:=public.platform_confirm_shared_access_transition(cid,actor,bid,2,false);
+  if ack<>'{"paused":false,"revision":2,"pending":false}'::jsonb then raise exception 'Resume mirror incorrect'; end if;
+  if (select modules from public.platform_shared_onboardings where platform_club_id=cid)<>original_modules
+    or (select status from public.platform_clubs where id=cid)<>'trial'
+    or (select count(*) from public.platform_audit_log where target_club_id=cid and action='club.shared_access_requested')<>2
+    or (select count(*) from public.platform_audit_log where target_club_id=cid and action='club.shared_access_confirmed')<>2 then
+    raise exception 'Transition altered original settings or duplicated audit'; end if;
+end
+$lifecycle$;
+rollback;
