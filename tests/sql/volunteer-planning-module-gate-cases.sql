@@ -5,7 +5,18 @@ create table if not exists pilotoki_private.club_module_profiles(
   club_id uuid primary key references public.clubs(id),modules jsonb not null);
 create table if not exists pilotoki_private.shared_club_onboardings(
   club_id uuid primary key references public.clubs(id));
+-- Test both permission layers together on the already-installed module.
+\ir ../../supabase/onboarding/03_business_shared_permission_gate.draft.sql
 \ir ../../supabase/onboarding/04_business_shared_volunteer_gate.draft.sql
+do $guard$
+begin
+  if position('public.has_club_permission' in (select prosrc from pg_proc
+    where oid='public.my_club_has_permission(uuid,text)'::regprocedure))=0
+    or has_function_privilege('anon','public.my_club_has_permission(uuid,text)','execute') then
+    raise exception 'New scoped permission prerequisite not installed safely';
+  end if;
+end
+$guard$;
 begin;
 -- Same fixture identities used by volunteer-access-cases.sql.
 insert into pilotoki_private.shared_club_onboardings(club_id)

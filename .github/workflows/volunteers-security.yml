@@ -10,6 +10,7 @@ on:
       - "tests/volunteerPlanningRest.mjs"
       - "tests/volunteerPlanningRelease*.mjs"
       - "supabase/migrations/20261112180000_explicit_club_permission_guard.sql"
+      - "supabase/onboarding/03_business_shared_permission_gate.draft.sql"
       - "supabase/onboarding/04_business_shared_volunteer_gate.draft.sql"
       - ".github/workflows/volunteers-security.yml"
 permissions:

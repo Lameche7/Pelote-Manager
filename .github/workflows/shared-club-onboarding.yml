@@ -6,6 +6,7 @@ on:
       - "supabase/functions/platform-shared-onboarding/**"
       - "src/features/platform/**"
       - "tests/sql/shared-onboarding*"
+      - "tests/sharedOnboardingRelease.mjs"
       - ".github/workflows/shared-club-onboarding.yml"
 permissions:
   contents: read
@@ -28,6 +29,14 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Generate and verify review-only release bundle
+        run: |
+          node tests/sharedOnboardingRelease.mjs "$RUNNER_TEMP/shared-onboarding-release"
+          cd "$RUNNER_TEMP/shared-onboarding-release"
+          sha256sum -c SHA256SUMS
       - name: Test separate business and platform databases
         run: |
           createdb -h localhost -U postgres onboarding_business
@@ -46,3 +55,8 @@ jobs:
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-profile-gate.sql
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-media-gate.sql
           psql -h localhost -U postgres -d onboarding_platform -f tests/sql/shared-onboarding-platform.sql
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-onboarding-review-only
+          path: ${{ runner.temp }}/shared-onboarding-release/
+          retention-days: 7
