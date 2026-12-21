@@ -34,4 +34,5 @@ jobs:
           createdb -h localhost -U postgres onboarding_platform
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-business.sql
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-permission-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-tournament-gate.sql
           psql -h localhost -U postgres -d onboarding_platform -f tests/sql/shared-onboarding-platform.sql
