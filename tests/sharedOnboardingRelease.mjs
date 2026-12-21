@@ -60,6 +60,10 @@ const newGuardHash = sha(
   "md5",
 );
 const oldGuardHash = "05ba84d1878a0e0ec6252f8a49ebb7f7";
+const hostedSnapshot = readFileSync(
+  new URL("hosted-business-preflight.sql", folder),
+  "utf8",
+);
 const businessPreflight = `-- Read-only prerequisite check. Zero rows required.
 select 'permission guard' as blocker
 where not exists(select 1 from pg_proc p
@@ -77,7 +81,10 @@ where to_regclass('pilotoki_private.shared_club_onboardings') is not null
 union all select 'wrong database or missing base schema'
 where to_regclass('public.clubs') is null
    or to_regclass('pilotoki_private.club_module_profiles') is null
-   or to_regclass('public.network_club_registration_requests') is null;
+   or to_regclass('public.network_club_registration_requests') is null
+union all select blocker from (
+${hostedSnapshot.trimEnd().replace(/;$/, "")}
+) hosted;
 `;
 const platformPreflight = `-- Read-only prerequisite check. Zero rows required.
 select 'wrong database or missing platform schema' as blocker
@@ -128,7 +135,10 @@ const files = {
         newGuardHash,
         business,
         platform,
-        sources: Object.fromEntries([...source].map(([n, s]) => [n, sha(s)])),
+        sources: Object.fromEntries([
+          ...[...source].map(([n, s]) => [n, sha(s)]),
+          ["hosted-business-preflight.sql", sha(hostedSnapshot)],
+        ]),
         activation:
           "Separate explicit approval; keep PLATFORM_SHARED_ONBOARDING_ENABLED disabled.",
         limitations:

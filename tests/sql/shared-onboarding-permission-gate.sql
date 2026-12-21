@@ -65,8 +65,15 @@ begin
   if not public.has_club_permission(cid,'championships.manage') then
     raise exception 'Tournament refereeing shared permission lost';
   end if;
-  -- Fail closed for a shared club whose profile is missing.
+  -- Explicit deletion is now refused. As the disposable database owner,
+  -- simulate corruption despite that safeguard, then restore it immediately.
+  begin
+    delete from pilotoki_private.club_module_profiles where club_id=cid;
+    raise exception 'Profile deletion was not protected';
+  exception when check_violation then null; end;
+  alter table pilotoki_private.club_module_profiles disable trigger guard_shared_module_profile;
   delete from pilotoki_private.club_module_profiles where club_id=cid;
+  alter table pilotoki_private.club_module_profiles enable trigger guard_shared_module_profile;
   if public.has_club_permission(cid,'admin.dashboard.read')
     or exists(select 1 from public.get_my_club_access()) then
     raise exception 'Missing profile opened access';
