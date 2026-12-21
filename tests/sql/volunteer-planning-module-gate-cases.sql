@@ -4,7 +4,8 @@ create schema if not exists pilotoki_private;
 create table if not exists pilotoki_private.club_module_profiles(
   club_id uuid primary key references public.clubs(id),modules jsonb not null);
 create table if not exists pilotoki_private.shared_club_onboardings(
-  club_id uuid primary key references public.clubs(id));
+  club_id uuid primary key references public.clubs(id),
+  access_paused boolean not null default false);
 -- Test both permission layers together on the already-installed module.
 \ir ../../supabase/onboarding/03_business_shared_permission_gate.draft.sql
 \ir ../../supabase/onboarding/04_business_shared_volunteer_gate.draft.sql
@@ -56,6 +57,23 @@ begin
   perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
   perform public.admin_volunteer_workspace('00000000-0000-0000-0000-000000000001');
 end $$;
+reset role;
+update pilotoki_private.shared_club_onboardings set access_paused=true
+where club_id='00000000-0000-0000-0000-000000000001';
+set local role authenticated;
+do $paused$
+declare a constant uuid:='00000000-0000-0000-0000-000000000001';
+begin
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+  begin
+    perform public.admin_volunteer_workspace(a);
+    raise exception 'Paused volunteer admin access allowed';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
+  if public.my_volunteer_access() @> jsonb_build_array(jsonb_build_object('club_id',a)) then
+    raise exception 'Paused volunteer access allowed'; end if;
+end
+$paused$;
 reset role;
 rollback;
 

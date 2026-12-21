@@ -48,7 +48,7 @@ grant execute on function pilotoki_private.require_shared_tournament_payments(uu
 grant execute on function pilotoki_private.shared_club_module_enabled(uuid,text) to service_role;
 -- service_role already has schema USAGE, module-profile SELECT and BYPASSRLS
 -- in the hosted database. Restrict additional mapping access to club_id.
-grant select(club_id) on pilotoki_private.shared_club_onboardings to service_role;
+grant select(club_id,access_paused) on pilotoki_private.shared_club_onboardings to service_role;
 
 -- Preserve existing auth, ownership, provider checks, security mode and ACLs.
 -- Fail the entire installation if a reviewed signature/anchor has drifted.

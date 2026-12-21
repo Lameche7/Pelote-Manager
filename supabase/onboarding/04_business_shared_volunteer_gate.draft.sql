@@ -6,8 +6,7 @@ returns boolean language sql stable set search_path=''
 as $$
   select case when target_club_id is null then false
     when exists(select 1 from pilotoki_private.shared_club_onboardings where club_id=target_club_id)
-      then coalesce((select modules->'volunteers'='true'::jsonb
-        from pilotoki_private.club_module_profiles where club_id=target_club_id),false)
+      then pilotoki_private.shared_club_module_enabled(target_club_id,'volunteers')
     else coalesce((select modules->'volunteers'='true'::jsonb
         from pilotoki_private.club_module_profiles where club_id=target_club_id),true)
   end;

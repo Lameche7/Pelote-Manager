@@ -11,11 +11,13 @@ as $$
     when target_club_id is null or module_key is null
       or module_key not in ('tournaments','tournamentPlanning','registrations',
         'tournamentRefereeing','payments','communication','reservations',
-        'championships','licences','tv','live') then false
+        'championships','licences','tv','live','volunteers') then false
     when not exists (
       select 1 from pilotoki_private.shared_club_onboardings
       where club_id=target_club_id
     ) then true
+    when exists(select 1 from pilotoki_private.shared_club_onboardings
+      where club_id=target_club_id and access_paused) then false
     else coalesce((
       select modules->module_key = 'true'::jsonb
       from pilotoki_private.club_module_profiles where club_id=target_club_id
@@ -35,6 +37,8 @@ as $$
       select 1 from pilotoki_private.shared_club_onboardings
       where club_id=target_club_id
     ) then true
+    when exists(select 1 from pilotoki_private.shared_club_onboardings
+      where club_id=target_club_id and access_paused) then false
     -- Missing profiles fail closed, including for administrative shell access.
     when not exists (
       select 1 from pilotoki_private.club_module_profiles

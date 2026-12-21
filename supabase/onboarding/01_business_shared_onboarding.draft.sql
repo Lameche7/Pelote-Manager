@@ -23,6 +23,9 @@ create table if not exists pilotoki_private.shared_club_onboardings (
   club_id uuid not null unique references public.clubs(id) on delete restrict,
   initial_modules jsonb not null,
   first_admin_id uuid references public.profiles(id) on delete restrict,
+  access_paused boolean not null default false,
+  access_revision bigint not null default 0 check(access_revision>=0),
+  access_changed_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
 alter table pilotoki_private.shared_club_onboardings enable row level security;
@@ -54,6 +57,67 @@ end
 $ready$;
 revoke all on function public.business_get_shared_onboarding_readiness(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.business_get_shared_onboarding_readiness(uuid,uuid) to service_role;
+
+-- Business-side pause primitive only. Do not expose a commercial action
+-- until the platform coordinates and reconciles this state. No destructive
+-- changes: grants, profiles, modules, payment records and schedules remain.
+create or replace function public.business_get_shared_access_state(
+  target_platform_club_id uuid,target_business_club_id uuid
+) returns jsonb language plpgsql stable security definer set search_path=''
+as $state$
+declare entry pilotoki_private.shared_club_onboardings%rowtype;
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  select * into entry from pilotoki_private.shared_club_onboardings
+    where platform_club_id=target_platform_club_id and club_id=target_business_club_id;
+  if not found then raise exception 'Shared mapping not found' using errcode='P0002'; end if;
+  return jsonb_build_object('paused',entry.access_paused,'revision',entry.access_revision);
+end
+$state$;
+revoke all on function public.business_get_shared_access_state(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.business_get_shared_access_state(uuid,uuid) to service_role;
+
+create or replace function public.business_set_shared_access_state(
+  target_platform_club_id uuid,target_business_club_id uuid,
+  expected_revision bigint,target_paused boolean
+) returns jsonb language plpgsql security definer set search_path=''
+as $state$
+declare entry pilotoki_private.shared_club_onboardings%rowtype;
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  if expected_revision is null or expected_revision<0 or target_paused is null then
+    raise exception 'Explicit access state and revision required' using errcode='22023';
+  end if;
+  select * into entry from pilotoki_private.shared_club_onboardings
+    where platform_club_id=target_platform_club_id and club_id=target_business_club_id
+    for update;
+  if not found then raise exception 'Shared mapping not found' using errcode='P0002'; end if;
+  if entry.access_revision<>expected_revision then
+    if entry.access_revision-1=expected_revision and entry.access_paused=target_paused then
+      return jsonb_build_object('paused',entry.access_paused,'revision',entry.access_revision);
+    end if;
+    raise exception 'Shared access revision changed' using errcode='40001';
+  end if;
+  if entry.access_paused=target_paused then
+    return jsonb_build_object('paused',entry.access_paused,'revision',entry.access_revision);
+  end if;
+  if not target_paused and not public.business_get_shared_onboarding_readiness(
+    target_platform_club_id,target_business_club_id) then
+    raise exception 'Administrator verification required before resuming' using errcode='55000';
+  end if;
+  update pilotoki_private.shared_club_onboardings
+    set access_paused=target_paused,access_revision=access_revision+1,access_changed_at=now()
+    where platform_club_id=target_platform_club_id
+    returning * into entry;
+  return jsonb_build_object('paused',entry.access_paused,'revision',entry.access_revision);
+end
+$state$;
+revoke all on function public.business_set_shared_access_state(uuid,uuid,bigint,boolean) from public,anon,authenticated;
+grant execute on function public.business_set_shared_access_state(uuid,uuid,bigint,boolean) to service_role;
 
 create or replace function public.business_prepare_shared_club(
   target_platform_club_id uuid,
