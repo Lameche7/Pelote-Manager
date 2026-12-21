@@ -1,5 +1,5 @@
-// Trusted server-side coordination. No HTTP mutation endpoint is enabled
-// until the residual public access and payment obligations are reviewed.
+// Trusted server-side coordination. The technical pause endpoint is
+// separately opt-in and does not change commercial subscription status.
 type Rpc = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 type AccessState = { paused: boolean; revision: number };
 type Mirror = {
@@ -41,6 +41,56 @@ export function classifySharedAccess(mirror: Mirror, observed: AccessState) {
         ? "pending"
         : "mismatch";
   return { ...observed, state };
+}
+
+export type SharedAccessCommand = {
+  expectedRevision: number;
+  targetPaused: boolean;
+};
+
+// Use the acknowledged revision, even if the business database already
+// applied a pending transition. Never derive the opposite command from a
+// partially applied state. Block divergence and unverified reactivation.
+export function deriveSharedAccessCommand(
+  mirror: Mirror,
+  observed: AccessState,
+  firstAdminReady: boolean,
+  pauseBlockers: number,
+): SharedAccessCommand | null {
+  if (
+    !isRevision(mirror.business_access_revision) ||
+    !isRevision(pauseBlockers) ||
+    typeof mirror.business_access_paused !== "boolean" ||
+    (mirror.pending_access_revision === null
+      ? mirror.pending_access_paused !== null
+      : mirror.pending_access_revision !== mirror.business_access_revision + 1 ||
+        typeof mirror.pending_access_paused !== "boolean" ||
+        mirror.pending_access_paused === mirror.business_access_paused) ||
+    classifySharedAccess(mirror, observed).state === "mismatch"
+  )
+    return null;
+
+  const targetPaused =
+    mirror.pending_access_paused ?? !mirror.business_access_paused;
+  if (
+    (targetPaused && !observed.paused && pauseBlockers > 0) ||
+    (!targetPaused && observed.paused && !firstAdminReady)
+  )
+    return null;
+  return { expectedRevision: mirror.business_access_revision, targetPaused };
+}
+
+export function matchesSharedAccessCommand(
+  payload: unknown,
+  command: SharedAccessCommand | null,
+): boolean {
+  if (!payload || typeof payload !== "object" || !command) return false;
+  const input = payload as Record<string, unknown>;
+  return (
+    input.confirm === true &&
+    input.expectedRevision === command.expectedRevision &&
+    input.targetPaused === command.targetPaused
+  );
 }
 
 export async function coordinateSharedAccessTransition({

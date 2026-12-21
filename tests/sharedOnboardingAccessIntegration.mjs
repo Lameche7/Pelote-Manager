@@ -5,6 +5,8 @@ import { execFileSync } from "node:child_process";
 import {
   classifySharedAccess,
   coordinateSharedAccessTransition,
+  deriveSharedAccessCommand,
+  matchesSharedAccessCommand,
   parseAccessState,
 } from "../supabase/functions/platform-shared-onboarding/accessTransition.ts";
 
@@ -102,6 +104,19 @@ const originalModules = sql(
 const original = mirror();
 assert.deepEqual(current(), { paused: false, revision: 0 });
 assert.equal(classifySharedAccess(original, current()).state, "confirmed");
+assert.deepEqual(deriveSharedAccessCommand(original, current(), true, 0), {
+  expectedRevision: 0,
+  targetPaused: true,
+});
+assert.equal(deriveSharedAccessCommand(original, current(), true, 1), null);
+assert.equal(
+  deriveSharedAccessCommand(original, { paused: true, revision: 99 }, true, 0),
+  null,
+);
+const command = deriveSharedAccessCommand(original, current(), true, 0);
+assert.equal(matchesSharedAccessCommand({ ...command, confirm: true }, command), true);
+assert.equal(matchesSharedAccessCommand({ ...command, confirm: false }, command), false);
+assert.equal(matchesSharedAccessCommand({ ...command, targetPaused: false, confirm: true }, command), false);
 
 async function transition(expectedRevision, targetPaused, failAfter) {
   let failed = false;
@@ -140,6 +155,10 @@ for (const [revision, step] of steps.entries()) {
       : "pending",
   );
   if (status === "pending") {
+    assert.deepEqual(deriveSharedAccessCommand(mirror(), observed, true, 0), {
+      expectedRevision: revision,
+      targetPaused: paused,
+    });
     await assert.rejects(transition(revision, !paused));
   }
   assert.deepEqual(await transition(revision, paused), {

@@ -1,5 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { classifySharedAccess, parseAccessState } from "./accessTransition.ts";
+import {
+  classifySharedAccess,
+  coordinateSharedAccessTransition,
+  deriveSharedAccessCommand,
+  matchesSharedAccessCommand,
+  parseAccessState,
+} from "./accessTransition.ts";
 
 const origin = "https://app.pelotemanager.fr";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,6 +86,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
     return reply(request, 503, { error: "Service non configuré" });
   }
   const enabled = Deno.env.get("PLATFORM_SHARED_ONBOARDING_ENABLED") === "true";
+  const accessEnabled =
+    enabled && Deno.env.get("PLATFORM_SHARED_ACCESS_ENABLED") === "true";
   try {
     const session = createClient(platformUrl, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -96,7 +104,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
     const payload = await request.json().catch(() => null);
     if (
       !payload ||
-      !["inspect", "provision"].includes(payload.action) ||
+      !["inspect", "provision", "setAccess"].includes(payload.action) ||
       typeof payload.clubId !== "string" ||
       !uuid.test(payload.clubId)
     ) {
@@ -122,7 +130,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
       return result.data;
     };
 
-    if (payload.action === "inspect") {
+    if (payload.action === "inspect" || payload.action === "setAccess") {
+      if (payload.action === "setAccess" && !accessEnabled)
+        return reply(request, 503, { error: "Pause métier désactivée" });
       const row = await central
         .from("platform_clubs")
         .select(
@@ -151,6 +161,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
         ? await checkReadiness(entry.data.business_club_id)
         : null;
       let accessState = null;
+      let pauseBlockers: number | null = null;
+      let accessCommand = null;
       if (entry.data?.business_club_id) {
         const observed = await business.rpc(
           "business_get_shared_access_state",
@@ -160,17 +172,67 @@ Deno.serve(async (request: Request): Promise<Response> => {
           },
         );
         if (observed.error) throw observed.error;
-        accessState = classifySharedAccess(
-          entry.data,
-          parseAccessState(observed.data),
-        );
+        const actual = parseAccessState(observed.data);
+        accessState = classifySharedAccess(entry.data, actual);
+        if (
+          entry.data.phase === "ready" &&
+          ["trial", "active", "suspended"].includes(row.data.status)
+        ) {
+          const blockers = await business.rpc(
+            "business_get_shared_pause_blocker_count",
+            {
+              target_platform_club_id: payload.clubId,
+              target_business_club_id: entry.data.business_club_id,
+            },
+          );
+          if (
+            blockers.error ||
+            typeof blockers.data !== "number" ||
+            !Number.isSafeInteger(blockers.data) ||
+            blockers.data < 0
+          )
+            throw new Error("Pause prerequisites unavailable");
+          pauseBlockers = blockers.data;
+          if (accessEnabled)
+            accessCommand = deriveSharedAccessCommand(
+              entry.data,
+              actual,
+              firstAdminReady === true,
+              pauseBlockers,
+            );
+        }
+      }
+      if (payload.action === "setAccess") {
+        if (!accessCommand || !matchesSharedAccessCommand(payload, accessCommand))
+          return reply(request, 409, {
+            error: "État modifié ou prérequis non satisfaits. Actualisez.",
+          });
+        const state = await coordinateSharedAccessTransition({
+          central: async (name, args) => {
+            const result = await central.rpc(name, args);
+            if (result.error) throw result.error;
+            return result.data;
+          },
+          business: async (name, args) => {
+            const result = await business.rpc(name, args);
+            if (result.error) throw result.error;
+            return result.data;
+          },
+          clubId: payload.clubId,
+          actorId: actor.id,
+          ...accessCommand,
+        });
+        return reply(request, 200, state);
       }
       return reply(request, 200, {
         eligible,
         enabled,
+        accessEnabled,
         onboarding: entry.data,
         firstAdminReady,
         accessState,
+        pauseBlockers,
+        accessCommand,
       });
     }
 

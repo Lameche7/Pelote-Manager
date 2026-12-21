@@ -16,7 +16,18 @@ do $test$
 declare cid uuid:=current_setting('fixture.checkout_club')::uuid;
  platform_id constant uuid:='00000000-0000-0000-0000-000000000031';
 begin
+  if has_function_privilege('authenticated','public.business_get_shared_pause_blocker_count(uuid,uuid)','execute')
+    or has_function_privilege('anon','public.business_get_shared_pause_blocker_count(uuid,uuid)','execute') then
+    raise exception 'Blocker count exposed';
+  end if;
+  begin
+    perform public.business_get_shared_pause_blocker_count('00000000-0000-0000-0000-000000000032',cid);
+    raise exception 'Foreign mapping accepted';
+  exception when no_data_found then null; end;
   for i in 1..4 loop
+    if public.business_get_shared_pause_blocker_count(platform_id,cid)<>5-i then
+      raise exception 'Wrong unresolved checkout count';
+    end if;
     begin
       perform public.business_set_shared_access_state(platform_id,cid,0,true);
       raise exception 'Pause accepted with unresolved checkout';
@@ -34,6 +45,8 @@ begin
     else update public.tournament_stripe_diagnostic_attempts set status='expired' where club_id=cid;
     end if;
   end loop;
+  if public.business_get_shared_pause_blocker_count(platform_id,cid)<>0 then
+    raise exception 'Settled sessions counted as blockers'; end if;
   if public.business_set_shared_access_state(platform_id,cid,0,true)<>'{"paused":true,"revision":1}'::jsonb then
     raise exception 'Settled attempts still block pause'; end if;
   begin

@@ -79,6 +79,29 @@ $state$;
 revoke all on function public.business_get_shared_access_state(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.business_get_shared_access_state(uuid,uuid) to service_role;
 
+-- Service-only advisory preflight for the super-admin UI. The actual
+-- mutation still checks under a lock, so this cannot authorize a transition.
+create or replace function public.business_get_shared_pause_blocker_count(
+  target_platform_club_id uuid,target_business_club_id uuid
+) returns integer language plpgsql stable security definer set search_path=''
+as $blockers$
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  if not exists(select 1 from pilotoki_private.shared_club_onboardings
+    where platform_club_id=target_platform_club_id and club_id=target_business_club_id) then
+    raise exception 'Shared mapping not found' using errcode='P0002';
+  end if;
+  return (select count(*) from public.tournament_stripe_payment_attempts
+    where club_id=target_business_club_id and status in ('creating','open','processing'))
+    +(select count(*) from public.tournament_stripe_diagnostic_attempts
+    where club_id=target_business_club_id and status in ('creating','open','processing'));
+end
+$blockers$;
+revoke all on function public.business_get_shared_pause_blocker_count(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.business_get_shared_pause_blocker_count(uuid,uuid) to service_role;
+
 create or replace function public.business_set_shared_access_state(
   target_platform_club_id uuid,target_business_club_id uuid,
   expected_revision bigint,target_paused boolean

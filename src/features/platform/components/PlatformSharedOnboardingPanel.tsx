@@ -30,6 +30,12 @@ const emptyProfile = () =>
 export type SharedOnboardingInspection = {
   eligible: boolean;
   enabled: boolean;
+  accessEnabled: boolean;
+  pauseBlockers: number | null;
+  accessCommand: {
+    expectedRevision: number;
+    targetPaused: boolean;
+  } | null;
   firstAdminReady: boolean | null;
   accessState: {
     paused: boolean;
@@ -49,6 +55,7 @@ function parseInspection(value: unknown): SharedOnboardingInspection {
     !state ||
     typeof state.eligible !== "boolean" ||
     typeof state.enabled !== "boolean" ||
+    typeof state.accessEnabled !== "boolean" ||
     (state.firstAdminReady !== null &&
       typeof state.firstAdminReady !== "boolean")
   ) {
@@ -72,6 +79,22 @@ function parseInspection(value: unknown): SharedOnboardingInspection {
       !["confirmed", "pending", "mismatch"].includes(state.accessState.state))
   )
     throw new Error("État d’accès invalide.");
+  if (
+    (state.pauseBlockers !== null &&
+      (typeof state.pauseBlockers !== "number" ||
+        !Number.isSafeInteger(state.pauseBlockers) ||
+        state.pauseBlockers < 0)) ||
+    (state.accessCommand !== null &&
+      (!state.accessCommand ||
+        !state.accessEnabled ||
+        !Number.isSafeInteger(state.accessCommand.expectedRevision) ||
+        state.accessCommand.expectedRevision < 0 ||
+        typeof state.accessCommand.targetPaused !== "boolean" ||
+        state.onboarding?.phase !== "ready" ||
+        !state.accessState ||
+        state.accessState.state === "mismatch"))
+  )
+    throw new Error("Commande d’accès invalide.");
   return state;
 }
 
@@ -88,6 +111,7 @@ export function PlatformSharedOnboardingPanel({
     useState<SharedOnboardingInspection | null>(null);
   const [profile, setProfile] = useState<ClubModules>(emptyProfile);
   const [confirmed, setConfirmed] = useState(false);
+  const [accessConfirmed, setAccessConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const refresh = useCallback(async () => {
@@ -164,6 +188,60 @@ export function PlatformSharedOnboardingPanel({
     }
   };
 
+  const refreshAccess = async () => {
+    setBusy(true);
+    setAccessConfirmed(false);
+    setMessage("");
+    try {
+      const state = await refresh();
+      setInspection(state);
+      onInspection(club.id, state);
+    } catch {
+      setInspection(null);
+      setMessage("État non confirmé. Actualisez la page.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitAccess = async () => {
+    const command = inspection?.accessCommand;
+    if (!inspection?.accessEnabled || !command || !accessConfirmed || busy)
+      return;
+    setBusy(true);
+    setAccessConfirmed(false);
+    setMessage("");
+    try {
+      const { error } = await requirePlatformSupabase().functions.invoke(
+        "platform-shared-onboarding",
+        {
+          method: "POST",
+          body: {
+            action: "setAccess",
+            clubId: club.id,
+            ...command,
+            confirm: true,
+          },
+        },
+      );
+      if (error) throw error;
+      setMessage("Transition métier confirmée par le serveur.");
+    } catch {
+      setMessage("Transition non confirmée. Vérifiez l’état avant de reprendre.");
+    } finally {
+      try {
+        const state = await refresh();
+        setInspection(state);
+        onInspection(club.id, state);
+        await onChanged();
+      } catch {
+        setInspection(null);
+        setMessage("État non confirmé. Actualisez la page avant toute action.");
+      }
+      setBusy(false);
+    }
+  };
+
   if (inspection && !inspection.eligible && !inspection.onboarding) return null;
   const phase = inspection?.onboarding?.phase;
   return (
@@ -216,6 +294,59 @@ export function PlatformSharedOnboardingPanel({
                     Pause métier confirmée. Suspension commerciale non activée.
                   </p>
                 )}
+              <div aria-label="Gestion de la pause métier">
+                <strong>Accès métier du club</strong>
+                <p>
+                  Cette commande conserve les modules et les données. Elle ne
+                  modifie pas le statut ni la facturation de l’abonnement.
+                </p>
+                {!inspection.accessEnabled && (
+                  <p role="status">Commande de pause désactivée côté serveur.</p>
+                )}
+                {inspection.pauseBlockers !== null &&
+                  inspection.pauseBlockers > 0 && (
+                    <p role="alert">
+                      {inspection.pauseBlockers} session(s) Stripe à régulariser
+                      avant la pause. Aucun paiement ne sera annulé.
+                    </p>
+                  )}
+                {inspection.accessCommand && (
+                  <>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={accessConfirmed}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setAccessConfirmed(event.target.checked)
+                        }
+                      />
+                      Je confirme la transition d’accès métier de ce club.
+                    </label>
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      disabled={busy || !accessConfirmed}
+                      onClick={() => void submitAccess()}
+                    >
+                      {busy
+                        ? "Vérification…"
+                        : inspection.accessState?.state === "pending"
+                          ? "Reprendre la transition"
+                          : inspection.accessCommand.targetPaused
+                            ? "Mettre en pause les accès"
+                            : "Réactiver les accès"}
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void refreshAccess()}
+                >
+                  Actualiser l’état
+                </button>
+              </div>
               <p>
                 Les modules peuvent ensuite être modifiés dans l’administration
                 métier sécurisée. Avant ouverture au public, configurez les
