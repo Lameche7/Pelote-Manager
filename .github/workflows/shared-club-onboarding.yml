@@ -42,4 +42,5 @@ jobs:
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-first-login.sql
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-scoped-admin.sql
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-calendar-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-maintenance-gate.sql
           psql -h localhost -U postgres -d onboarding_platform -f tests/sql/shared-onboarding-platform.sql
