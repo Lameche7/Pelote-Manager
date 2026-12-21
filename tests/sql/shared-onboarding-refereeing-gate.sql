@@ -5,7 +5,7 @@
 create schema volunteer_private;
 create table public.club_members(id uuid primary key default gen_random_uuid(), club_id uuid, sport_player_id uuid, is_active boolean);
 alter table public.profiles add column sport_player_id uuid;
-create table public.tournament_matches(id uuid primary key, tournament_id uuid references public.tournaments(id));
+-- tournament_matches is created by shared-onboarding-tournament-gate.sql.
 create table public.fixture_referee_slots(match_id uuid, source_type text, club_id uuid, resource_id uuid, starts_at timestamptz, ends_at timestamptz);
 create table public.referee_slot_assignments(
  club_id uuid,resource_id uuid,starts_at timestamptz,ends_at timestamptz,

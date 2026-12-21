@@ -186,6 +186,98 @@ create function public.can_manage_tournament_planning_for_club(target_club_id uu
 returns boolean language sql stable security definer as $$select false$$;
 revoke all on function public.can_manage_tournament_planning_for_club(uuid) from public,anon;
 grant execute on function public.can_manage_tournament_planning_for_club(uuid) to authenticated;
+create table public.tournament_matches(id uuid primary key, tournament_id uuid references public.tournaments(id));
+create table public.fixture_player_reports(id uuid primary key,tournament_id uuid references public.tournaments(id),status text);
+create function public.tournament_match_reschedule_latest_play_date(uuid) returns date
+language sql stable as $stub$select current_date$stub$;
+create function public.submit_my_tournament_match_result(target_match_id uuid, score_payload jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $double$
+declare
+  target_match record;
+  target_tournament record;
+begin
+  if auth.uid() is null then raise exception 'Original authorization' using errcode='42501'; end if;
+  select m.* into target_match from public.tournament_matches m where m.id=target_match_id;
+  select t.* into target_tournament from public.tournaments t where t.id=target_match.tournament_id;
+  if target_tournament.status not in ('planning_published', 'in_progress') then
+    raise exception 'Original sporting validation' using errcode='22023';
+  end if;
+  return '{"original":true}'::jsonb;
+end
+$double$;
+revoke all on function public.submit_my_tournament_match_result(uuid,jsonb) from public,anon;
+grant execute on function public.submit_my_tournament_match_result(uuid,jsonb) to authenticated;
+create function public.create_my_tournament_reschedule_request(target_match_id uuid, requester_team_id uuid, proposal jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $double$
+declare
+  options jsonb;
+begin
+  if auth.uid() is null then raise exception 'Original authorization' using errcode='42501'; end if;
+
+  options := public.get_my_tournament_reschedule_options(
+    target_match_id, requester_team_id);
+  return '{"original":true}'::jsonb;
+end
+$double$;
+revoke all on function public.create_my_tournament_reschedule_request(uuid,uuid,jsonb) from public,anon;
+grant execute on function public.create_my_tournament_reschedule_request(uuid,uuid,jsonb) to authenticated;
+create function public.decide_my_tournament_reschedule_request(target_request_id uuid, acting_team_id uuid, target_decision text) returns jsonb
+language plpgsql security definer set search_path='' as $double$
+declare
+  request record;
+begin
+  if auth.uid() is null then raise exception 'Original authorization' using errcode='42501'; end if;
+  select r.* into request from public.fixture_player_reports r where r.id=target_request_id;
+  if request.status <> 'pending' then
+    raise exception 'Original sporting validation' using errcode='22023';
+  end if;
+  return '{"original":true}'::jsonb;
+end
+$double$;
+revoke all on function public.decide_my_tournament_reschedule_request(uuid,uuid,text) from public,anon;
+grant execute on function public.decide_my_tournament_reschedule_request(uuid,uuid,text) to authenticated;
+create function public.get_my_tournament_reschedule_options(target_match_id uuid, requester_team_id uuid) returns jsonb
+language plpgsql security definer set search_path='' as $double$
+declare
+  selected_match record;
+  latest_play_date date;
+begin
+  if auth.uid() is null then raise exception 'Original authorization' using errcode='42501'; end if;
+  select m.* into selected_match from public.tournament_matches m where m.id=target_match_id;
+  latest_play_date := public.tournament_match_reschedule_latest_play_date(target_match_id);
+  return '{"original":true}'::jsonb;
+end
+$double$;
+revoke all on function public.get_my_tournament_reschedule_options(uuid,uuid) from public,anon;
+grant execute on function public.get_my_tournament_reschedule_options(uuid,uuid) to authenticated;
+create function public.update_my_tournament_finals_availability(target_tournament_id uuid, selected_slots jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $double$
+declare
+  linked_team_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Original authorization' using errcode='42501'; end if;
+
+  select team.id into linked_team_id
+  from (select gen_random_uuid() id) team;
+  return '{"original":true}'::jsonb;
+end
+$double$;
+revoke all on function public.update_my_tournament_finals_availability(uuid,jsonb) from public,anon;
+grant execute on function public.update_my_tournament_finals_availability(uuid,jsonb) to authenticated;
+create function public.update_my_tournament_team_finals_availability(target_tournament_id uuid, target_team_id uuid, selected_slots jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $double$
+declare
+  linked_team_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Original authorization' using errcode='42501'; end if;
+
+  select team.id into linked_team_id
+  from (select gen_random_uuid() id) team;
+  return '{"original":true}'::jsonb;
+end
+$double$;
+revoke all on function public.update_my_tournament_team_finals_availability(uuid,uuid,jsonb) from public,anon;
+grant execute on function public.update_my_tournament_team_finals_availability(uuid,uuid,jsonb) to authenticated;
 \ir ../../supabase/onboarding/05_business_shared_tournament_gate.draft.sql
 -- Idempotence: applying it again must not duplicate guards.
 \ir ../../supabase/onboarding/05_business_shared_tournament_gate.draft.sql
@@ -260,3 +352,55 @@ begin
     raise exception 'Original authentication was bypassed';
   exception when insufficient_privilege then null; end;
 end $$;
+
+-- Exercise all six executable player guards, including historical-club
+-- compatibility. The original sporting engines are not simulated here.
+begin;
+do $player_test$
+declare
+  cid uuid:=(select id from public.clubs where slug='new-club');
+  tid uuid:=gen_random_uuid(); mid uuid:=gen_random_uuid(); rid uuid:=gen_random_uuid();
+  legacy_tid uuid:=gen_random_uuid(); legacy_mid uuid:=gen_random_uuid();
+  legacy_rid uuid:=gen_random_uuid();
+  statement text;
+  original jsonb:=(select modules from pilotoki_private.club_module_profiles where club_id=cid);
+begin
+  insert into public.tournaments values
+    (tid,cid,'in_progress',now()-interval '2 days',now()-interval '1 day'),
+    (legacy_tid,'00000000-0000-0000-0000-000000000001','in_progress',now()-interval '2 days',now()-interval '1 day');
+  insert into public.tournament_matches values(mid,tid),(legacy_mid,legacy_tid);
+  insert into public.fixture_player_reports values(rid,tid,'pending'),(legacy_rid,legacy_tid,'pending');
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000012',true);
+  update pilotoki_private.club_module_profiles set modules=original||'{"tournaments":true,"tournamentPlanning":false}' where club_id=cid;
+  if public.submit_my_tournament_match_result(mid,'{}')<>'{"original":true}'::jsonb then raise exception 'Score incorrectly depends on planning module'; end if;
+  foreach statement in array array[
+    format('select public.create_my_tournament_reschedule_request(%L,%L,%L)',mid,mid,'{}'),
+    format('select public.decide_my_tournament_reschedule_request(%L,%L,%L)',rid,mid,'approved'),
+    format('select public.get_my_tournament_reschedule_options(%L,%L)',mid,mid),
+    format('select public.update_my_tournament_finals_availability(%L,%L)',tid,'[]'),
+    format('select public.update_my_tournament_team_finals_availability(%L,%L,%L)',tid,mid,'[]')
+  ] loop
+    begin execute statement; raise exception 'Disabled planning allowed: %',statement;
+    exception when insufficient_privilege then null; end;
+  end loop;
+  update pilotoki_private.club_module_profiles set modules=original||'{"tournaments":true,"tournamentPlanning":true}' where club_id=cid;
+  if public.create_my_tournament_reschedule_request(mid,mid,'{}')<>'{"original":true}'::jsonb
+    or public.decide_my_tournament_reschedule_request(rid,mid,'approved')<>'{"original":true}'::jsonb
+    or public.update_my_tournament_finals_availability(tid,'[]')<>'{"original":true}'::jsonb
+    or public.update_my_tournament_team_finals_availability(tid,mid,'[]')<>'{"original":true}'::jsonb then raise exception 'Enabled player paths refused'; end if;
+  update pilotoki_private.shared_club_onboardings set access_paused=true where club_id=cid;
+  begin perform public.submit_my_tournament_match_result(mid,'{}'); raise exception 'Paused score allowed';
+  exception when insufficient_privilege then null; end;
+  begin perform public.create_my_tournament_reschedule_request(mid,mid,'{}'); raise exception 'Paused report allowed';
+  exception when insufficient_privilege then null; end;
+  begin perform public.decide_my_tournament_reschedule_request(rid,mid,'approved'); raise exception 'Paused approval allowed';
+  exception when insufficient_privilege then null; end;
+  if public.submit_my_tournament_match_result(legacy_mid,'{}')<>'{"original":true}'::jsonb
+    or public.create_my_tournament_reschedule_request(legacy_mid,legacy_mid,'{}')<>'{"original":true}'::jsonb
+    or public.decide_my_tournament_reschedule_request(legacy_rid,legacy_mid,'approved')<>'{"original":true}'::jsonb then raise exception 'Legacy player actions affected'; end if;
+  perform set_config('request.jwt.claim.sub','',true);
+  begin perform public.create_my_tournament_reschedule_request(legacy_mid,legacy_mid,'{}'); raise exception 'Original auth bypassed';
+  exception when insufficient_privilege then null; end;
+end
+$player_test$;
+rollback;

@@ -1,7 +1,7 @@
 -- BUSINESS only; install after 03_business_shared_permission_gate.
 -- New shared clubs only. Do not remove historical teams, calendars, or results.
 -- This covers online registration and the principal planning RPCs, not every
--- reschedule, calendar action, payment or public read endpoint.
+-- calendar action, payment or public read endpoint.
 begin;
 create or replace function pilotoki_private.shared_tournament_module_enabled(
   target_tournament_id uuid, module_key text
@@ -102,4 +102,39 @@ begin
   end loop;
 end
 $patch$;
+-- Player-side mutations and reschedule options must also obey module
+-- state; linked team membership is not sufficient. Preserve cancellation
+-- and all history reads. Original auth and sporting checks stay intact.
+do $player_patch$
+declare
+  item record; fn oid; definition text; body text;
+begin
+  for item in select * from (values
+    ('public.submit_my_tournament_match_result(uuid,jsonb)','  if target_tournament.status not in (''planning_published'', ''in_progress'') then','  perform pilotoki_private.require_shared_tournament_module(target_match.tournament_id,''tournaments'');
+  if target_tournament.status not in (''planning_published'', ''in_progress'') then'),
+    ('public.create_my_tournament_reschedule_request(uuid,uuid,jsonb)','  options := public.get_my_tournament_reschedule_options(','  perform pilotoki_private.require_shared_tournament_module((select m.tournament_id from public.tournament_matches m where m.id=target_match_id),''tournamentPlanning'');
+  options := public.get_my_tournament_reschedule_options('),
+    ('public.decide_my_tournament_reschedule_request(uuid,uuid,text)','  if request.status <> ''pending'' then','  perform pilotoki_private.require_shared_tournament_module(request.tournament_id,''tournamentPlanning'');
+  if request.status <> ''pending'' then'),
+    ('public.get_my_tournament_reschedule_options(uuid,uuid)','  latest_play_date := public.tournament_match_reschedule_latest_play_date(target_match_id);','  perform pilotoki_private.require_shared_tournament_module(selected_match.tournament_id,''tournamentPlanning'');
+  latest_play_date := public.tournament_match_reschedule_latest_play_date(target_match_id);'),
+    ('public.update_my_tournament_finals_availability(uuid,jsonb)','  select team.id into linked_team_id','  perform pilotoki_private.require_shared_tournament_module(target_tournament_id,''tournamentPlanning'');
+  select team.id into linked_team_id'),
+    ('public.update_my_tournament_team_finals_availability(uuid,uuid,jsonb)','  select team.id into linked_team_id','  perform pilotoki_private.require_shared_tournament_module(target_tournament_id,''tournamentPlanning'');
+  select team.id into linked_team_id')
+  ) v(signature,anchor,replacement) loop
+    fn:=to_regprocedure(item.signature);
+    if fn is null then raise exception 'Missing player RPC: %',item.signature; end if;
+    select replace(pg_get_functiondef(p.oid),chr(13),''),replace(p.prosrc,chr(13),'')
+      into definition,body from pg_proc p join pg_language l on l.oid=p.prolang
+      where p.oid=fn and p.prosecdef and l.lanname='plpgsql';
+    if not found then raise exception 'Unexpected player RPC security: %',item.signature; end if;
+    if position(item.replacement in body)>0 then continue; end if;
+    if cardinality(string_to_array(body,item.anchor))<>2 then
+      raise exception 'Unexpected player RPC anchor: %',item.signature;
+    end if;
+    execute replace(definition,item.anchor,item.replacement);
+  end loop;
+end
+$player_patch$;
 commit;
