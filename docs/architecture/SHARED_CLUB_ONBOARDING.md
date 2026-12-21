@@ -65,3 +65,25 @@ livraison d'une suspension réellement appliquée côté métier.
   `PLATFORM_SHARED_ONBOARDING_ENABLED` désactivé jusqu'à la validation.
 - Aucun changement en production pendant la recette : pas de création
   d'environnement Tarbes, pas de mail, pas de rôle, pas de ressource payante.
+
+## Premier verrou des permissions métier
+
+Le brouillon `03_business_shared_permission_gate.draft.sql` intersecte les
+droits attribués au compte avec le profil de modules courant, exclusivement
+pour les nouveaux clubs mutualisés. Les deux fonctions de vérification des
+permissions et la liste des droits utilisateur utilisent cette règle. Un profil
+manquant refuse les droits, et un rôle d'un autre club n'est jamais accepté.
+Les droits existants de Lourdes et Morlaàs ne sont pas filtrés par ce nouveau
+mécanisme. Les contrôles SQL sont rejoués dans la base jetable GitHub.
+
+**Limites de ce premier verrou :** les droits de réservation couvrent aussi
+les horaires/fermetures indispensables aux compétitions ; le droit championnat
+sert également à l'arbitrage. Ils restent donc ouverts lorsque l'un des modules
+consommateurs est actif. Les RPC spécifiques doivent contrôler le module exact.
+Les opérations de paiement autorisées par d'autres droits (settings ou tournois),
+les accès joueurs/publics, les sous-modules (inscriptions, planning, arbitrage),
+les licences, les médias et les bénévoles nécessitent encore un contrôle dédié.
+Le module bénévoles partage actuellement settings.manage ; ne pas désactiver
+cette permission générique pour supprimer les bénévoles. Prévoir un interrupteur
+distinct et vérifier les RPC d'administration, missions, disponibilités et échanges.
+Ne pas activer l'onboarding réel tant que ces points ne sont pas validés.
