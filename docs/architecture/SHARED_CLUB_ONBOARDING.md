@@ -1,0 +1,67 @@
+# Intégration mutualisée d'une candidature Network — recette
+
+## Décision
+
+Lourdes, Morlaàs et les nouveaux clubs partagent le projet métier et le
+déploiement applicatif. Le registre commercial reste indépendant. Une formule
+commerciale n'est pas une autorisation : le super-administrateur choisit
+explicitement le profil complet des onze modules connus, indépendamment du prix.
+Aucun abonnement, paiement, service payant ou projet fournisseur n'est créé.
+
+Les deux projets ont été inspectés en lecture seule. La fiche de Tarbes dispose
+d'une demande approuvée et d'un ancien job jamais traité. Aucun club métier
+Tarbes n'existe encore. Le contact correspond à un compte confirmé sans
+rattachement d'administration à un autre club. Il n'est pas nécessaire de
+créer un autre compte pour ce cas.
+
+## Parcours
+
+1. Inspecter une fiche centrale issue d'une candidature. Le formulaire de
+   sélection commence sans module activé. Les préréglages sont facultatifs.
+2. Confirmer les modules et le rattachement au contact confirmé.
+3. Le serveur vérifie la session plateforme et le super-admin actif. Le SQL
+   central réserve le profil et convertit exclusivement un ancien job vierge
+   (ou crée un job partagé directement), sans commande d'infrastructure.
+4. Le SQL métier vérifie la candidature approuvée et son identifiant central,
+   crée le club, son profil de modules et ses rôles dans une transaction,
+   sans copier les données d'un club existant.
+5. Le premier administrateur est rattaché uniquement à ce nouveau club si un
+   compte Auth confirmé et son profil correspondent à la candidature et
+   qu'aucune autre administration n'existe pour ce compte. Sinon, le club
+   reste en attente du premier administrateur. La reprise conserve les
+   modules choisis ; un retry ne réactive jamais un droit révoqué.
+6. Finaliser le lien central par UUID métier. La fiche passe en essai lorsque
+   le premier administrateur a été rattaché. Aucun paiement n'est déclenché.
+
+Un échec entre les deux bases n'est pas une transaction distribuée : la
+configuration préalable est durable et le même appel est rejouable. Le
+worker dédié ne doit plus pouvoir traiter un job associé à un onboarding
+partagé. Le statut commercial de suspension n'est pas utilisé comme une
+révocation métier : il reste bloqué pour ce nouveau parcours jusqu'à la
+livraison d'une suspension réellement appliquée côté métier.
+
+## Limites / conditions avant passage en production
+
+- Les scripts dans `supabase/onboarding/` sont délibérément des brouillons
+  hors du répertoire des migrations automatiques. Générer les migrations
+  officielles avec Supabase CLI dans un environnement isolé après recette.
+  Ne pas les appliquer à la mauvaise base.
+- Vérifier les tests GitHub et la compatibilité avec les schémas **réels**,
+  notamment les triggers, le catalogue public, les paramètres par défaut
+  (saisons, installations, etc.) ainsi que les opérations de reprise et
+  concurrence. Les fixtures SQL ne reproduisent pas tout le produit.
+- Les modules existants couvrent la navigation et des restrictions métier
+  déjà livrées ; ne pas assimiler le profil de modules à une garantie
+  d'isolation de chaque fonctionnalité. Auditer les routes/RPC publiques et
+  métier de chacun des modules, notamment les modules hors catalogue
+  (bénévoles), avant d'ouvrir la capacité réelle. L'administrateur local utilise
+  le rôle canonique du club, sans rôle global.
+- Le contact sans compte confirmé nécessite un parcours d'invitation
+  sécurisé ; cette PR n'envoie aucun mail. Pour Tarbes, le compte existant
+  permet un rattachement sans invitation Auth. La notification bienvenue
+  et la relance d'invitation restent à construire.
+- Déployer la fonction `platform-shared-onboarding` uniquement sur le projet
+  plateforme, vérifier le JWT, les secrets serveur existants et laisser
+  `PLATFORM_SHARED_ONBOARDING_ENABLED` désactivé jusqu'à la validation.
+- Aucun changement en production pendant la recette : pas de création
+  d'environnement Tarbes, pas de mail, pas de rôle, pas de ressource payante.

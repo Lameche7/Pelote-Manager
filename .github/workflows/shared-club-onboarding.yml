@@ -1,0 +1,36 @@
+name: Shared club onboarding
+on:
+  pull_request:
+    paths:
+      - "supabase/onboarding/**"
+      - "supabase/functions/platform-shared-onboarding/**"
+      - "src/features/platform/**"
+      - "tests/sql/shared-onboarding*"
+      - ".github/workflows/shared-club-onboarding.yml"
+permissions:
+  contents: read
+jobs:
+  isolated-sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test separate business and platform databases
+        run: |
+          createdb -h localhost -U postgres onboarding_business
+          createdb -h localhost -U postgres onboarding_platform
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-business.sql
+          psql -h localhost -U postgres -d onboarding_platform -f tests/sql/shared-onboarding-platform.sql

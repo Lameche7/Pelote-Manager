@@ -1,0 +1,145 @@
+-- BUSINESS project only. Reviewed separately from the platform schema.
+-- No data is created by installing this draft. Execution is service-role only.
+begin;
+
+create table if not exists pilotoki_private.shared_club_onboardings (
+  platform_club_id uuid primary key,
+  registration_request_id uuid not null unique,
+  club_id uuid not null unique references public.clubs(id) on delete restrict,
+  initial_modules jsonb not null,
+  first_admin_id uuid references public.profiles(id) on delete restrict,
+  created_at timestamptz not null default now()
+);
+alter table pilotoki_private.shared_club_onboardings enable row level security;
+revoke all on pilotoki_private.shared_club_onboardings from public, anon, authenticated;
+
+create or replace function public.business_prepare_shared_club(
+  target_platform_club_id uuid,
+  target_request_id uuid,
+  target_slug text,
+  requested_modules jsonb
+) returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  request_row public.network_club_registration_requests%rowtype;
+  entry pilotoki_private.shared_club_onboardings%rowtype;
+  new_club_id uuid;
+  admin_id uuid;
+  admin_role_id uuid;
+  module_keys constant text[] := array[
+    'tournaments','tournamentPlanning','registrations','tournamentRefereeing',
+    'payments','communication','reservations','championships','licences','tv','live'
+  ];
+begin
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'Service role required' using errcode = '42501';
+  end if;
+  if target_platform_club_id is null or target_request_id is null
+     or target_slug is null or target_slug !~ '^[a-z0-9]+(-[a-z0-9]+)*$'
+     or length(target_slug) > 80
+     or requested_modules is null
+     or jsonb_typeof(requested_modules) <> 'object'
+     or not (requested_modules ?& module_keys)
+     or requested_modules - module_keys <> '{}'::jsonb
+     or jsonb_path_exists(requested_modules, '$.* ? (@.type() != "boolean")')
+     or not jsonb_path_exists(requested_modules, '$.* ? (@ == true)') then
+    raise exception 'Invalid explicit module profile or identifiers' using errcode = '22023';
+  end if;
+  -- Serializes retries even before the mapping exists. The request lock and
+  -- UNIQUE constraints also protect against two platform ids for one request.
+  perform pg_advisory_xact_lock(hashtextextended(target_platform_club_id::text, 0));
+  select * into request_row from public.network_club_registration_requests
+    where id = target_request_id for update;
+  if not found or request_row.status <> 'approved'
+     or request_row.platform_club_id is distinct from target_platform_club_id then
+    raise exception 'Approved network application required' using errcode = '42501';
+  end if;
+
+  select * into entry from pilotoki_private.shared_club_onboardings
+    where platform_club_id = target_platform_club_id for update;
+  if found then
+    if entry.registration_request_id <> target_request_id
+       or entry.initial_modules is distinct from requested_modules then
+      raise exception 'Onboarding already configured; use the existing club editor' using errcode = '23505';
+    end if;
+    new_club_id := entry.club_id;
+  else
+    -- Do not attach to an existing club by slug or name, or clone its data.
+    if exists (select 1 from public.clubs
+      where slug = target_slug or lower(btrim(name)) = lower(btrim(request_row.club_name))) then
+      raise exception 'Existing club requires manual review' using errcode = '23505';
+    end if;
+    insert into public.clubs(name, slug)
+    values (btrim(request_row.club_name), target_slug)
+    returning id into new_club_id;
+
+    insert into pilotoki_private.club_module_profiles(club_id, modules)
+    values (new_club_id, requested_modules);
+
+    -- Same canonical role templates as the multiclub schema. No memberships
+    -- or permissions from Lourdes or Morlaas are copied.
+    insert into public.club_roles(club_id, key, name)
+    values
+      (new_club_id,'administrator','Administrateur'),
+      (new_club_id,'reservation_manager','Responsable Réservations'),
+      (new_club_id,'tournament_manager','Responsable Tournois'),
+      (new_club_id,'communication_manager','Responsable Communication'),
+      (new_club_id,'treasurer','Trésorier');
+
+    insert into public.club_role_permissions(role_id, permission_key)
+    select r.id, p.key from public.club_roles r cross join public.permissions p
+    where r.club_id = new_club_id and (
+      r.key = 'administrator' or
+      (r.key = 'reservation_manager' and p.key in ('admin.dashboard.read','reservations.manage')) or
+      (r.key = 'tournament_manager' and p.key in ('admin.dashboard.read','tournaments.manage')) or
+      (r.key = 'communication_manager' and p.key in ('admin.dashboard.read','communication.manage')) or
+      (r.key = 'treasurer' and p.key in ('admin.dashboard.read','statistics.read','payments.read','payments.manage','pricing.manage'))
+    );
+
+    insert into pilotoki_private.shared_club_onboardings(
+      platform_club_id,registration_request_id,club_id,initial_modules
+    ) values (target_platform_club_id,target_request_id,new_club_id,requested_modules)
+    returning * into entry;
+  end if;
+
+  -- A retry must never restore a membership revoked after first onboarding.
+  if entry.first_admin_id is not null then
+    return jsonb_build_object('clubId',new_club_id,'firstAdminReady',true);
+  end if;
+
+  -- Only a confirmed existing Auth identity matching the approved application
+  -- may become the first local administrator. Never set global profiles.role.
+  select p.id into admin_id
+    from auth.users u join public.profiles p on p.id = u.id
+    where lower(btrim(u.email)) = lower(btrim(request_row.contact_email))
+      and lower(btrim(p.email)) = lower(btrim(request_row.contact_email))
+      and u.email_confirmed_at is not null
+    for update of p;
+  if admin_id is null then
+    return jsonb_build_object('clubId',new_club_id,'firstAdminReady',false);
+  end if;
+  -- Keep the one-club operational administration invariant; never reassign
+  -- someone from another club, including someone there in a delegated role.
+  if exists (select 1 from public.club_memberships
+    where profile_id = admin_id and club_id <> new_club_id) then
+    return jsonb_build_object('clubId',new_club_id,'firstAdminReady',false);
+  end if;
+
+  select id into strict admin_role_id from public.club_roles
+    where club_id = new_club_id and key = 'administrator';
+  if exists(select 1 from public.club_memberships where club_id = new_club_id
+      and (profile_id <> admin_id or role_id <> admin_role_id)) then
+    raise exception 'Club already has an administration; manual review required' using errcode = '23505';
+  end if;
+  insert into public.club_memberships(club_id,profile_id,role_id)
+    values (new_club_id,admin_id,admin_role_id)
+    on conflict (club_id,profile_id) do nothing;
+  update pilotoki_private.shared_club_onboardings
+    set first_admin_id = admin_id where platform_club_id = target_platform_club_id;
+  return jsonb_build_object('clubId',new_club_id,'firstAdminReady',true);
+end;
+$$;
+revoke all on function public.business_prepare_shared_club(uuid,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.business_prepare_shared_club(uuid,uuid,text,jsonb) to service_role;
+commit;
