@@ -181,6 +181,14 @@ begin
       'paused',entry.pending_access_paused,'pending',true);
   end if;
   if entry.business_access_revision<>expected_revision then
+    -- The final acknowledgement may have committed but its response was lost.
+    -- Only the immediately preceding matching transition can be retried.
+    if entry.business_access_revision-1=expected_revision
+      and entry.business_access_paused=target_paused then
+      return jsonb_build_object('businessClubId',entry.business_club_id,
+        'expectedRevision',entry.business_access_revision,'targetRevision',entry.business_access_revision,
+        'paused',entry.business_access_paused,'pending',false);
+    end if;
     raise exception 'Shared access revision changed' using errcode='40001';
   end if;
   if entry.business_access_paused=target_paused then

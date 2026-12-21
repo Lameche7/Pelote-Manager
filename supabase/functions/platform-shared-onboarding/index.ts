@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { classifySharedAccess, parseAccessState } from "./accessTransition.ts";
 
 const origin = "https://app.pelotemanager.fr";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -133,7 +134,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
       if (!row.data) return reply(request, 404, { error: "Club introuvable" });
       const entry = await central
         .from("platform_shared_onboardings")
-        .select("modules,phase,business_club_id")
+        .select(
+          "modules,phase,business_club_id,business_access_paused,business_access_revision,pending_access_paused,pending_access_revision",
+        )
         .eq("platform_club_id", payload.clubId)
         .maybeSingle();
       if (entry.error) throw entry.error;
@@ -147,11 +150,24 @@ Deno.serve(async (request: Request): Promise<Response> => {
       const firstAdminReady = entry.data?.business_club_id
         ? await checkReadiness(entry.data.business_club_id)
         : null;
+      let accessState = null;
+      if (entry.data?.business_club_id) {
+        const observed = await business.rpc("business_get_shared_access_state", {
+          target_platform_club_id: payload.clubId,
+          target_business_club_id: entry.data.business_club_id,
+        });
+        if (observed.error) throw observed.error;
+        accessState = classifySharedAccess(
+          entry.data,
+          parseAccessState(observed.data),
+        );
+      }
       return reply(request, 200, {
         eligible,
         enabled,
         onboarding: entry.data,
         firstAdminReady,
+        accessState,
       });
     }
 

@@ -31,6 +31,11 @@ export type SharedOnboardingInspection = {
   eligible: boolean;
   enabled: boolean;
   firstAdminReady: boolean | null;
+  accessState: {
+    paused: boolean;
+    revision: number;
+    state: "confirmed" | "pending" | "mismatch";
+  } | null;
   onboarding: {
     modules: ClubModules;
     phase: "prepared" | "first_admin_pending" | "ready";
@@ -58,6 +63,15 @@ function parseInspection(value: unknown): SharedOnboardingInspection {
       ))
   )
     throw new Error("Configuration invalide.");
+  if (
+    state.accessState !== null &&
+    (!state.accessState ||
+      typeof state.accessState.paused !== "boolean" ||
+      !Number.isSafeInteger(state.accessState.revision) ||
+      state.accessState.revision < 0 ||
+      !["confirmed", "pending", "mismatch"].includes(state.accessState.state))
+  )
+    throw new Error("État d’accès invalide.");
   return state;
 }
 
@@ -185,6 +199,22 @@ export function PlatformSharedOnboardingPanel({
                   n’est restauré automatiquement.
                 </p>
               )}
+              {inspection.accessState?.state === "pending" && (
+                <p role="status">
+                  Transition d’accès en attente de confirmation des deux bases.
+                </p>
+              )}
+              {inspection.accessState?.state === "mismatch" && (
+                <p role="alert">
+                  États d’accès divergents. Une vérification manuelle est requise.
+                </p>
+              )}
+              {inspection.accessState?.state === "confirmed" &&
+                inspection.accessState.paused && (
+                  <p role="status">
+                    Pause métier confirmée. Suspension commerciale non activée.
+                  </p>
+                )}
               <p>
                 Les modules peuvent ensuite être modifiés dans l’administration
                 métier sécurisée. Avant ouverture au public, configurez les

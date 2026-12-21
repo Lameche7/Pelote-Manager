@@ -7,6 +7,7 @@ on:
       - "src/features/platform/**"
       - "tests/sql/shared-onboarding*"
       - "tests/sharedOnboardingRelease.mjs"
+      - "tests/sharedOnboardingAccessIntegration.mjs"
       - ".github/workflows/shared-club-onboarding.yml"
 permissions:
   contents: read
@@ -56,6 +57,10 @@ jobs:
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-media-gate.sql
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-access-state.sql
           psql -h localhost -U postgres -d onboarding_platform -f tests/sql/shared-onboarding-platform.sql
+      - name: Rehearse interrupted transitions across both databases
+        env:
+          SHARED_ONBOARDING_INTEGRATION_TEST: "1"
+        run: node tests/sharedOnboardingAccessIntegration.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: shared-onboarding-review-only
