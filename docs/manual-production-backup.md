@@ -28,3 +28,15 @@ Le mot de passe de connexion PostgreSQL et la phrase secrète sont deux valeurs 
 - La connexion et le stockage d'artefact peuvent entraîner des coûts selon les offres et quotas GitHub/Supabase.
 - Ne jamais fusionner la PR multi-clubs pour rendre ce workflow accessible : le déployer séparément.
 - Aucun mot de passe ne doit être communiqué dans le chat.
+
+## Mode de recette du schéma métier (PR #718)
+
+Le workflow existant dispose dans la branche de revue d'un mode manuel `schema_rehearsal`, distinct de `backup`. Il utilise uniquement le secret existant `SUPABASE_BACKUP_DATABASE_URL`, vérifie le précontrôle distant en lecture seule, exporte la structure PostgreSQL sans lignes de données, restaure dans un conteneur Supabase PostgreSQL 17 isolé du réseau et applique le lot candidat dans ce conteneur. Aucun dump ni journal SQL brut n'est publié, les fichiers temporaires et le conteneur sont supprimés à la fin. Les publications et souscriptions de réplication sont exclues ; les propriétaires des objets et les appartenances des rôles ne sont pas reproduits. Ce test n'est ni une sauvegarde de données ni une validation des sessions HTTP. Les autorisations de l'environnement `production-backup` doivent être conservées.
+
+Après revue de la branche, sélectionner le mode `schema_rehearsal` et la branche `feat/shared-club-onboarding-custom-modules` dans le workflow manuel existant. Si le formulaire GitHub de la branche par défaut n'affiche pas encore le champ mode, la commande suivante peut être exécutée depuis un terminal déjà authentifié avec GitHub CLI :
+
+```sh
+gh workflow run manual-production-backup.yml --repo Lameche7/Pelote-Manager --ref feat/shared-club-onboarding-custom-modules -f mode=schema_rehearsal
+```
+
+Ne pas lancer ce mode si les quotas GitHub sont dépassés ; il n'ouvre aucune branche ou ressource Supabase supplémentaire mais consomme du temps de runner. Un échec du dump ou de la restauration est un blocage à examiner, pas une autorisation de contourner le contrôle. Aucun secret à transmettre dans le chat.
