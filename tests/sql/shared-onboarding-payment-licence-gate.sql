@@ -135,3 +135,30 @@ begin
 end
 $test$;
 rollback;
+
+-- Match the hosted trusted-role privileges in this disposable database.
+alter role service_role bypassrls;
+grant usage on schema pilotoki_private to service_role;
+grant select on pilotoki_private.club_module_profiles to service_role;
+begin;
+select set_config('fixture.stripe_club',(select id::text from public.clubs where slug='new-club'),true);
+update pilotoki_private.club_module_profiles set modules=modules||'{"tournaments":true,"payments":true}'
+where club_id=current_setting('fixture.stripe_club')::uuid;
+set local role service_role;
+select pilotoki_private.require_shared_tournament_payments(current_setting('fixture.stripe_club')::uuid);
+reset role;
+update pilotoki_private.club_module_profiles set modules=modules||'{"payments":false}'
+where club_id=current_setting('fixture.stripe_club')::uuid;
+set local role service_role;
+do $service_test$
+begin
+  begin
+    perform pilotoki_private.require_shared_tournament_payments(current_setting('fixture.stripe_club')::uuid);
+    raise exception 'Disabled checkout allowed under service_role';
+  exception when insufficient_privilege then
+    if sqlerrm<>'Paiements de tournoi désactivés' then raise; end if;
+  end;
+end
+$service_test$;
+reset role;
+rollback;
