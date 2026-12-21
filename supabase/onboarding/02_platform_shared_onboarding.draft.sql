@@ -26,7 +26,7 @@ declare
   target_job uuid;
   module_keys constant text[] := array[
     'tournaments','tournamentPlanning','registrations','tournamentRefereeing',
-    'payments','communication','reservations','championships','licences','tv','live'
+    'payments','communication','reservations','championships','licences','tv','live','volunteers'
   ];
 begin
   if coalesce(auth.role(),'') <> 'service_role'

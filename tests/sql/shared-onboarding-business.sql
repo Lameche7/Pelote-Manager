@@ -33,7 +33,7 @@ insert into public.network_club_registration_requests values
 set request.jwt.claim.role='service_role';
 do $$
 declare
-  p constant jsonb := '{"tournaments":true,"tournamentPlanning":true,"registrations":false,"tournamentRefereeing":false,"payments":false,"communication":false,"reservations":false,"championships":false,"licences":false,"tv":false,"live":false}';
+  p constant jsonb := '{"tournaments":true,"tournamentPlanning":true,"registrations":false,"tournamentRefereeing":false,"payments":false,"communication":false,"reservations":false,"championships":false,"licences":false,"tv":false,"live":false,"volunteers":false}';
   r jsonb;
   duplicate jsonb;
   cid uuid;

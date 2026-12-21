@@ -20,6 +20,7 @@ const labels = [
   "Gestion des licences",
   "Mode TV",
   "Pilotoki Live",
+  "Gestion des bénévoles",
 ];
 
 export function PlatformClubModulesEditor({ clubId }: { clubId: string }) {

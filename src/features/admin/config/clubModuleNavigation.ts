@@ -47,6 +47,8 @@ export function isAdminRouteEnabled(
     case ROUTES.adminPayments:
     case ROUTES.adminPaymentSettings:
       return modules.payments;
+    case ROUTES.adminVolunteers:
+      return modules.volunteers;
     case "/admin/parametres/live":
       return modules.live;
     default:

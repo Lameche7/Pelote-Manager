@@ -21,6 +21,7 @@ const labels = [
   "Gestion des licences",
   "Mode TV",
   "Pilotoki Live",
+  "Gestion des bénévoles",
 ];
 
 const emptyProfile = () =>
@@ -48,6 +49,7 @@ function parseInspection(value: unknown): SharedOnboardingInspection {
   if (
     state.onboarding &&
     (!parseClubModules(state.onboarding.modules) ||
+      typeof state.onboarding.modules.volunteers !== "boolean" ||
       !["prepared", "first_admin_pending", "ready"].includes(
         state.onboarding.phase,
       ))

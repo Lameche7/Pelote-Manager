@@ -5,7 +5,7 @@
 Lourdes, Morlaàs et les nouveaux clubs partagent le projet métier et le
 déploiement applicatif. Le registre commercial reste indépendant. Une formule
 commerciale n'est pas une autorisation : le super-administrateur choisit
-explicitement le profil complet des onze modules connus, indépendamment du prix.
+explicitement le profil complet des douze modules connus, indépendamment du prix.
 Aucun abonnement, paiement, service payant ou projet fournisseur n'est créé.
 
 Les deux projets ont été inspectés en lecture seule. La fiche de Tarbes dispose
@@ -87,3 +87,7 @@ Le module bénévoles partage actuellement settings.manage ; ne pas désactiver
 cette permission générique pour supprimer les bénévoles. Prévoir un interrupteur
 distinct et vérifier les RPC d'administration, missions, disponibilités et échanges.
 Ne pas activer l'onboarding réel tant que ces points ne sont pas validés.
+
+## Module bénévoles à la carte
+
+Le douzième choix `volunteers` est obligatoire pour les nouvelles candidatures. Les profils historiques à onze clés continuent de fonctionner (bénévoles historiquement disponibles), sans mise à jour des données. Le SQL `04_business_shared_volunteer_gate.draft.sql` ajoute des gardes aux opérations administratives et aux accès personnels (missions, campagnes et échanges) en conservant les vérifications d’identité et d’appartenance existantes. La CI bénévoles teste le refus et la réactivation avec les vrais RPC dans une base jetable. Reste à vérifier le worker de notifications, les rappels et les interactions avec les arbitrages déjà publiés avant mise en production.

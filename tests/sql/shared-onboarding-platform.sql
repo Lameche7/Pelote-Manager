@@ -24,7 +24,7 @@ insert into public.platform_provisioning_jobs(club_id,status,current_step,reques
 set request.jwt.claim.role='service_role';
 do $$
 declare
- p constant jsonb := '{"tournaments":true,"tournamentPlanning":true,"registrations":false,"tournamentRefereeing":false,"payments":false,"communication":false,"reservations":false,"championships":false,"licences":false,"tv":false,"live":false}';
+ p constant jsonb := '{"tournaments":true,"tournamentPlanning":true,"registrations":false,"tournamentRefereeing":false,"payments":false,"communication":false,"reservations":false,"championships":false,"licences":false,"tv":false,"live":false,"volunteers":false}';
  actor constant uuid := '00000000-0000-0000-0000-000000000001';
  cid constant uuid := '00000000-0000-0000-0000-000000000031';
  business_id constant uuid := '00000000-0000-0000-0000-000000000099';

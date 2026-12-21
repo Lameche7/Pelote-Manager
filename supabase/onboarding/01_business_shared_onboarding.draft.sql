@@ -2,6 +2,21 @@
 -- No data is created by installing this draft. Execution is service-role only.
 begin;
 
+-- Legacy 11-key profiles remain valid; new onboarding requires all 12.
+alter table pilotoki_private.club_module_profiles
+  drop constraint if exists club_module_profile_shape;
+alter table pilotoki_private.club_module_profiles
+  add constraint club_module_profile_shape check (
+    jsonb_typeof(modules)='object'
+    and modules ?& array['tournaments','tournamentPlanning','registrations',
+      'tournamentRefereeing','payments','communication','reservations',
+      'championships','licences','tv','live']
+    and modules-array['tournaments','tournamentPlanning','registrations',
+      'tournamentRefereeing','payments','communication','reservations',
+      'championships','licences','tv','live','volunteers']='{}'::jsonb
+    and not jsonb_path_exists(modules,'$.* ? (@.type() != "boolean")')
+  );
+
 create table if not exists pilotoki_private.shared_club_onboardings (
   platform_club_id uuid primary key,
   registration_request_id uuid not null unique,
@@ -29,7 +44,7 @@ declare
   admin_role_id uuid;
   module_keys constant text[] := array[
     'tournaments','tournamentPlanning','registrations','tournamentRefereeing',
-    'payments','communication','reservations','championships','licences','tv','live'
+    'payments','communication','reservations','championships','licences','tv','live','volunteers'
   ];
 begin
   if coalesce(auth.role(),'') <> 'service_role' then

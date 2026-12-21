@@ -14,6 +14,7 @@ const moduleKeys = [
   "licences",
   "tv",
   "live",
+  "volunteers",
 ];
 
 function isProfile(value: unknown): value is Record<string, boolean> {
