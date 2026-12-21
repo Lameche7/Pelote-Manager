@@ -103,10 +103,14 @@ as $$
     and pilotoki_private.shared_club_permission_enabled(clubs.id,grants.permission_key)
   group by clubs.id,clubs.name;
 $$;
+-- Preserve the observed legacy ACL: anon can evaluate has_club_permission
+-- and get_my_club_access (false / empty), including in public RLS predicates.
 revoke all on function public.has_club_permission(uuid,text),
   public.my_club_has_permission(uuid,text), public.get_my_club_access()
-  from public,anon;
+  from public;
+revoke all on function public.my_club_has_permission(uuid,text) from anon;
 grant execute on function public.has_club_permission(uuid,text),
-  public.my_club_has_permission(uuid,text), public.get_my_club_access()
-  to authenticated;
+  public.get_my_club_access() to anon,authenticated,service_role;
+grant execute on function public.my_club_has_permission(uuid,text)
+  to authenticated,service_role;
 commit;

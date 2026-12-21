@@ -24,7 +24,7 @@ declare
     where club_id=(select id from public.clubs where slug='new-club'));
 begin
   if has_function_privilege('authenticated','pilotoki_private.shared_club_module_enabled(uuid,text)','execute')
-    or has_function_privilege('anon','public.has_club_permission(uuid,text)','execute') then
+    or has_function_privilege('anon','public.my_club_has_permission(uuid,text)','execute') then
     raise exception 'Unexpected public grant';
   end if;
   perform set_config('request.jwt.claim.sub',admin::text,true);
@@ -100,6 +100,18 @@ do $$
 begin
   if (select count(*) from public.get_my_club_access())<>1 then
     raise exception 'Authenticated permission query failed';
+  end if;
+end $$;
+reset role;
+
+-- Anonymous RLS callers retain the old false/empty behavior.
+set role anon;
+set request.jwt.claim.sub='';
+do $$
+begin
+  if public.has_club_permission('00000000-0000-0000-0000-000000000001','tournaments.manage')
+    or exists(select 1 from public.get_my_club_access()) then
+    raise exception 'Anonymous rights granted';
   end if;
 end $$;
 reset role;
