@@ -67,8 +67,14 @@ test("l’image inter-clubs est limitée au bail actif et au fichier du club cib
   assert.match(brandingUpload, /platform_admin_set_club_branding_image/);
   assert.match(brandingUpload, /target_club_id: clubId/);
   assert.match(brandingUpload, /platform-branding-/);
-  assert.match(brandingSql, /has_active_platform_lease\(auth.uid\(\), target_club_id\)/);
+  assert.match(
+    brandingSql,
+    /has_active_platform_lease\(auth.uid\(\), target_club_id\)/,
+  );
   assert.match(brandingSql, /o.owner_id = auth.uid\(\)::text/);
-  assert.match(brandingSql, /split_part\(object_path, '\/', 1\) <> target_club_id::text/);
+  assert.match(
+    brandingSql,
+    /split_part\(object_path, '\/', 1\) <> target_club_id::text/,
+  );
   assert.doesNotMatch(brandingSql, /for (?:update|delete) to authenticated/i);
 });
