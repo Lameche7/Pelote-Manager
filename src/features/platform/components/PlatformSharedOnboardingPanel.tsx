@@ -206,7 +206,8 @@ export function PlatformSharedOnboardingPanel({
               )}
               {inspection.accessState?.state === "mismatch" && (
                 <p role="alert">
-                  États d’accès divergents. Une vérification manuelle est requise.
+                  États d’accès divergents. Une vérification manuelle est
+                  requise.
                 </p>
               )}
               {inspection.accessState?.state === "confirmed" &&

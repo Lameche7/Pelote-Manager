@@ -152,10 +152,13 @@ Deno.serve(async (request: Request): Promise<Response> => {
         : null;
       let accessState = null;
       if (entry.data?.business_club_id) {
-        const observed = await business.rpc("business_get_shared_access_state", {
-          target_platform_club_id: payload.clubId,
-          target_business_club_id: entry.data.business_club_id,
-        });
+        const observed = await business.rpc(
+          "business_get_shared_access_state",
+          {
+            target_platform_club_id: payload.clubId,
+            target_business_club_id: entry.data.business_club_id,
+          },
+        );
         if (observed.error) throw observed.error;
         accessState = classifySharedAccess(
           entry.data,

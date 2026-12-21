@@ -50,6 +50,28 @@ grant execute on function pilotoki_private.shared_club_module_enabled(uuid,text)
 -- in the hosted database. Restrict additional mapping access to club_id.
 grant select(club_id,access_paused) on pilotoki_private.shared_club_onboardings to service_role;
 
+-- Refunds are a narrowly scoped exception for existing obligations, not
+-- a grant of general payments access. Preserve the existing verified lease
+-- path in the refund RPCs. A revoked or foreign role never qualifies.
+create or replace function pilotoki_private.can_refund_existing_tournament_payment(target_club_id uuid)
+returns boolean language sql stable set search_path=''
+as $gate$
+  select public.can_administer_club(target_club_id,'payments.manage')
+    or (
+      auth.uid() is not null
+      and exists(select 1 from pilotoki_private.shared_club_onboardings o where o.club_id=target_club_id)
+      and exists(
+        select 1 from public.club_memberships m
+        join public.club_roles r on r.id=m.role_id and r.club_id=m.club_id
+        join public.club_role_permissions g on g.role_id=r.id
+        where m.club_id=target_club_id and m.profile_id=auth.uid()
+          and g.permission_key='payments.manage'
+      )
+    );
+$gate$;
+revoke all on function pilotoki_private.can_refund_existing_tournament_payment(uuid)
+  from public,anon,authenticated,service_role;
+
 -- Preserve existing auth, ownership, provider checks, security mode and ACLs.
 -- Fail the entire installation if a reviewed signature/anchor has drifted.
 do $patch$
@@ -90,6 +112,15 @@ begin
     and pilotoki_private.legacy_helloasso_club_allowed(request.club_id)',true),
     ('public.simulate_licence_payment(uuid,text)','    and campaign.payment_mode = ''test''','    and campaign.payment_mode = ''test''
     and pilotoki_private.legacy_helloasso_club_allowed(request.club_id)',true)
+,
+    ('public.admin_prepare_tournament_stripe_refund_for_club(uuid,uuid,uuid,uuid,integer,text,uuid)','public.can_administer_club(target_club_id,''payments.manage'')','pilotoki_private.can_refund_existing_tournament_payment(target_club_id)',true),
+    ('public.admin_record_tournament_manual_refund_for_club(uuid,uuid,uuid,uuid,integer,text,uuid)','public.can_administer_club(target_club_id,''payments.manage'')','pilotoki_private.can_refund_existing_tournament_payment(target_club_id)',true),
+    ('public.admin_record_tournament_manual_receipt_for_club(uuid,uuid,uuid,text,integer,uuid)','  select * into tournament_row from public.tournaments','  perform pilotoki_private.require_shared_tournament_payments(target_club_id);
+  select * into tournament_row from public.tournaments',true),
+    ('public.admin_update_reservation_settings(integer,integer,integer,integer,integer,integer,integer,integer,integer,integer,boolean,text,integer)','  update public.club_reservation_settings','  if new_online_payment_enabled then
+    perform pilotoki_private.require_legacy_helloasso_club(target_club_id);
+  end if;
+  update public.club_reservation_settings',true)
   ) v(signature,anchor,replacement,is_definer) loop
     fn:=to_regprocedure(item.signature);
     if fn is null then raise exception 'Missing RPC: %',item.signature; end if;

@@ -180,4 +180,6 @@ assert.equal(
   classifySharedAccess(mirror(), { paused: true, revision: 5 }).state,
   "mismatch",
 );
-console.log("PASS: real two-database retries, revisions, and preserved settings");
+console.log(
+  "PASS: real two-database retries, revisions, and preserved settings",
+);

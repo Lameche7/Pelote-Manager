@@ -63,6 +63,236 @@ begin
   return true;
 end;
 $double$;
+-- Actual reviewed refund and manual receipt functions, with reduced tables.
+create table public.tournament_teams(id uuid primary key,tournament_id uuid references public.tournaments(id),status text not null default 'accepted',registration_price_cents integer not null default 5000);
+create table public.tournament_stripe_payment_attempts(id uuid primary key,club_id uuid,tournament_id uuid,team_id uuid,livemode boolean,status text,stripe_payment_intent_id text,amount_cents integer);
+create table public.tournament_manual_receipts(id uuid primary key default gen_random_uuid(),club_id uuid,tournament_id uuid,team_id uuid,method text,amount_cents integer,recorded_by uuid,request_id uuid unique);
+create table public.tournament_payment_refunds(id uuid primary key default gen_random_uuid(),club_id uuid,tournament_id uuid,team_id uuid,stripe_attempt_id uuid,manual_receipt_id uuid,amount_cents integer,reason text,requested_by uuid,request_id uuid unique,status text,confirmed_at timestamptz);
+alter table public.club_payment_policies add column cash_enabled boolean not null default false,add column cheque_enabled boolean not null default false,add column bank_transfer_enabled boolean not null default false;
+alter table public.club_reservation_settings
+  add column licensee_advance_hours integer,add column public_advance_hours integer,
+  add column licensee_price_cents integer,add column public_price_cents integer,
+  add column default_duration_minutes integer,add column booking_step_minutes integer,
+  add column minimum_notice_minutes integer,add column cancellation_notice_hours integer,
+  add column licensee_max_active_reservations integer,add column public_max_active_reservations integer,
+  add column payment_mode text,add column split_payment_timeout_minutes integer,
+  add column updated_at timestamptz,add column updated_by uuid;
+CREATE OR REPLACE FUNCTION public.admin_prepare_tournament_stripe_refund_for_club(target_club_id uuid, target_tournament_id uuid, target_team_id uuid, target_attempt_id uuid, refund_cents integer, refund_reason text, operation_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  payment public.tournament_stripe_payment_attempts%rowtype;
+  existing public.tournament_payment_refunds%rowtype;
+  used_cents bigint;
+  refund_id uuid;
+begin
+  if auth.uid() is null or target_club_id is null or not coalesce(
+    public.can_administer_club(target_club_id,'payments.manage')
+    or pilotoki_private.has_active_platform_lease(auth.uid(),target_club_id),false
+  ) then raise exception 'Access denied' using errcode='42501'; end if;
+  if operation_id is null or refund_cents is null or refund_cents<=0
+    or refund_reason is null or length(btrim(refund_reason)) not between 1 and 500
+    then raise exception 'Invalid refund' using errcode='22023'; end if;
+  perform 1 from public.tournament_teams t join public.tournaments tr on tr.id=t.tournament_id
+    where t.id=target_team_id and tr.id=target_tournament_id and tr.club_id=target_club_id for update of t;
+  if not found then raise exception 'Registration not found' using errcode='42501'; end if;
+  select * into payment from public.tournament_stripe_payment_attempts
+    where id=target_attempt_id and club_id=target_club_id
+      and tournament_id=target_tournament_id and team_id=target_team_id
+      and livemode and status='paid' and stripe_payment_intent_id is not null for update;
+  if not found then raise exception 'Confirmed live payment not found' using errcode='42501'; end if;
+  select * into existing from public.tournament_payment_refunds where request_id=operation_id;
+  if found then
+    if row(existing.club_id,existing.tournament_id,existing.team_id,existing.stripe_attempt_id,existing.amount_cents,existing.reason)
+      is distinct from row(target_club_id,target_tournament_id,target_team_id,target_attempt_id,refund_cents,btrim(refund_reason))
+      then raise exception 'Refund request mismatch' using errcode='22023'; end if;
+    return existing.id;
+  end if;
+  select coalesce(sum(amount_cents),0) into used_cents from public.tournament_payment_refunds
+    where stripe_attempt_id=payment.id and status in ('requested','pending','succeeded');
+  if used_cents+refund_cents>payment.amount_cents then
+    raise exception 'Refund exceeds original payment' using errcode='22023'; end if;
+  insert into public.tournament_payment_refunds(
+    club_id,tournament_id,team_id,stripe_attempt_id,amount_cents,reason,requested_by,request_id,status
+  ) values(target_club_id,target_tournament_id,target_team_id,target_attempt_id,
+    refund_cents,btrim(refund_reason),auth.uid(),operation_id,'requested')
+  returning id into refund_id;
+  return refund_id;
+end;
+$function$;
+CREATE OR REPLACE FUNCTION public.admin_record_tournament_manual_receipt_for_club(target_club_id uuid, target_tournament_id uuid, target_team_id uuid, payment_method text, received_cents integer, operation_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  tournament_row public.tournaments%rowtype;
+  team_row public.tournament_teams%rowtype;
+  policy_row public.club_payment_policies%rowtype;
+  existing public.tournament_manual_receipts%rowtype;
+  receipt_id uuid;
+  total_received bigint;
+begin
+  if auth.uid() is null or target_club_id is null or not coalesce(
+    public.can_administer_club(target_club_id,'payments.manage')
+    or pilotoki_private.has_active_platform_lease(auth.uid(),target_club_id),false
+  ) then raise exception 'Access denied' using errcode='42501'; end if;
+  select * into tournament_row from public.tournaments
+    where id=target_tournament_id and club_id=target_club_id;
+  if not found then raise exception 'Tournament not found' using errcode='42501'; end if;
+  select * into team_row from public.tournament_teams
+    where id=target_team_id and tournament_id=target_tournament_id for update;
+  if not found then raise exception 'Team not found' using errcode='42501'; end if;
+  if operation_id is null or received_cents is null or received_cents<=0
+    or payment_method is null or payment_method not in ('cash','cheque','bank_transfer')
+    then raise exception 'Invalid receipt' using errcode='22023'; end if;
+  select * into existing from public.tournament_manual_receipts where request_id=operation_id;
+  if found then
+    if row(existing.club_id,existing.tournament_id,existing.team_id,existing.method,existing.amount_cents)
+      is distinct from row(target_club_id,target_tournament_id,target_team_id,payment_method,received_cents)
+      then raise exception 'Receipt request mismatch' using errcode='22023'; end if;
+    return existing.id;
+  end if;
+  if exists(select 1 from public.tournament_payment_refunds
+    where team_id=target_team_id and club_id=target_club_id
+      and tournament_id=target_tournament_id and status in ('requested','pending','succeeded')) then
+    raise exception 'Refunded registration requires reconciliation' using errcode='22023';
+  end if;
+  -- Require explicitly saved policy, and lock it while recording the receipt.
+  select * into policy_row from public.club_payment_policies where club_id=target_club_id for share;
+  if not found or not coalesce(case payment_method
+    when 'cash' then policy_row.cash_enabled
+    when 'cheque' then policy_row.cheque_enabled
+    when 'bank_transfer' then policy_row.bank_transfer_enabled end,false)
+    then raise exception 'Payment method disabled' using errcode='22023'; end if;
+  if team_row.status not in ('pending','accepted') then
+    raise exception 'Registration inactive' using errcode='22023';
+  end if;
+  if exists(select 1 from public.tournament_stripe_payment_attempts p
+    where p.team_id=target_team_id and p.livemode and p.status in ('creating','open','processing','disputed'))
+    then raise exception 'Stripe payment must be reconciled first' using errcode='22023'; end if;
+  select coalesce((select sum(amount_cents) from public.tournament_manual_receipts where team_id=target_team_id),0)
+    +coalesce((select sum(amount_cents) from public.tournament_stripe_payment_attempts
+       where team_id=target_team_id and livemode and status='paid'),0) into total_received;
+  if total_received+received_cents>team_row.registration_price_cents
+    then raise exception 'Receipt exceeds outstanding registration fee' using errcode='22023'; end if;
+  insert into public.tournament_manual_receipts(club_id,tournament_id,team_id,method,amount_cents,recorded_by,request_id)
+    values(target_club_id,target_tournament_id,target_team_id,payment_method,received_cents,auth.uid(),operation_id)
+    returning id into receipt_id;
+  return receipt_id;
+end;
+$function$;
+CREATE OR REPLACE FUNCTION public.admin_record_tournament_manual_refund_for_club(target_club_id uuid, target_tournament_id uuid, target_team_id uuid, target_receipt_id uuid, refund_cents integer, refund_reason text, operation_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  receipt public.tournament_manual_receipts%rowtype;
+  existing public.tournament_payment_refunds%rowtype;
+  used_cents bigint;
+  refund_id uuid;
+begin
+  if auth.uid() is null or target_club_id is null or not coalesce(
+    public.can_administer_club(target_club_id,'payments.manage')
+    or pilotoki_private.has_active_platform_lease(auth.uid(),target_club_id),false
+  ) then raise exception 'Access denied' using errcode='42501'; end if;
+  if operation_id is null or refund_cents is null or refund_cents<=0
+    or refund_reason is null or length(btrim(refund_reason)) not between 1 and 500
+    then raise exception 'Invalid refund' using errcode='22023'; end if;
+  perform 1 from public.tournament_teams t join public.tournaments tr on tr.id=t.tournament_id
+    where t.id=target_team_id and tr.id=target_tournament_id and tr.club_id=target_club_id for update of t;
+  if not found then raise exception 'Registration not found' using errcode='42501'; end if;
+  select * into receipt from public.tournament_manual_receipts
+    where id=target_receipt_id and club_id=target_club_id
+      and tournament_id=target_tournament_id and team_id=target_team_id for update;
+  if not found then raise exception 'Receipt not found' using errcode='42501'; end if;
+  select * into existing from public.tournament_payment_refunds where request_id=operation_id;
+  if found then
+    if row(existing.club_id,existing.tournament_id,existing.team_id,existing.manual_receipt_id,existing.amount_cents,existing.reason)
+      is distinct from row(target_club_id,target_tournament_id,target_team_id,target_receipt_id,refund_cents,btrim(refund_reason))
+      then raise exception 'Refund request mismatch' using errcode='22023'; end if;
+    return existing.id;
+  end if;
+  select coalesce(sum(amount_cents),0) into used_cents from public.tournament_payment_refunds
+    where manual_receipt_id=receipt.id and status in ('requested','pending','succeeded');
+  if used_cents+refund_cents>receipt.amount_cents then
+    raise exception 'Refund exceeds original receipt' using errcode='22023';
+  end if;
+  insert into public.tournament_payment_refunds(
+    club_id,tournament_id,team_id,manual_receipt_id,amount_cents,reason,requested_by,
+    request_id,status,confirmed_at
+  ) values(target_club_id,target_tournament_id,target_team_id,target_receipt_id,
+    refund_cents,btrim(refund_reason),auth.uid(),operation_id,'succeeded',now())
+  returning id into refund_id;
+  return refund_id;
+end;
+$function$;
+CREATE OR REPLACE FUNCTION public.admin_update_reservation_settings(new_licensee_advance_hours integer, new_public_advance_hours integer, new_licensee_price_cents integer, new_public_price_cents integer, new_default_duration_minutes integer, new_booking_step_minutes integer, new_minimum_notice_minutes integer, new_cancellation_notice_hours integer, new_licensee_max_active_reservations integer, new_public_max_active_reservations integer, new_online_payment_enabled boolean, new_payment_mode text, new_split_payment_timeout_minutes integer)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  target_club_id uuid := public.admin_current_club_id();
+begin
+  if target_club_id is null
+    or not public.has_club_permission(target_club_id, 'reservations.manage')
+  then
+    raise exception 'Accès administrateur requis' using errcode = '42501';
+  end if;
+
+  if new_licensee_advance_hours < 0
+    or new_public_advance_hours < 0
+    or new_licensee_price_cents < 0
+    or new_public_price_cents < 0
+    or new_default_duration_minutes <= 0
+    or new_booking_step_minutes <= 0
+    or new_minimum_notice_minutes < 0
+    or new_cancellation_notice_hours < 0
+    or new_licensee_max_active_reservations <= 0
+    or new_public_max_active_reservations <= 0
+    or new_payment_mode not in ('test', 'helloasso')
+    or new_split_payment_timeout_minutes <= 0
+  then
+    raise exception 'Les paramètres de réservation sont invalides'
+      using errcode = '22023';
+  end if;
+
+  update public.club_reservation_settings
+  set
+    licensee_advance_hours = new_licensee_advance_hours,
+    public_advance_hours = new_public_advance_hours,
+    licensee_price_cents = new_licensee_price_cents,
+    public_price_cents = new_public_price_cents,
+    default_duration_minutes = new_default_duration_minutes,
+    booking_step_minutes = new_booking_step_minutes,
+    minimum_notice_minutes = new_minimum_notice_minutes,
+    cancellation_notice_hours = new_cancellation_notice_hours,
+    licensee_max_active_reservations = new_licensee_max_active_reservations,
+    public_max_active_reservations = new_public_max_active_reservations,
+    online_payment_enabled = new_online_payment_enabled,
+    payment_mode = new_payment_mode,
+    split_payment_timeout_minutes = new_split_payment_timeout_minutes,
+    updated_at = now(),
+    updated_by = auth.uid()
+  where club_id = target_club_id;
+end;
+$function$;
+revoke all on function public.admin_prepare_tournament_stripe_refund_for_club(uuid,uuid,uuid,uuid,integer,text,uuid) from public,anon;
+grant execute on function public.admin_prepare_tournament_stripe_refund_for_club(uuid,uuid,uuid,uuid,integer,text,uuid) to authenticated,service_role;
+revoke all on function public.admin_record_tournament_manual_refund_for_club(uuid,uuid,uuid,uuid,integer,text,uuid) from public,anon;
+grant execute on function public.admin_record_tournament_manual_refund_for_club(uuid,uuid,uuid,uuid,integer,text,uuid) to authenticated,service_role;
+revoke all on function public.admin_record_tournament_manual_receipt_for_club(uuid,uuid,uuid,text,integer,uuid) from public,anon;
+grant execute on function public.admin_record_tournament_manual_receipt_for_club(uuid,uuid,uuid,text,integer,uuid) to authenticated,service_role;
+revoke all on function public.admin_update_reservation_settings(integer,integer,integer,integer,integer,integer,integer,integer,integer,integer,boolean,text,integer) from public,anon;
+grant execute on function public.admin_update_reservation_settings(integer,integer,integer,integer,integer,integer,integer,integer,integer,integer,boolean,text,integer) to authenticated,service_role;
 \ir ../../supabase/onboarding/08_business_shared_payment_licence_gate.draft.sql
 \ir ../../supabase/onboarding/08_business_shared_payment_licence_gate.draft.sql
 begin;

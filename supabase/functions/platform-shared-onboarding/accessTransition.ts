@@ -9,8 +9,7 @@ type Mirror = {
   pending_access_revision: number | null;
 };
 
-const uuid =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const isRevision = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -101,7 +100,9 @@ export async function coordinateSharedAccessTransition({
     target_business_club_id: plan.businessClubId,
   };
   const read = async () =>
-    parseAccessState(await business("business_get_shared_access_state", mapping));
+    parseAccessState(
+      await business("business_get_shared_access_state", mapping),
+    );
   const matches = (state: AccessState) =>
     state.revision === plan.targetRevision && state.paused === targetPaused;
 
