@@ -172,7 +172,8 @@ export function PlatformClubInformationEditor({ clubId }: { clubId: string }) {
           </p>
         </div>
         {(["logo", "hero"] as const).map((kind) => {
-          const label = kind === "logo" ? "Logo du club" : "Photo d’arrière-plan";
+          const label =
+            kind === "logo" ? "Logo du club" : "Photo d’arrière-plan";
           const url = kind === "logo" ? club.logoUrl : club.heroImageUrl;
           return (
             <div
@@ -186,7 +187,11 @@ export function PlatformClubInformationEditor({ clubId }: { clubId: string }) {
                 <img
                   src={url}
                   alt={label}
-                  style={{ maxWidth: 260, maxHeight: 140, objectFit: "contain" }}
+                  style={{
+                    maxWidth: 260,
+                    maxHeight: 140,
+                    objectFit: "contain",
+                  }}
                 />
               )}
               <label>
