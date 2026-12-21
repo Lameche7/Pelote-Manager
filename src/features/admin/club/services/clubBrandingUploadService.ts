@@ -56,7 +56,9 @@ export const clubBrandingUploadService = {
     if (!data || data.id !== clubId) {
       throw new Error("Modification du club non confirmée.");
     }
-    return String((kind === "logo" ? data.logo_url : data.hero_image_url) ?? "");
+    return String(
+      (kind === "logo" ? data.logo_url : data.hero_image_url) ?? "",
+    );
   },
 
   async upload(
