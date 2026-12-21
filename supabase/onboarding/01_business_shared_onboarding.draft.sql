@@ -28,6 +28,33 @@ create table if not exists pilotoki_private.shared_club_onboardings (
 alter table pilotoki_private.shared_club_onboardings enable row level security;
 revoke all on pilotoki_private.shared_club_onboardings from public, anon, authenticated;
 
+-- Read-only current readiness. The historical first_admin_id alone is not
+-- evidence of a current grant. This RPC cannot assign or restore a role.
+create or replace function public.business_get_shared_onboarding_readiness(
+  target_platform_club_id uuid, target_business_club_id uuid
+) returns boolean language plpgsql stable security definer set search_path=''
+as $ready$
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  return exists(
+    select 1 from pilotoki_private.shared_club_onboardings o
+    join public.club_memberships m on m.club_id=o.club_id and m.profile_id=o.first_admin_id
+    join public.club_roles r on r.id=m.role_id and r.club_id=o.club_id and r.key='administrator'
+    join auth.users u on u.id=m.profile_id and u.email_confirmed_at is not null
+    join pilotoki_private.club_module_profiles mp on mp.club_id=o.club_id
+    where o.platform_club_id=target_platform_club_id and o.club_id=target_business_club_id
+      and exists(select 1 from public.club_role_permissions g
+        where g.role_id=r.id and g.permission_key='settings.manage')
+      and not exists(select 1 from public.club_memberships other
+        where other.profile_id=m.profile_id and other.club_id<>o.club_id)
+  );
+end
+$ready$;
+revoke all on function public.business_get_shared_onboarding_readiness(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.business_get_shared_onboarding_readiness(uuid,uuid) to service_role;
+
 create or replace function public.business_prepare_shared_club(
   target_platform_club_id uuid,
   target_request_id uuid,
@@ -80,6 +107,9 @@ begin
     end if;
     new_club_id := entry.club_id;
   else
+    -- Serialize concurrent applications with the same normalized name,
+    -- even when their platform ids differ.
+    perform pg_advisory_xact_lock(hashtextextended(lower(btrim(request_row.club_name)), 1));
     -- Do not attach to an existing club by slug or name, or clone its data.
     if exists (select 1 from public.clubs
       where slug = target_slug or lower(btrim(name)) = lower(btrim(request_row.club_name))) then
@@ -132,7 +162,8 @@ begin
 
   -- A retry must never restore a membership revoked after first onboarding.
   if entry.first_admin_id is not null then
-    return jsonb_build_object('clubId',new_club_id,'firstAdminReady',true);
+    return jsonb_build_object('clubId',new_club_id,'firstAdminReady',
+      public.business_get_shared_onboarding_readiness(target_platform_club_id,new_club_id));
   end if;
 
   -- Only a confirmed existing Auth identity matching the approved application

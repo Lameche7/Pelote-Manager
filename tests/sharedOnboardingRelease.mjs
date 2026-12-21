@@ -24,26 +24,39 @@ const names = [
   "12_business_shared_calendar_gate.draft.sql",
   "13_business_shared_maintenance_gate.draft.sql",
   "14_business_shared_profile_gate.draft.sql",
-  "15_business_shared_media_gate.draft.sql"
+  "15_business_shared_media_gate.draft.sql",
 ];
 assert.deepEqual(
-  readdirSync(folder).filter((n) => n.endsWith(".draft.sql")).sort(),
+  readdirSync(folder)
+    .filter((n) => n.endsWith(".draft.sql"))
+    .sort(),
   [...names].sort(),
   "Unexpected onboarding draft; review the explicit release order",
 );
-const sha = (s, algorithm = "sha256") => createHash(algorithm).update(s).digest("hex");
-const source = new Map(names.map((n) => [n, readFileSync(new URL(n, folder), "utf8")]));
+const sha = (s, algorithm = "sha256") =>
+  createHash(algorithm).update(s).digest("hex");
+const source = new Map(
+  names.map((n) => [n, readFileSync(new URL(n, folder), "utf8")]),
+);
 const body = (n) => {
   const sql = source.get(n);
   assert.equal((sql.match(/^begin;$/gm) ?? []).length, 1, n);
   assert.equal((sql.match(/^commit;$/gm) ?? []).length, 1, n);
   assert.ok(!/^\\/m.test(sql), n);
-  assert.ok(/^commit;\s*$/.test(sql.slice(sql.lastIndexOf("\ncommit;") + 1)), n);
-  return sql.replace(/^begin;$/m, "").replace(/^commit;$/m, "").trimEnd();
+  assert.ok(
+    /^commit;\s*$/.test(sql.slice(sql.lastIndexOf("\ncommit;") + 1)),
+    n,
+  );
+  return sql
+    .replace(/^begin;$/m, "")
+    .replace(/^commit;$/m, "")
+    .trimEnd();
 };
 const shared = source.get(names[2]);
 const newGuardHash = sha(
-  shared.match(/create or replace function public\.my_club_has_permission\([\s\S]*?\nas \$\$([\s\S]*?)\$\$;/)[1],
+  shared.match(
+    /create or replace function public\.my_club_has_permission\([\s\S]*?\nas \$\$([\s\S]*?)\$\$;/,
+  )[1],
   "md5",
 );
 const oldGuardHash = "05ba84d1878a0e0ec6252f8a49ebb7f7";
@@ -75,17 +88,21 @@ where to_regclass('public.platform_clubs') is null
 union all select 'existing shared onboarding mapping: manual review'
 where to_regclass('public.platform_shared_onboardings') is not null;
 `;
-const bundle = (label, selected, check) => [
-  "-- REVIEW ONLY. " + label + ". Never apply automatically.",
-  "-- Atomic within this database; not a distributed transaction.",
-  "begin;",
-  "do $preflight$\ndeclare reason text;\nbegin\n  select blocker into reason from (" +
-    check.replace(/^--[^\n]*\n/, "").trimEnd().replace(/;$/, "") +
-    ") checks limit 1;\n  if reason is not null then raise exception 'Onboarding prerequisite: %',reason; end if;\nend\n$preflight$;",
-  ...selected.map((n) => "-- Source: " + n + "\n" + body(n)),
-  "commit;",
-  "",
-].join("\n");
+const bundle = (label, selected, check) =>
+  [
+    "-- REVIEW ONLY. " + label + ". Never apply automatically.",
+    "-- Atomic within this database; not a distributed transaction.",
+    "begin;",
+    "do $preflight$\ndeclare reason text;\nbegin\n  select blocker into reason from (" +
+      check
+        .replace(/^--[^\n]*\n/, "")
+        .trimEnd()
+        .replace(/;$/, "") +
+      ") checks limit 1;\n  if reason is not null then raise exception 'Onboarding prerequisite: %',reason; end if;\nend\n$preflight$;",
+    ...selected.map((n) => "-- Source: " + n + "\n" + body(n)),
+    "commit;",
+    "",
+  ].join("\n");
 const business = names.filter((n) => n.includes("_business_"));
 const platform = names.filter((n) => n.includes("_platform_"));
 assert.equal(business.length, 14);
@@ -93,21 +110,46 @@ assert.equal(platform.length, 1);
 const files = {
   "00_business_preflight.sql": businessPreflight,
   "00_platform_preflight.sql": platformPreflight,
-  "01_business_candidate.sql": bundle("BUSINESS database only", business, businessPreflight),
-  "02_platform_candidate.sql": bundle("PLATFORM database only", platform, platformPreflight),
-  "manifest.json": JSON.stringify({
-    reviewOnly: true,
-    oldGuardHash,
-    newGuardHash,
+  "01_business_candidate.sql": bundle(
+    "BUSINESS database only",
     business,
+    businessPreflight,
+  ),
+  "02_platform_candidate.sql": bundle(
+    "PLATFORM database only",
     platform,
-    sources: Object.fromEntries([...source].map(([n,s]) => [n,sha(s)])),
-    activation: "Separate explicit approval; keep PLATFORM_SHARED_ONBOARDING_ENABLED disabled.",
-    limitations: "Partial prerequisite checks only. Full hosted-schema rehearsal, migration history reconciliation and lifecycle review remain required.",
-  }, null, 2) + "\n",
+    platformPreflight,
+  ),
+  "manifest.json":
+    JSON.stringify(
+      {
+        reviewOnly: true,
+        oldGuardHash,
+        newGuardHash,
+        business,
+        platform,
+        sources: Object.fromEntries([...source].map(([n, s]) => [n, sha(s)])),
+        activation:
+          "Separate explicit approval; keep PLATFORM_SHARED_ONBOARDING_ENABLED disabled.",
+        limitations:
+          "Partial prerequisite checks only. Full hosted-schema rehearsal, migration history reconciliation and lifecycle review remain required.",
+      },
+      null,
+      2,
+    ) + "\n",
 };
 for (const [file, content] of Object.entries(files))
   writeFileSync(resolve(dest, file), content);
-writeFileSync(resolve(dest, "SHA256SUMS"),
-  Object.entries(files).map(([name, content]) => sha(content) + "  " + name).join("\n") + "\n");
-console.log("Prepared " + business.length + " business drafts and " + platform.length + " platform draft; no deployment.");
+writeFileSync(
+  resolve(dest, "SHA256SUMS"),
+  Object.entries(files)
+    .map(([name, content]) => sha(content) + "  " + name)
+    .join("\n") + "\n",
+);
+console.log(
+  "Prepared " +
+    business.length +
+    " business drafts and " +
+    platform.length +
+    " platform draft; no deployment.",
+);

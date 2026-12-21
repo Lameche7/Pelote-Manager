@@ -30,6 +30,7 @@ const emptyProfile = () =>
 export type SharedOnboardingInspection = {
   eligible: boolean;
   enabled: boolean;
+  firstAdminReady: boolean | null;
   onboarding: {
     modules: ClubModules;
     phase: "prepared" | "first_admin_pending" | "ready";
@@ -42,7 +43,9 @@ function parseInspection(value: unknown): SharedOnboardingInspection {
   if (
     !state ||
     typeof state.eligible !== "boolean" ||
-    typeof state.enabled !== "boolean"
+    typeof state.enabled !== "boolean" ||
+    (state.firstAdminReady !== null &&
+      typeof state.firstAdminReady !== "boolean")
   ) {
     throw new Error("État invalide.");
   }
@@ -165,13 +168,23 @@ export function PlatformSharedOnboardingPanel({
           </p>
           {phase === "ready" ? (
             <>
-              <p>
-                Environnement créé, premier administrateur rattaché. Abonnement
-                non facturé par cette opération.
-              </p>
-              <a href={`/?club=${encodeURIComponent(club.slug)}`}>
-                Ouvrir l’espace du club
-              </a>
+              {inspection.firstAdminReady ? (
+                <>
+                  <p>
+                    Environnement créé, premier administrateur rattaché.
+                    Abonnement non facturé par cette opération.
+                  </p>
+                  <a href={`/?club=${encodeURIComponent(club.slug)}`}>
+                    Ouvrir l’espace du club
+                  </a>
+                </>
+              ) : (
+                <p role="alert">
+                  Le premier administrateur n’a plus les droits attendus.
+                  Vérifiez son rattachement avant de poursuivre. Aucun droit
+                  n’est restauré automatiquement.
+                </p>
+              )}
               <p>
                 Les modules peuvent ensuite être modifiés dans l’administration
                 métier sécurisée. Avant ouverture au public, configurez les

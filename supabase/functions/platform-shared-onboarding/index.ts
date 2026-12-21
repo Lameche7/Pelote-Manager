@@ -105,6 +105,22 @@ Deno.serve(async (request: Request): Promise<Response> => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
+    const business = createClient(businessUrl, businessKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const checkReadiness = async (businessClubId: string): Promise<boolean> => {
+      const result = await business.rpc(
+        "business_get_shared_onboarding_readiness",
+        {
+          target_platform_club_id: payload.clubId,
+          target_business_club_id: businessClubId,
+        },
+      );
+      if (result.error || typeof result.data !== "boolean")
+        throw new Error("Business readiness unavailable");
+      return result.data;
+    };
+
     if (payload.action === "inspect") {
       const row = await central
         .from("platform_clubs")
@@ -128,7 +144,15 @@ Deno.serve(async (request: Request): Promise<Response> => {
         !row.data.vercel_project_name &&
         ["provisioning", "trial"].includes(row.data.status),
       );
-      return reply(request, 200, { eligible, enabled, onboarding: entry.data });
+      const firstAdminReady = entry.data?.business_club_id
+        ? await checkReadiness(entry.data.business_club_id)
+        : null;
+      return reply(request, 200, {
+        eligible,
+        enabled,
+        onboarding: entry.data,
+        firstAdminReady,
+      });
     }
 
     if (!enabled)
@@ -161,16 +185,19 @@ Deno.serve(async (request: Request): Promise<Response> => {
       !isProfile(plan.modules)
     )
       throw new Error("Invalid preparation");
-    if (plan.phase === "ready" && uuid.test(plan.businessClubId)) {
+    if (plan.phase === "ready") {
+      if (
+        !uuid.test(plan.businessClubId) ||
+        !(await checkReadiness(plan.businessClubId))
+      )
+        return reply(request, 409, {
+          error: "Rattachement administrateur à vérifier manuellement",
+        });
       return reply(request, 200, {
         phase: "ready",
         businessClubId: plan.businessClubId,
       });
     }
-
-    const business = createClient(businessUrl, businessKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
     const created = await business.rpc("business_prepare_shared_club", {
       target_platform_club_id: payload.clubId,
       target_request_id: plan.requestId,

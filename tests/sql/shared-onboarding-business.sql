@@ -78,6 +78,11 @@ begin
   if exists(select 1 from public.profiles where role<>'visitor') then raise exception 'Global privilege changed'; end if;
   duplicate:=public.business_prepare_shared_club('00000000-0000-0000-0000-000000000031','00000000-0000-0000-0000-000000000021','new-club',p);
   if duplicate<>r then raise exception 'Retry not idempotent'; end if;
+  if not public.business_get_shared_onboarding_readiness('00000000-0000-0000-0000-000000000031',cid)
+    or public.business_get_shared_onboarding_readiness('00000000-0000-0000-0000-000000000032',cid)
+    or has_function_privilege('authenticated','public.business_get_shared_onboarding_readiness(uuid,uuid)','execute')
+    or has_function_privilege('anon','public.business_get_shared_onboarding_readiness(uuid,uuid)','execute') then
+    raise exception 'Readiness not scoped or private'; end if;
   begin
     perform public.business_prepare_shared_club('00000000-0000-0000-0000-000000000031','00000000-0000-0000-0000-000000000021','new-club',p||'{"tv":true}');
     raise exception 'Changed profile accepted on retry';
@@ -85,7 +90,10 @@ begin
   -- Retry after edits and revocation must not overwrite live settings or restore rights.
   update pilotoki_private.club_module_profiles set modules=p||'{"communication":true}' where club_id=cid;
   delete from public.club_memberships where club_id=cid;
-  perform public.business_prepare_shared_club('00000000-0000-0000-0000-000000000031','00000000-0000-0000-0000-000000000021','new-club',p);
+  duplicate:=public.business_prepare_shared_club('00000000-0000-0000-0000-000000000031','00000000-0000-0000-0000-000000000021','new-club',p);
+  if (duplicate->>'firstAdminReady')::boolean is not false
+    or public.business_get_shared_onboarding_readiness('00000000-0000-0000-0000-000000000031',cid) then
+    raise exception 'Revoked first admin reported ready'; end if;
   if exists(select 1 from public.club_memberships where club_id=cid)
     or (select modules from pilotoki_private.club_module_profiles where club_id=cid) is distinct from p||'{"communication":true}'::jsonb then
     raise exception 'Retry restored access or changed modules'; end if;
