@@ -158,6 +158,13 @@ begin
     perform pilotoki_private.require_legacy_helloasso_club(target_club_id);
   end if;
   update public.club_reservation_settings',true)
+,
+    ('public.get_my_tournament_stripe_payment(uuid)','  if not available and payment.id is null','  if not (pilotoki_private.shared_club_module_enabled(tournament_row.club_id,''tournaments'')
+    and pilotoki_private.shared_club_module_enabled(tournament_row.club_id,''payments'')) then
+    available:=false;
+    manual_methods:=array[]::text[];
+  end if;
+  if not available and payment.id is null',true)
   ) v(signature,anchor,replacement,is_definer) loop
     fn:=to_regprocedure(item.signature);
     if fn is null then raise exception 'Missing RPC: %',item.signature; end if;

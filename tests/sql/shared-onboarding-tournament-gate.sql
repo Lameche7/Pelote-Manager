@@ -278,6 +278,24 @@ end
 $double$;
 revoke all on function public.update_my_tournament_team_finals_availability(uuid,uuid,jsonb) from public,anon;
 grant execute on function public.update_my_tournament_team_finals_availability(uuid,uuid,jsonb) to authenticated;
+-- Reduced catalog fixtures; preserve status and row visibility, and
+-- execute the exact production JSON anchor with the real gate.
+create function public.list_public_tournaments() returns jsonb
+language sql security definer set search_path='' as $catalog$
+  select coalesce(jsonb_agg(jsonb_build_object('id',tournament.id,
+          'status', tournament.status,
+          'name','Fixture')),'[]'::jsonb)
+  from public.tournaments tournament
+$catalog$;
+create function public.list_public_tournaments_for_club(target_slug text) returns jsonb
+language sql security definer set search_path='' as $catalog$
+  select coalesce(jsonb_agg(jsonb_build_object('id',tournament.id,
+          'status', tournament.status,
+          'name','Fixture')),'[]'::jsonb)
+  from public.tournaments tournament join public.clubs c on c.id=tournament.club_id
+  where c.slug=target_slug
+$catalog$;
+grant execute on function public.list_public_tournaments(),public.list_public_tournaments_for_club(text) to anon,authenticated;
 \ir ../../supabase/onboarding/05_business_shared_tournament_gate.draft.sql
 -- Idempotence: applying it again must not duplicate guards.
 \ir ../../supabase/onboarding/05_business_shared_tournament_gate.draft.sql
@@ -403,4 +421,25 @@ begin
   exception when insufficient_privilege then null; end;
 end
 $player_test$;
+rollback;
+
+begin;
+do $catalog_test$
+declare
+ cid uuid:=(select id from public.clubs where slug='new-club');
+ tid uuid:=gen_random_uuid(); legacy_tid uuid:=gen_random_uuid();
+ item jsonb; slug text:=(select slug from public.clubs where id='00000000-0000-0000-0000-000000000001');
+begin
+ insert into public.tournaments values
+ (tid,cid,'registrations_open',now()-interval '1 hour',now()+interval '1 hour'),
+ (legacy_tid,'00000000-0000-0000-0000-000000000001','registrations_open',now()-interval '1 hour',now()+interval '1 hour');
+ update pilotoki_private.club_module_profiles set modules=modules||'{"tournaments":true,"registrations":true}' where club_id=cid;
+ if not exists(select 1 from jsonb_array_elements(public.list_public_tournaments_for_club('new-club')) e where e->>'id'=tid::text and e->'can_register'='true'::jsonb) then raise exception 'Active registration missing'; end if;
+ update pilotoki_private.shared_club_onboardings set access_paused=true where club_id=cid;
+ select e into item from jsonb_array_elements(public.list_public_tournaments()) e where e->>'id'=tid::text;
+ if item is null or item->>'status'<>'registrations_open' or item->'can_register' is distinct from 'false'::jsonb then raise exception 'Paused catalog must keep status but refuse registration'; end if;
+ if not exists(select 1 from jsonb_array_elements(public.list_public_tournaments_for_club('new-club')) e where e->>'id'=tid::text and e->'can_register'='false'::jsonb) then raise exception 'Paused club catalog incorrect'; end if;
+ if not exists(select 1 from jsonb_array_elements(public.list_public_tournaments_for_club(slug)) e where e->>'id'=legacy_tid::text and e->'can_register'='true'::jsonb) then raise exception 'Legacy catalog affected'; end if;
+end
+$catalog_test$;
 rollback;

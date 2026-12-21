@@ -56,7 +56,8 @@ function tournamentStatus(
     Number.isFinite(closes) &&
     now >= opens &&
     now < closes &&
-    tournament.status === "registrations_open"
+    tournament.status === "registrations_open" &&
+    tournament.canRegister !== false
   )
     return "open";
   return "closed";

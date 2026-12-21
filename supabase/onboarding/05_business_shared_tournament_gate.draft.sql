@@ -137,4 +137,27 @@ begin
   end loop;
 end
 $player_patch$;
+-- Preserve published history and the sporting status. Return the actual
+-- registration permission separately; home discovery inherits this payload.
+do $catalog_patch$
+declare
+  signature text; fn oid; definition text; body text;
+  anchor constant text := '''status'', tournament.status,';
+  replacement constant text := '''status'', tournament.status,
+          ''can_register'', public.tournament_registration_is_open(tournament.id),';
+begin
+  foreach signature in array array['public.list_public_tournaments()','public.list_public_tournaments_for_club(text)'] loop
+    fn:=to_regprocedure(signature);
+    if fn is null then raise exception 'Missing catalog RPC: %',signature; end if;
+    select replace(pg_get_functiondef(p.oid),chr(13),''),replace(p.prosrc,chr(13),'')
+      into definition,body from pg_proc p where p.oid=fn and p.prosecdef;
+    if not found then raise exception 'Unexpected catalog RPC: %',signature; end if;
+    if position(replacement in body)>0 then continue; end if;
+    if cardinality(string_to_array(body,anchor))<>2 then
+      raise exception 'Unexpected catalog anchor: %',signature;
+    end if;
+    execute replace(definition,anchor,replacement);
+  end loop;
+end
+$catalog_patch$;
 commit;

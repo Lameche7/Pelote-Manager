@@ -294,6 +294,26 @@ revoke all on function public.admin_record_tournament_manual_receipt_for_club(uu
 grant execute on function public.admin_record_tournament_manual_receipt_for_club(uuid,uuid,uuid,text,integer,uuid) to authenticated,service_role;
 revoke all on function public.admin_update_reservation_settings(integer,integer,integer,integer,integer,integer,integer,integer,integer,integer,boolean,text,integer) from public,anon;
 grant execute on function public.admin_update_reservation_settings(integer,integer,integer,integer,integer,integer,integer,integer,integer,integer,boolean,text,integer) to authenticated,service_role;
+-- Executable reduced player-payment response with the actual guard anchor.
+create function public.get_my_tournament_stripe_payment(target_team_id uuid) returns jsonb
+language plpgsql security definer set search_path='' as $fixture$
+declare
+  tournament_row record;
+  payment record;
+  available boolean:=true;
+  manual_received bigint:=0;
+  manual_methods text[]:=array['cash'];
+begin
+  if auth.uid() is null then raise exception 'Authentication required' using errcode='42501'; end if;
+  select t.* into tournament_row from public.tournaments t where t.id=target_team_id;
+  if not found then return null; end if;
+  select target_team_id id into payment;
+  if not available and payment.id is null then return null; end if;
+  return jsonb_build_object('can_pay',available,'manual_methods',to_jsonb(manual_methods),'received_cents',1000);
+end
+$fixture$;
+revoke all on function public.get_my_tournament_stripe_payment(uuid) from public,anon;
+grant execute on function public.get_my_tournament_stripe_payment(uuid) to authenticated,service_role;
 \ir ../../supabase/onboarding/08_business_shared_payment_licence_gate.draft.sql
 \ir ../../supabase/onboarding/08_business_shared_payment_licence_gate.draft.sql
 begin;
@@ -392,4 +412,26 @@ begin
 end
 $service_test$;
 reset role;
+rollback;
+
+begin;
+do $payment_display$
+declare
+ cid uuid:=(select id from public.clubs where slug='new-club');
+ tid uuid:=gen_random_uuid(); state jsonb;
+begin
+ insert into public.tournaments values(tid,cid,'registrations_open',now()-interval '1 hour',now()+interval '1 hour');
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000012',true);
+ update pilotoki_private.club_module_profiles set modules=modules||'{"tournaments":true,"payments":true}' where club_id=cid;
+ state:=public.get_my_tournament_stripe_payment(tid);
+ if state->'can_pay'<>'true'::jsonb or state->'manual_methods'<>'["cash"]'::jsonb then raise exception 'Enabled options missing'; end if;
+ update pilotoki_private.club_module_profiles set modules=modules||'{"payments":false}' where club_id=cid;
+ state:=public.get_my_tournament_stripe_payment(tid);
+ if state->'can_pay'<>'false'::jsonb or state->'manual_methods'<>'[]'::jsonb or state->>'received_cents'<>'1000' then raise exception 'Payment history or options incorrect'; end if;
+ update pilotoki_private.club_module_profiles set modules=modules||'{"payments":true}' where club_id=cid;
+ update pilotoki_private.shared_club_onboardings set access_paused=true where club_id=cid;
+ state:=public.get_my_tournament_stripe_payment(tid);
+ if state->'can_pay'<>'false'::jsonb or state->'manual_methods'<>'[]'::jsonb or state->>'received_cents'<>'1000' then raise exception 'Paused payment options or history incorrect'; end if;
+end
+$payment_display$;
 rollback;

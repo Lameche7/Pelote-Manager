@@ -37,6 +37,7 @@ export function homeTournamentPresentation(
   const opensAt = Date.parse(tournament.registrationOpensAt);
   const closesAt = Date.parse(tournament.registrationClosesAt);
   const registrationsOpen =
+    tournament.canRegister !== false &&
     tournament.status === "registrations_open" &&
     Number.isFinite(opensAt) &&
     Number.isFinite(closesAt) &&
