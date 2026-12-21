@@ -7,6 +7,7 @@ on:
       - "src/features/platform/**"
       - "tests/sql/shared-onboarding*"
       - "tests/sharedOnboardingRelease.mjs"
+      - "tests/sharedOnboardingMigrationInventory.mjs"
       - "tests/sharedOnboardingAccessIntegration.mjs"
       - ".github/workflows/shared-club-onboarding.yml"
 permissions:
@@ -36,6 +37,7 @@ jobs:
       - name: Generate and verify review-only release bundle
         run: |
           node tests/sharedOnboardingRelease.mjs "$RUNNER_TEMP/shared-onboarding-release"
+          node tests/sharedOnboardingMigrationInventory.mjs "$RUNNER_TEMP/shared-onboarding-release/migration-inventory.json"
           cd "$RUNNER_TEMP/shared-onboarding-release"
           sha256sum -c SHA256SUMS
       - name: Test separate business and platform databases
@@ -58,7 +60,7 @@ jobs:
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-access-state.sql
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-refund-obligations.sql
           psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-checkout-pause.sql
-          psql -h localhost -U postgres -d onboarding_platform -f tests/sql/shared-onboarding-platform.sql
+          psql -h localhost -U postgres -d onboarding_platform -v platform_candidate="$RUNNER_TEMP/shared-onboarding-release/02_platform_candidate.sql" -f tests/sql/shared-onboarding-platform.sql
       - name: Rehearse interrupted transitions across both databases
         env:
           SHARED_ONBOARDING_INTEGRATION_TEST: "1"

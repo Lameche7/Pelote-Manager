@@ -11,3 +11,8 @@ verify_jwt = false
 # validates the independent business session before issuing any club lease.
 [functions.platform-business-admin-lease]
 verify_jwt = true
+
+# Platform-only. Explicitly require the platform JWT before the handler's
+# independent active super-admin check. Do not deploy on the business project.
+[functions.platform-shared-onboarding]
+verify_jwt = true

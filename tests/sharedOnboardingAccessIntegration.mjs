@@ -336,4 +336,6 @@ assert.equal(
   ),
   "1",
 );
-console.log("PASS: new shared club creation, confirmed contact and first login");
+console.log(
+  "PASS: new shared club creation, confirmed contact and first login",
+);

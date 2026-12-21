@@ -5,11 +5,14 @@ create function auth.role() returns text language sql stable as $$ select curren
 create table public.platform_admins(user_id uuid primary key,is_active boolean);
 create table public.platform_clubs(
  id uuid primary key,slug text,source_registration_request_id uuid,status text,
- supabase_project_ref text,deployment_url text,vercel_project_name text,updated_at timestamptz default now()
+ supabase_project_ref text,deployment_url text,vercel_project_name text,updated_at timestamptz default now(),
+ constraint platform_clubs_status_check check(status in ('provisioning','trial','active','suspended','cancelled'))
 );
 create table public.platform_provisioning_jobs(
  id uuid primary key default gen_random_uuid(),club_id uuid references public.platform_clubs(id),status text,
- current_step text,requested_by uuid,attempt_count int default 0,worker_id text,completed_at timestamptz,updated_at timestamptz default now()
+ current_step text,requested_by uuid,attempt_count int default 0,worker_id text,completed_at timestamptz,updated_at timestamptz default now(),
+ constraint platform_provisioning_jobs_current_step_check check(current_step in ('requested','supabase_project','database_migrations','club_bootstrap','first_admin','vercel_project','environment_variables','deployment','verification','completed')),
+ constraint platform_provisioning_jobs_status_check check(status in ('pending','running','waiting_external','completed','failed','cancelled'))
 );
 create table public.platform_audit_log(id bigint generated always as identity primary key,actor_user_id uuid,action text,target_club_id uuid,details jsonb);
 insert into public.platform_admins values ('00000000-0000-0000-0000-000000000001',true);
@@ -20,7 +23,11 @@ insert into public.platform_clubs(id,slug,source_registration_request_id,status)
 insert into public.platform_provisioning_jobs(club_id,status,current_step,requested_by,attempt_count) values
  ('00000000-0000-0000-0000-000000000031','pending','requested','00000000-0000-0000-0000-000000000001',0),
  ('00000000-0000-0000-0000-000000000032','running','supabase_project','00000000-0000-0000-0000-000000000001',1);
+\if :{?platform_candidate}
+\i :platform_candidate
+\else
 \ir ../../supabase/onboarding/02_platform_shared_onboarding.draft.sql
+\endif
 set request.jwt.claim.role='service_role';
 do $$
 declare
