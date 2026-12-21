@@ -47,3 +47,8 @@ begin
 end $$;
 reset role;
 rollback;
+
+-- Replay the actual notification scenarios with the new guard installed.
+\set module_gate 1
+\ir volunteer-planning-notifications-cases.sql
+\unset module_gate

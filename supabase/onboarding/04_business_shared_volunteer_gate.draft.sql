@@ -119,4 +119,28 @@ AS $function$
   );
 $function$;
 
+-- Only the trusted push sender may check a delivery, not browser accounts.
+-- Markers are authoritative; also require the original queued recipient and
+-- the live grant, published state, expiration, and module on the same club.
+create or replace function public.volunteer_push_delivery_allowed(
+  target_communication_id uuid, target_profile_id uuid
+) returns boolean language sql stable security definer set search_path=''
+as $
+  select exists (
+    select 1 from public.volunteer_notification_routes r
+    join public.club_communications m on m.id=r.communication_id
+    join volunteer_private.notice_queue q on q.communication_id=m.id
+      and q.club_id=m.club_id
+    join public.communication_deliveries d on d.communication_id=m.id
+      and d.club_id=m.club_id and d.profile_id_at_publication=q.profile_id
+    where m.id=target_communication_id and q.profile_id=target_profile_id
+      and m.status='published' and (m.expires_at is null or m.expires_at>now())
+      and q.delivered_at is not null and q.superseded_at is null
+      and volunteer_private.is_current_volunteer(q.club_id,q.event_id,q.profile_id)
+  );
+$;
+revoke all on function public.volunteer_push_delivery_allowed(uuid,uuid)
+  from public,anon,authenticated;
+grant execute on function public.volunteer_push_delivery_allowed(uuid,uuid)
+  to service_role;
 commit;
