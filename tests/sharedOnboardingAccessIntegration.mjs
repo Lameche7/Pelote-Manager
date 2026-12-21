@@ -114,9 +114,21 @@ assert.equal(
   null,
 );
 const command = deriveSharedAccessCommand(original, current(), true, 0);
-assert.equal(matchesSharedAccessCommand({ ...command, confirm: true }, command), true);
-assert.equal(matchesSharedAccessCommand({ ...command, confirm: false }, command), false);
-assert.equal(matchesSharedAccessCommand({ ...command, targetPaused: false, confirm: true }, command), false);
+assert.equal(
+  matchesSharedAccessCommand({ ...command, confirm: true }, command),
+  true,
+);
+assert.equal(
+  matchesSharedAccessCommand({ ...command, confirm: false }, command),
+  false,
+);
+assert.equal(
+  matchesSharedAccessCommand(
+    { ...command, targetPaused: false, confirm: true },
+    command,
+  ),
+  false,
+);
 
 async function transition(expectedRevision, targetPaused, failAfter) {
   let failed = false;
@@ -202,3 +214,126 @@ assert.equal(
 console.log(
   "PASS: real two-database retries, revisions, and preserved settings",
 );
+
+// Fresh end-to-end onboarding, independent of the existing pause fixture.
+// The contact is initially unconfirmed. Both databases use the exact same
+// application and club identities, rather than a fabricated business id.
+const freshClub = "00000000-0000-0000-0000-000000000036";
+const freshRequest = "00000000-0000-0000-0000-000000000026";
+const freshActor = "00000000-0000-0000-0000-000000000016";
+const freshSlug = "fresh-integration-club";
+const freshModules = {
+  tournaments: true,
+  tournamentPlanning: false,
+  registrations: true,
+  tournamentRefereeing: false,
+  payments: false,
+  communication: false,
+  reservations: false,
+  championships: false,
+  licences: false,
+  tv: false,
+  live: false,
+  volunteers: false,
+};
+sql(
+  platform,
+  `insert into public.platform_clubs(id,slug,source_registration_request_id,status)
+   values(${q(freshClub)},${q(freshSlug)},${q(freshRequest)},'provisioning')`,
+);
+sql(
+  business,
+  `insert into auth.users(id,email,email_confirmed_at) values(${q(freshActor)},'fresh@example.invalid',null);
+   insert into public.profiles(id,email) values(${q(freshActor)},'fresh@example.invalid');
+   insert into public.network_club_registration_requests(id,club_name,contact_email,status,platform_club_id)
+   values(${q(freshRequest)},'Fresh integration club','fresh@example.invalid','approved',${q(freshClub)})`,
+);
+const asService = (db, expression) =>
+  JSON.parse(
+    sql(
+      db,
+      "begin; set local request.jwt.claim.role='service_role'; set local role service_role; select " +
+        expression +
+        "; commit;",
+    ),
+  );
+const prepareFresh = () =>
+  asService(
+    platform,
+    `public.platform_prepare_shared_onboarding(${q(freshClub)},${q(actorId)},${q(JSON.stringify(freshModules))}::jsonb)`,
+  );
+const plan = prepareFresh();
+assert.equal(plan.requestId, freshRequest);
+assert.equal(plan.slug, freshSlug);
+assert.deepEqual(plan.modules, freshModules);
+assert.equal(plan.phase, "prepared");
+assert.deepEqual(prepareFresh(), plan);
+const bootstrapFresh = () =>
+  asService(
+    business,
+    `public.business_prepare_shared_club(${q(freshClub)},${q(plan.requestId)},${q(plan.slug)},${q(JSON.stringify(plan.modules))}::jsonb)`,
+  );
+const created = bootstrapFresh();
+assert.equal(created.firstAdminReady, false);
+assert.deepEqual(bootstrapFresh(), created);
+const finishFresh = (ready) =>
+  asService(
+    platform,
+    `public.platform_finish_shared_onboarding(${q(freshClub)},${q(actorId)},${q(created.clubId)},${ready})`,
+  );
+assert.equal(finishFresh(false).phase, "first_admin_pending");
+assert.equal(finishFresh(false).phase, "first_admin_pending");
+assert.equal(
+  sql(
+    platform,
+    "select status from public.platform_clubs where id=" + q(freshClub),
+  ),
+  "provisioning",
+);
+sql(
+  business,
+  "update auth.users set email_confirmed_at=now() where id=" + q(freshActor),
+);
+assert.deepEqual(bootstrapFresh(), {
+  clubId: created.clubId,
+  firstAdminReady: true,
+});
+assert.equal(finishFresh(true).phase, "ready");
+assert.equal(finishFresh(true).phase, "ready");
+assert.equal(
+  sql(
+    platform,
+    "select status from public.platform_clubs where id=" + q(freshClub),
+  ),
+  "trial",
+);
+assert.equal(
+  sql(
+    platform,
+    "select count(*) from public.platform_provisioning_jobs where club_id=" +
+      q(freshClub),
+  ),
+  "1",
+);
+assert.deepEqual(
+  JSON.parse(
+    sql(
+      business,
+      "begin; set local role authenticated; set local request.jwt.claim.role='authenticated'; set local request.jwt.claim.sub=" +
+        q(freshActor) +
+        "; select public.admin_get_club_modules(" +
+        q(created.clubId) +
+        "); commit;",
+    ),
+  ),
+  freshModules,
+);
+assert.equal(
+  sql(
+    business,
+    "select count(*) from public.club_memberships where profile_id=" +
+      q(freshActor),
+  ),
+  "1",
+);
+console.log("PASS: new shared club creation, confirmed contact and first login");

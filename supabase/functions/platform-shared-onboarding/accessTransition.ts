@@ -63,7 +63,8 @@ export function deriveSharedAccessCommand(
     typeof mirror.business_access_paused !== "boolean" ||
     (mirror.pending_access_revision === null
       ? mirror.pending_access_paused !== null
-      : mirror.pending_access_revision !== mirror.business_access_revision + 1 ||
+      : mirror.pending_access_revision !==
+          mirror.business_access_revision + 1 ||
         typeof mirror.pending_access_paused !== "boolean" ||
         mirror.pending_access_paused === mirror.business_access_paused) ||
     classifySharedAccess(mirror, observed).state === "mismatch"

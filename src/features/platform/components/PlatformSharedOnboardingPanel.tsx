@@ -227,7 +227,9 @@ export function PlatformSharedOnboardingPanel({
       if (error) throw error;
       setMessage("Transition métier confirmée par le serveur.");
     } catch {
-      setMessage("Transition non confirmée. Vérifiez l’état avant de reprendre.");
+      setMessage(
+        "Transition non confirmée. Vérifiez l’état avant de reprendre.",
+      );
     } finally {
       try {
         const state = await refresh();
@@ -301,7 +303,9 @@ export function PlatformSharedOnboardingPanel({
                   modifie pas le statut ni la facturation de l’abonnement.
                 </p>
                 {!inspection.accessEnabled && (
-                  <p role="status">Commande de pause désactivée côté serveur.</p>
+                  <p role="status">
+                    Commande de pause désactivée côté serveur.
+                  </p>
                 )}
                 {inspection.pauseBlockers !== null &&
                   inspection.pauseBlockers > 0 && (

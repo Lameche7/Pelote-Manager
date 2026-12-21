@@ -31,6 +31,40 @@ create table if not exists pilotoki_private.shared_club_onboardings (
 alter table pilotoki_private.shared_club_onboardings enable row level security;
 revoke all on pilotoki_private.shared_club_onboardings from public, anon, authenticated;
 
+-- Legacy profiles may still have 11 keys. For a shared club, however,
+-- deleting the profile or its volunteer choice must never restore legacy
+-- defaults. Keep the explicit selection, even when all modules are false.
+create or replace function pilotoki_private.guard_shared_module_profile()
+returns trigger language plpgsql security definer set search_path=''
+as $profile$
+begin
+  if tg_op in ('UPDATE','DELETE') then
+    if exists(select 1 from pilotoki_private.shared_club_onboardings
+      where club_id=old.club_id) then
+      if tg_op='DELETE' then
+        raise exception 'Shared club module profile cannot be deleted' using errcode='23514';
+      end if;
+      if new.club_id is distinct from old.club_id then
+        raise exception 'Shared club module profile cannot be moved' using errcode='23514';
+      end if;
+    end if;
+  end if;
+  if tg_op='DELETE' then return old; end if;
+  if exists(select 1 from pilotoki_private.shared_club_onboardings
+    where club_id=new.club_id)
+    and (jsonb_typeof(new.modules->'volunteers') is distinct from 'boolean') then
+    raise exception 'Explicit volunteers module required for shared club' using errcode='23514';
+  end if;
+  return new;
+end
+$profile$;
+revoke all on function pilotoki_private.guard_shared_module_profile()
+  from public,anon,authenticated,service_role;
+drop trigger if exists guard_shared_module_profile on pilotoki_private.club_module_profiles;
+create trigger guard_shared_module_profile before insert or update or delete
+on pilotoki_private.club_module_profiles for each row
+execute function pilotoki_private.guard_shared_module_profile();
+
 -- Read-only current readiness. The historical first_admin_id alone is not
 -- evidence of a current grant. This RPC cannot assign or restore a role.
 create or replace function public.business_get_shared_onboarding_readiness(
@@ -265,7 +299,14 @@ begin
 
   -- Only a confirmed existing Auth identity matching the approved application
   -- may become the first local administrator. Never set global profiles.role.
-  select p.id into admin_id
+  -- A normalized match must be unambiguous (including case/space variants).
+  if (select count(*) from auth.users u join public.profiles p on p.id=u.id
+      where lower(btrim(u.email))=lower(btrim(request_row.contact_email))
+        and lower(btrim(p.email))=lower(btrim(request_row.contact_email))
+        and u.email_confirmed_at is not null)<>1 then
+    return jsonb_build_object('clubId',new_club_id,'firstAdminReady',false);
+  end if;
+  select p.id into strict admin_id
     from auth.users u join public.profiles p on p.id = u.id
     where lower(btrim(u.email)) = lower(btrim(request_row.contact_email))
       and lower(btrim(p.email)) = lower(btrim(request_row.contact_email))

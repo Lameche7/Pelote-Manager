@@ -109,3 +109,33 @@ begin
     or (select count(*) from public.club_memberships where club_id='00000000-0000-0000-0000-000000000001')<>1 then
     raise exception 'Existing club modified'; end if;
 end $$;
+
+-- Shared profiles retain all explicit module choices, unlike legacy rows.
+begin;
+do $profile$
+declare
+ cid uuid:=(select id from public.clubs where slug='new-club');
+ legacy uuid:='00000000-0000-0000-0000-000000000001';
+ p jsonb:=(select modules from pilotoki_private.club_module_profiles where club_id=cid);
+begin
+ begin
+   update pilotoki_private.club_module_profiles set modules=modules-'volunteers' where club_id=cid;
+   raise exception 'Shared profile lost explicit volunteer choice';
+ exception when check_violation then null; end;
+ begin
+   delete from pilotoki_private.club_module_profiles where club_id=cid;
+   raise exception 'Shared profile deleted';
+ exception when check_violation then null; end;
+ begin
+   update pilotoki_private.club_module_profiles set club_id=legacy where club_id=cid;
+   raise exception 'Shared profile moved';
+ exception when check_violation then null; end;
+ update pilotoki_private.club_module_profiles set modules=p||'{"volunteers":true}' where club_id=cid;
+ if (select modules->'volunteers' from pilotoki_private.club_module_profiles where club_id=cid)<>'true'::jsonb then
+   raise exception 'Explicit change refused';
+ end if;
+ insert into pilotoki_private.club_module_profiles(club_id,modules) values(legacy,p-'volunteers');
+ delete from pilotoki_private.club_module_profiles where club_id=legacy;
+end
+$profile$;
+rollback;

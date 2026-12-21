@@ -203,7 +203,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
         }
       }
       if (payload.action === "setAccess") {
-        if (!accessCommand || !matchesSharedAccessCommand(payload, accessCommand))
+        if (
+          !accessCommand ||
+          !matchesSharedAccessCommand(payload, accessCommand)
+        )
           return reply(request, 409, {
             error: "État modifié ou prérequis non satisfaits. Actualisez.",
           });
