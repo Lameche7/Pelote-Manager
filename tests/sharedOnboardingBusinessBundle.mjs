@@ -69,7 +69,9 @@ assert.throws(
   (error) => String(error.stderr).includes("Onboarding prerequisite:"),
 );
 assert.equal(
-  psql("select to_regclass('pilotoki_private.shared_club_onboardings') is null"),
+  psql(
+    "select to_regclass('pilotoki_private.shared_club_onboardings') is null",
+  ),
   "t",
 );
 // Substitute ONLY the host-specific preflight in memory. All source
@@ -95,4 +97,6 @@ psql(
     "utf8",
   ),
 );
-console.log("PASS: consolidated business DDL, reduced schema, first login and pause");
+console.log(
+  "PASS: consolidated business DDL, reduced schema, first login and pause",
+);
