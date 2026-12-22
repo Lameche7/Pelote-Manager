@@ -148,3 +148,9 @@ Un administrateur autorisé peut déverrouiller un planning généré : les plac
 - Le workspace opérationnel propose l'union des créneaux existants admissibles, et le moteur applique la borne de chaque match. Au-delà de la date globale, seuls les créneaux ordinaires réellement générés et les disponibilités déclarées sont utilisables ; les créneaux spéciaux des finales sont exclus.
 - La sauvegarde et les déplacements vérifient la borne côté serveur. Les phases finales d'une série prolongée ne peuvent commencer avant le lendemain de sa date limite ; les terrain occupés par les poules ne peuvent être attribués aux finales. Les autres règles de programmation sont conservées.
 - La modification des dates est réservée à l'administrateur autorisé avant publication. Si elle rend un planning officiel invalide, déverrouiller explicitement avant de modifier. Aucun réarrangement automatique ni notification lors de la modification. Le laboratoire reste inchangé.
+
+### 2026-12-22 – Repos de 24 h par joueur dans le moteur opérationnel
+
+- Les créneaux de poules exigent 24 heures complètes entre la fin et le début des rencontres d'un même joueur, même inscrit dans plusieurs équipes ou tournois du club. Tous les contrôles d'identité existants demeurent ; le nom/prénom normalisé constitue également une correspondance prudente quand le contact diffère.
+- Le workspace inclut les engagements déjà programmés dans les autres tournois ; le calcul, les échanges et les déplacements manuels excluent les créneaux incompatibles. Les intervalles absolus tiennent compte du changement d'heure.
+- Les écritures de placement sont sérialisées au niveau du club et contrôlées dans l'état final de la transaction ; la publication refuse un planning préexistant qui ne respecterait pas la règle. Les phases finales sont concernées lorsqu'elles entrent en conflit avec une rencontre de poules.

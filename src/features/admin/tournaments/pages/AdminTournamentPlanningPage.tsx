@@ -400,6 +400,10 @@ export function AdminTournamentPlanningPage({
         ].sort()[0]
       : workspace.tournament.endsOn
     : "";
+  const currentConstraints = useMemo(
+    () => (workspace ? operationalConstraints([workspace]) : null),
+    [workspace],
+  );
   const compatibleSlots = (match: PlanningMatch): PlanningSlot[] => {
     if (!workspace) return [];
     const teamA = availabilityByTeam.get(match.teamAId) ?? new Set<string>();
@@ -410,6 +414,9 @@ export function AdminTournamentPlanningPage({
         const deadline = effectivePoolEnd(workspace, match.seriesId);
         return (
           (!deadline || slot.date <= deadline) &&
+          !!currentConstraints?.allowedSlotIdsByMatch
+            .get(match.id)
+            ?.has(slot.id) &&
           teamA.has(key) &&
           teamB.has(key)
         );
@@ -1307,7 +1314,8 @@ export function AdminTournamentPlanningPage({
           <p className="admin-page__lead">
             Générez le planning puis travaillez-le comme un vrai calendrier.
             Cliquez sur un match pour le déplacer ; les conflits et les
-            disponibilités restent contrôlés par le Planning Engine.
+            disponibilités et les 24 h de repos par joueur restent contrôlés par
+            le moteur.
           </p>
         </div>
       </header>

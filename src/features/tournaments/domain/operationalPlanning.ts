@@ -1,5 +1,6 @@
 import {
   validatePlanning,
+  planningSlotRange,
   type PlanningAssignment,
   type PlanningSlot,
 } from "./planningEngine.js";
@@ -8,8 +9,19 @@ import type {
   TeamPlanningAvailability,
 } from "./planningEngine.js";
 
+export const OPERATIONAL_PLAYER_REST_MINUTES = 24 * 60;
+
+export type OperationalPlayerCommitment = {
+  tournamentId: string;
+  matchId: string;
+  playerKeys: string[];
+  startMinute: number;
+  endMinute: number;
+};
+
 type TournamentPlanningWorkspace = {
-  tournament: { minimumRestMinutes: number; poolEndsOn?: string };
+  tournament: { id?: string; minimumRestMinutes: number; poolEndsOn?: string };
+  externalCommitments?: OperationalPlayerCommitment[];
   series?: Array<{ id: string; poolEndsOnOverride?: string | null }>;
   matches: PlanningMatch[];
   slots: PlanningSlot[];
@@ -41,33 +53,69 @@ export function operationalConstraints(
   const slots = new Map<string, PlanningSlot>();
   const allowedSlotIdsByMatch = new Map<string, Set<string>>();
   const playerIdsByTeam = new Map<string, readonly string[]>();
+  const included = new Set(
+    workspaces.map((workspace) => workspace.tournament.id).filter(Boolean),
+  );
+  const blockers = new Map<string, OperationalPlayerCommitment>();
   for (const workspace of workspaces) {
-    const allowedByDeadline = new Map<string | undefined, Set<string>>();
-    for (const slot of workspace.slots) slots.set(slot.id, slot);
-    for (const match of workspace.matches) {
-      const deadline = effectivePoolEnd(workspace, match.seriesId);
-      let allowed = allowedByDeadline.get(deadline);
-      if (!allowed) {
-        allowed = new Set(
-          workspace.slots
-            .filter((slot) => !deadline || slot.date <= deadline)
-            .map((slot) => slot.id),
-        );
-        allowedByDeadline.set(deadline, allowed);
-      }
-      allowedSlotIdsByMatch.set(match.id, allowed);
+    for (const commitment of workspace.externalCommitments ?? []) {
+      if (!included.has(commitment.tournamentId))
+        blockers.set(commitment.matchId, commitment);
     }
     for (const [teamId, keys] of workspace.playerIdsByTeam)
       playerIdsByTeam.set(teamId, keys);
+  }
+  const byPlayer = new Map<string, OperationalPlayerCommitment[]>();
+  for (const commitment of blockers.values()) {
+    for (const key of commitment.playerKeys) {
+      const current = byPlayer.get(key) ?? [];
+      current.push(commitment);
+      byPlayer.set(key, current);
+    }
+  }
+  const minimumRestMinutes = Math.max(
+    OPERATIONAL_PLAYER_REST_MINUTES,
+    ...workspaces.map((workspace) => workspace.tournament.minimumRestMinutes),
+  );
+  for (const workspace of workspaces) {
+    const allowedByDeadline = new Map<string | undefined, PlanningSlot[]>();
+    for (const slot of workspace.slots) slots.set(slot.id, slot);
+    for (const match of workspace.matches) {
+      const deadline = effectivePoolEnd(workspace, match.seriesId);
+      let candidates = allowedByDeadline.get(deadline);
+      if (!candidates) {
+        candidates = workspace.slots.filter(
+          (slot) => !deadline || slot.date <= deadline,
+        );
+        allowedByDeadline.set(deadline, candidates);
+      }
+      const commitments = new Set(
+        [
+          ...(playerIdsByTeam.get(match.teamAId) ?? []),
+          ...(playerIdsByTeam.get(match.teamBId) ?? []),
+        ].flatMap((key) => byPlayer.get(key) ?? []),
+      );
+      const allowed = new Set(
+        candidates
+          .filter((slot) => {
+            if (!commitments.size) return true;
+            const range = planningSlotRange(slot);
+            return [...commitments].every(
+              (other) =>
+                range.start >= other.endMinute + minimumRestMinutes ||
+                other.startMinute >= range.end + minimumRestMinutes,
+            );
+          })
+          .map((slot) => slot.id),
+      );
+      allowedSlotIdsByMatch.set(match.id, allowed);
+    }
   }
   return {
     matches: workspaces.flatMap((workspace) => workspace.matches),
     slots: [...slots.values()],
     availability: workspaces.flatMap((workspace) => workspace.availability),
-    minimumRestMinutes: Math.max(
-      0,
-      ...workspaces.map((workspace) => workspace.tournament.minimumRestMinutes),
-    ),
+    minimumRestMinutes,
     allowedSlotIdsByMatch,
     playerIdsByTeam,
   };

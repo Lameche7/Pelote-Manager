@@ -21,6 +21,8 @@ export type PlanningSlot = {
   date: string;
   startsAt: string;
   endsAt: string;
+  absoluteStartMinute?: number;
+  absoluteEndMinute?: number;
 };
 
 export type TeamPlanningAvailability = {
@@ -117,7 +119,12 @@ const dateOrdinal = (date: string) => {
 export const planningWeekKey = (date: string) =>
   Math.floor((dateOrdinal(date) + 3) / 7);
 
-const slotRange = (slot: PlanningSlot) => {
+export const planningSlotRange = (slot: PlanningSlot) => {
+  if (
+    typeof slot.absoluteStartMinute === "number" &&
+    typeof slot.absoluteEndMinute === "number"
+  )
+    return { start: slot.absoluteStartMinute, end: slot.absoluteEndMinute };
   const day = dateOrdinal(slot.date) * 1_440;
   return {
     start: day + timeToMinutes(slot.startsAt),
@@ -190,7 +197,7 @@ const hasSufficientRest = (
   minimumRestMinutes: number,
   playerIdsByTeam?: ReadonlyMap<string, readonly string[]>,
 ) => {
-  const candidate = slotRange(slot);
+  const candidate = planningSlotRange(slot);
   const teams = new Set(matchTeams(match));
   const players = new Set(
     matchTeams(match).flatMap((teamId) => playerIdsByTeam?.get(teamId) ?? []),
@@ -200,7 +207,7 @@ const hasSufficientRest = (
     const otherMatch = matchById.get(assignment.matchId);
     const otherSlot = slotById.get(assignment.slotId);
     if (!otherMatch || !otherSlot) continue;
-    const other = slotRange(otherSlot);
+    const other = planningSlotRange(otherSlot);
     if (
       slot.resourceId === otherSlot.resourceId &&
       candidate.start < other.end &&

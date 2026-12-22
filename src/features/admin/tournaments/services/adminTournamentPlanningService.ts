@@ -8,6 +8,8 @@ import type {
   TeamPlanningAvailability,
 } from "@/features/tournaments/domain/planningEngine";
 
+import type { OperationalPlayerCommitment } from "@/features/tournaments/domain/operationalPlanning";
+
 type Row = Record<string, unknown>;
 
 const rows = (value: unknown): Row[] =>
@@ -48,6 +50,7 @@ export type TournamentPlanningWorkspace = {
   }>;
   teams: TournamentPlanningTeam[];
   playerIdsByTeam: ReadonlyMap<string, readonly string[]>;
+  externalCommitments?: OperationalPlayerCommitment[];
   slots: PlanningSlot[];
   availability: TeamPlanningAvailability[];
   matches: PlanningMatch[];
@@ -85,6 +88,8 @@ const knownErrors: Record<string, string> = {
     "Une partie dépasse la fin de poules de sa série.",
   "Tournament planning slot is invalid":
     "Un créneau du planning n’appartient pas à la phase de poules.",
+  "Tournament player needs 24 hours of rest":
+    "Un joueur doit disposer de 24 heures de repos entre ses parties, y compris dans les autres tournois du club. Actualisez le planning.",
   "Tournament planning violates team availability":
     "Au moins une rencontre est placée hors des disponibilités communes des deux équipes.",
   "Tournament planning contains a conflict":
@@ -139,6 +144,19 @@ export const mapPlanningWorkspace = (
   }
   return {
     playerIdsByTeam,
+    externalCommitments: rows(root.external_player_commitments).map(
+      (commitment) => ({
+        tournamentId: String(commitment.tournament_id),
+        matchId: String(commitment.match_id),
+        playerKeys: Array.isArray(commitment.keys)
+          ? commitment.keys.filter(
+              (key): key is string => typeof key === "string",
+            )
+          : [],
+        startMinute: Number(commitment.start_minute),
+        endMinute: Number(commitment.end_minute),
+      }),
+    ),
     tournament: {
       id: String(tournament.id ?? ""),
       name: String(tournament.name ?? ""),
@@ -183,6 +201,12 @@ export const mapPlanningWorkspace = (
       date: String(slot.date),
       startsAt: String(slot.starts_at),
       endsAt: String(slot.ends_at),
+      ...(slot.absolute_start_minute != null && slot.absolute_end_minute != null
+        ? {
+            absoluteStartMinute: Number(slot.absolute_start_minute),
+            absoluteEndMinute: Number(slot.absolute_end_minute),
+          }
+        : {}),
     })),
     availability: rows(root.availability).map((team) => ({
       teamId: String(team.team_id),
