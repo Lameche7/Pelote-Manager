@@ -656,3 +656,27 @@ test("le moteur avance conserve un planning complet respectant le rythme et les 
     1,
   );
 });
+
+test("le planning enregistré se déverrouille après confirmation sans ouvrir les poules", async () => {
+  const page = await readFile(
+    new URL(
+      "../src/features/admin/tournaments/pages/AdminTournamentPlanningPage.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const migration = await readFile(
+    new URL(
+      "../supabase/migrations/20261222132115_admin_unlock_tournament_planning.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(page, /Déverrouiller le planning/);
+  assert.match(page, /window\.confirm/);
+  assert.match(page, /adminTournamentPlanningService\.unlock/);
+  assert.match(migration, /status = 'pools_validated'/);
+  assert.match(migration, /previous_planning/);
+  assert.doesNotMatch(migration, /delete from public\.tournament_pools\b/i);
+  assert.doesNotMatch(migration, /delete from public\.tournament_matches\b/i);
+});

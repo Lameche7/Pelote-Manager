@@ -60,6 +60,12 @@ const knownErrors: Record<string, string> = {
     "Le planning devient disponible lorsque les poules sont validées.",
   "Tournament planning is not editable at this stage":
     "Le planning ne peut plus être modifié à cette étape.",
+  "Tournament planning cannot be unlocked at this stage":
+    "Seul un planning enregistré et non publié peut être déverrouillé.",
+  "Tournament planning has published or played matches":
+    "Ce planning contient des parties publiées, jouées ou déjà notifiées. Il ne peut pas être déverrouillé.",
+  "Tournament planning changed before unlock":
+    "Le planning a changé depuis son chargement. Actualisez avant de le déverrouiller.",
   "Tournament pools are incomplete":
     "Les poules doivent être complètes avant de préparer les parties.",
   "Tournament planning payload is invalid":
@@ -261,6 +267,26 @@ export const adminTournamentPlanningService = {
       },
     );
     if (error) fail(error, "Impossible d’enregistrer le planning du tournoi.");
+  },
+
+  async unlock(
+    tournamentId: string,
+    expectedPlanning: PlanningAssignment[],
+    clubId?: string,
+  ): Promise<number> {
+    const { data, error } = await supabase.rpc(
+      "admin_unlock_tournament_planning",
+      {
+        target_tournament_id: tournamentId,
+        expected_planning: expectedPlanning.map(({ matchId, slotId }) => ({
+          match_id: matchId,
+          slot_id: slotId,
+        })),
+        ...(clubId ? { target_club_id: clubId } : {}),
+      },
+    );
+    if (error) fail(error, "Impossible de déverrouiller le planning.");
+    return Number(data ?? 0);
   },
 
   async saveSeriesColors(

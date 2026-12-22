@@ -18,6 +18,7 @@ import {
   ListChecks,
   WandSparkles,
   Save,
+  LockOpen,
 } from "lucide-react";
 import {
   adminTournamentPlanningService,
@@ -225,8 +226,13 @@ export function AdminTournamentPlanningPage({
       return false;
     }
   };
-  const hydrate = (loaded: TournamentPlanningWorkspace) => {
-    const restored = readDraft(loaded);
+  const hydrate = (
+    loaded: TournamentPlanningWorkspace,
+    restoreLocalDraft = true,
+  ) => {
+    const restored = restoreLocalDraft
+      ? readDraft(loaded)
+      : { assignments: loaded.planning, stale: false };
     setWorkspace(loaded);
     setAssignments(restored.assignments);
     setSavedAssignments(loaded.planning);
@@ -1023,6 +1029,60 @@ export function AdminTournamentPlanningPage({
     }
   };
 
+  const unlockPlanning = async () => {
+    if (
+      !workspace ||
+      workspace.tournament.status !== "planning_generated" ||
+      saving ||
+      optimizing ||
+      savingColors ||
+      printing
+    )
+      return;
+    if (
+      !window.confirm(
+        `Déverrouiller « ${workspace.tournament.name} » ? Les ${savedAssignments.length} placements enregistrés et les modifications locales seront retirés. Les poules validées, les équipes et leurs disponibilités sont conservées. Vous devrez générer et enregistrer un nouveau planning avant publication.`,
+      )
+    )
+      return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const removed = await adminTournamentPlanningService.unlock(
+        workspace.tournament.id,
+        savedAssignments,
+        scopedClubId,
+      );
+      const unlocked: TournamentPlanningWorkspace = {
+        ...workspace,
+        tournament: { ...workspace.tournament, status: "pools_validated" },
+        planning: [],
+      };
+      // Drop the obsolete draft, not the other tournaments' drafts.
+      writeDraft(unlocked, []);
+      hydrate(unlocked, false);
+      setTournaments((items) =>
+        items.map((item) =>
+          item.id === unlocked.tournament.id
+            ? { ...item, status: "pools_validated" }
+            : item,
+        ),
+      );
+      setMessage(
+        `Planning déverrouillé : ${removed} placement(s) retiré(s), poules conservées. Vous pouvez maintenant modifier les équipes et leurs disponibilités.`,
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Impossible de déverrouiller le planning.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const saveColors = async () => {
     if (!workspace || !colorsDirty) return;
     setSavingColors(true);
@@ -1211,6 +1271,18 @@ export function AdminTournamentPlanningPage({
                 ? "Optimiser le planning"
                 : "Générer le planning"}
           </button>
+          {workspace?.tournament.status === "planning_generated" && (
+            <button
+              type="button"
+              disabled={
+                globalView || saving || optimizing || savingColors || printing
+              }
+              onClick={() => void unlockPlanning()}
+            >
+              <LockOpen aria-hidden="true" />
+              Déverrouiller le planning
+            </button>
+          )}
           {workspace?.tournament.status === "pools_validated" &&
             !workspace.planning.length &&
             tournaments.filter((item) => item.status === "pools_validated")
@@ -1272,6 +1344,12 @@ export function AdminTournamentPlanningPage({
           </button>
         </div>
         <div className="planning-shortcuts">
+          <Link
+            to={routeWithClub(ROUTES.adminTournamentTeams)}
+            onClick={confirmNavigation}
+          >
+            Équipes
+          </Link>
           <Link
             to={routeWithClub(ROUTES.adminTournamentPools)}
             onClick={confirmNavigation}
