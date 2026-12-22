@@ -143,9 +143,14 @@ Deno.serve(async (request) => {
     const diagnostic = session.metadata?.pilotoki_diagnostic === "1";
     if (diagnostic && event.livemode !== false)
       return json({ error: "Wrong diagnostic mode" }, 400);
-    const endpoint = diagnostic
-      ? "record_tournament_stripe_diagnostic"
-      : "record_tournament_stripe_event";
+    const licence = session.metadata?.pilotoki_licence === "1";
+    if (licence && (diagnostic || event.livemode !== true))
+      return json({ error: "Wrong licence mode" }, 400);
+    const endpoint = licence
+      ? "record_licence_stripe_event"
+      : diagnostic
+        ? "record_tournament_stripe_diagnostic"
+        : "record_tournament_stripe_event";
     const { error } = await admin.rpc(endpoint, {
       event_id: event.id,
       account_id: event.account,

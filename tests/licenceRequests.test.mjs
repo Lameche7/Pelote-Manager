@@ -96,7 +96,7 @@ test("réutilise HelloAsso pour les licences quand le mode officiel est actif", 
   assert.match(checkout, /licencePaymentMode !== "helloasso"/);
   assert.match(checkout, /\/mon-espace\/licence/);
   assert.match(checkout, /licence_request_id/);
-  assert.match(service, /mode === "test"/);
+  assert.match(service, /mode === "stripe"/);
 });
 
 test("affiche le vrai message renvoyé par la fonction HelloAsso", () => {
@@ -115,17 +115,12 @@ test("détaille les refus OAuth HelloAsso sans exposer les identifiants", () => 
   assert.match(helloAssoShared, /await response\.text\(\)/);
 });
 
-test("simule le paiement des licences sans appeler HelloAsso en mode test", () => {
-  assert.match(service, /simulate_licence_payment/);
-  assert.match(playerPage, /Simuler le paiement \(mode test\)/);
-  assert.match(playerPage, /MODE TEST — Aucun paiement réel ne sera effectué/);
-  assert.match(
-    licencePaymentModeMigration,
-    /payment\.payment_context = 'licence'/,
-  );
-  assert.match(licencePaymentModeMigration, /request\.profile_id = actor_id/);
-  assert.match(licencePaymentModeMigration, /campaign\.payment_mode = 'test'/);
-  assert.match(licencePaymentModeMigration, /ready_for_review/);
+test("ne propose plus de paiement fictif pour les licences", () => {
+  assert.doesNotMatch(service, /simulate_licence_payment/);
+  assert.doesNotMatch(playerPage, /Simuler le paiement/);
+  assert.doesNotMatch(adminPage, /<option value="test">/);
+  assert.match(adminPage, /paymentMethods.includes\("stripe"\)/);
+  assert.match(playerPage, /Payer par carte avec Stripe/);
 });
 
 test("dépose automatiquement le fichier et vérifie son rattachement avant confirmation", () => {

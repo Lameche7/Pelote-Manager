@@ -197,6 +197,7 @@ export function AdminLicencesPage({
     setCampaignOpen(campaign?.isOpen ?? false);
   }, [campaign?.isOpen, campaign?.updatedAt, seasonId]);
 
+  const paymentMethods = settings?.paymentMethods ?? [];
   const templateRequired = campaignOpen && !campaign?.applicationFormPath;
   const seasonRequests = requests.filter(
     (request) => request.seasonId === requestsSeasonId,
@@ -365,8 +366,11 @@ export function AdminLicencesPage({
     const firstPrice = Math.round(Number(form.get("firstPrice") || 0) * 100);
     const opensAt = String(form.get("opensAt") || "");
     const closesAt = String(form.get("closesAt") || "");
-    const paymentMode =
-      form.get("paymentMode") === "helloasso" ? "helloasso" : "test";
+    const paymentMode = form.get("paymentMode");
+    if (paymentMode !== "helloasso" && paymentMode !== "stripe") {
+      setError("Configurez un moyen de paiement pour le club.");
+      return;
+    }
     const template = (
       event.currentTarget.elements.namedItem("template") as HTMLInputElement
     ).files?.[0];
@@ -803,17 +807,42 @@ export function AdminLicencesPage({
               Paiement de la licence
               <select
                 name="paymentMode"
-                defaultValue={campaign?.paymentMode ?? "test"}
+                defaultValue={
+                  campaign?.paymentMode !== "test" && campaign?.paymentMode
+                    ? campaign.paymentMode
+                    : (paymentMethods[0] ?? "")
+                }
+                required
                 key={`payment-${seasonId}-${campaign?.updatedAt ?? "new"}`}
               >
-                <option value="test">Mode test · simulation</option>
-                <option value="helloasso">
-                  HelloAsso officiel · paiement réel
+                <option value="" disabled>
+                  Choisir un moyen de paiement
                 </option>
+                {paymentMethods.includes("helloasso") && (
+                  <option value="helloasso">
+                    HelloAsso officiel · paiement réel
+                  </option>
+                )}
+                {paymentMethods.includes("stripe") && (
+                  <option value="stripe">Stripe · paiement par carte</option>
+                )}
+                {campaign?.paymentMode &&
+                  campaign.paymentMode !== "test" &&
+                  !paymentMethods.includes(campaign.paymentMode) && (
+                    <option value={campaign.paymentMode}>
+                      {campaign.paymentMode === "stripe"
+                        ? "Stripe"
+                        : "HelloAsso"}{" "}
+                      · indisponible
+                    </option>
+                  )}
               </select>
               <small>
                 Ce réglage concerne uniquement les licences, pas les
-                réservations.
+                réservations. Seuls les prestataires configurés pour le club
+                sont proposés.
+                {paymentMethods.length === 0 &&
+                  " Configurez un prestataire dans les paramètres de paiement."}
               </small>
             </label>
             <label>
