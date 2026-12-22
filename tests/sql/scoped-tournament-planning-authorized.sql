@@ -176,6 +176,11 @@ begin
     (select team_a_id from public.tournament_matches where id=(p1->'planning'->0->>'match_id')::uuid),
     (select team_a_id from public.tournament_matches where id=(p2->'planning'->0->>'match_id')::uuid)
   );
+  w:=public.admin_get_tournament_planning_workspace_for_club(c,t2);
+  if not exists (
+    select 1 from jsonb_array_elements(w->'player_identities') identity
+    where identity->'keys' ? ('external:'||shared_identity::text)
+  ) then raise exception 'Operational workspace is missing the shared player identity'; end if;
   begin
     perform public.admin_save_tournament_planning_for_club(c,t2,p2);
     raise exception 'Overlapping shared player accepted' using errcode='XX000';

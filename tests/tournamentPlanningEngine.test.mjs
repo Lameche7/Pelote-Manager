@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   buildRoundRobinMatches,
   generatePlanningProposal,
+  generateAdvancedPlanningProposal,
   hasDuplicateMatchPairs,
   createPlanningEditCheck,
   planningWeekKey,
@@ -183,7 +184,8 @@ test("l atelier admin genere, controle et enregistre le planning", async () => {
     "utf8",
   );
 
-  assert.match(page, /generatePlanningProposal/);
+  assert.match(page, /operationalPlanning\.worker/);
+  assert.match(page, /Enregistrer le brouillon/);
   assert.match(page, /validatePlanning/);
   assert.match(page, /Générer le planning/);
   assert.match(page, /Enregistrer le planning/);
@@ -618,5 +620,39 @@ test("la priorité hebdomadaire stricte corrige un planning complet mais déséq
   assert.equal(
     validatePlanning({ ...options, assignments: next.assignments }).valid,
     true,
+  );
+});
+
+test("le moteur avance conserve un planning complet respectant le rythme et les horaires", () => {
+  const match = {
+    id: "m",
+    teamAId: "a",
+    teamBId: "b",
+    poolId: "p",
+    seriesId: "s",
+    displayOrder: 0,
+  };
+  const slots = [
+    makeSlot("a", "2026-09-01", "18:00", "19:00"),
+    makeSlot("b", "2026-09-02", "18:00", "19:00"),
+  ];
+  const incumbent = [{ matchId: "m", slotId: "b" }];
+  const options = {
+    matches: [match],
+    slots,
+    availability: availabilityFor(["a", "b"], slots),
+    incumbent,
+    iterations: 1,
+  };
+  assert.deepEqual(
+    generateAdvancedPlanningProposal(options).assignments,
+    incumbent,
+  );
+  assert.equal(
+    generateAdvancedPlanningProposal({
+      ...options,
+      incumbent: [{ matchId: "m", slotId: "invalid" }],
+    }).assignments.length,
+    1,
   );
 });
