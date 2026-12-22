@@ -395,34 +395,51 @@ export const licenceService = {
   },
 
   getTemplateUrl: (path: string) => signedUrl(path, 600),
-  getDocumentUrl: (path: string) => signedUrl(path, 300),
+  getDocumentUrl: (path: string, scopedClubId?: string) =>
+    signedUrl(path, scopedClubId ? 60 : 300),
 
-  getAdminSettings: async () =>
-    value<AdminLicenceSettings>(await rpc("admin_get_licence_settings")),
+  getAdminSettings: async (scopedClubId?: string) =>
+    value<AdminLicenceSettings>(
+      scopedClubId
+        ? await rpc("platform_admin_get_licence_settings", {
+            target_club_id: scopedClubId,
+          })
+        : await rpc("admin_get_licence_settings"),
+    ),
 
-  saveCampaign: async (input: {
-    seasonId: string;
-    isOpen: boolean;
-    renewalPriceCents: number;
-    firstApplicationPriceCents: number;
-    opensAt: string | null;
-    closesAt: string | null;
-    applicationFormPath: string | null;
-    instructions: string | null;
-    paymentMode: LicencePaymentMode;
-  }) =>
+  saveCampaign: async (
+    input: {
+      seasonId: string;
+      isOpen: boolean;
+      renewalPriceCents: number;
+      firstApplicationPriceCents: number;
+      opensAt: string | null;
+      closesAt: string | null;
+      applicationFormPath: string | null;
+      instructions: string | null;
+      paymentMode: LicencePaymentMode;
+    },
+    scopedClubId?: string,
+  ) =>
     value<string>(
-      await rpc("admin_save_licence_campaign", {
-        target_season_id: input.seasonId,
-        target_is_open: input.isOpen,
-        target_renewal_price_cents: input.renewalPriceCents,
-        target_first_application_price_cents: input.firstApplicationPriceCents,
-        target_opens_at: input.opensAt,
-        target_closes_at: input.closesAt,
-        target_application_form_path: input.applicationFormPath,
-        target_instructions: input.instructions,
-        target_payment_mode: input.paymentMode,
-      }),
+      await rpc(
+        scopedClubId
+          ? "platform_admin_save_licence_campaign"
+          : "admin_save_licence_campaign",
+        {
+          ...(scopedClubId ? { target_club_id: scopedClubId } : {}),
+          target_season_id: input.seasonId,
+          target_is_open: input.isOpen,
+          target_renewal_price_cents: input.renewalPriceCents,
+          target_first_application_price_cents:
+            input.firstApplicationPriceCents,
+          target_opens_at: input.opensAt,
+          target_closes_at: input.closesAt,
+          target_application_form_path: input.applicationFormPath,
+          target_instructions: input.instructions,
+          target_payment_mode: input.paymentMode,
+        },
+      ),
     ),
 
   uploadTemplate: async (clubId: string, seasonId: string, file: File) => {
@@ -437,17 +454,35 @@ export const licenceService = {
     return path;
   },
 
-  getAdminCampaignSummary: async (clubId: string) =>
-    value<AdminLicenceCampaignSummary[]>(
-      await rpc("admin_get_licence_campaign_summary", {
-        target_club_id: clubId,
-      }),
+  getAdminCampaignSummary: async (clubId: string, scopedClubId?: string) => {
+    if (scopedClubId && scopedClubId !== clubId)
+      throw new Error("Club incorrect.");
+    return value<AdminLicenceCampaignSummary[]>(
+      await rpc(
+        scopedClubId
+          ? "platform_admin_get_licence_campaign_summary"
+          : "admin_get_licence_campaign_summary",
+        {
+          target_club_id: clubId,
+        },
+      ),
+    );
+  },
+
+  listAdminRequests: async (scopedClubId?: string) =>
+    value<AdminLicenceRequest[]>(
+      scopedClubId
+        ? await rpc("platform_admin_list_licence_requests", {
+            target_club_id: scopedClubId,
+          })
+        : await rpc("admin_list_licence_requests"),
     ),
 
-  listAdminRequests: async () =>
-    value<AdminLicenceRequest[]>(await rpc("admin_list_licence_requests")),
-
-  uploadAdminDocument: async (request: AdminLicenceRequest, file: File) => {
+  uploadAdminDocument: async (
+    request: AdminLicenceRequest,
+    file: File,
+    scopedClubId?: string,
+  ) => {
     if (
       !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(
         file.type,
@@ -460,12 +495,18 @@ export const licenceService = {
       .from("licence-documents")
       .upload(path, file, { upsert: false, contentType: file.type });
     if (error) throw new Error(error.message);
-    const result = await rpc("admin_attach_licence_document", {
-      target_request_id: request.id,
-      target_path: path,
-      original_name: file.name,
-      mime_type: file.type,
-    });
+    const result = await rpc(
+      scopedClubId
+        ? "platform_admin_attach_licence_document"
+        : "admin_attach_licence_document",
+      {
+        ...(scopedClubId ? { target_club_id: scopedClubId } : {}),
+        target_request_id: request.id,
+        target_path: path,
+        original_name: file.name,
+        mime_type: file.type,
+      },
+    );
     if (result.error) throw new Error(result.error.message);
   },
 
@@ -474,13 +515,20 @@ export const licenceService = {
     action: "approve" | "reject" | "mark_licensed",
     reason?: string,
     licenceNumber?: string,
+    scopedClubId?: string,
   ) => {
-    const result = await rpc("admin_review_licence_request", {
-      target_request_id: requestId,
-      target_action: action,
-      target_reason: reason ?? null,
-      target_licence_number: licenceNumber ?? null,
-    });
+    const result = await rpc(
+      scopedClubId
+        ? "platform_admin_review_licence_request"
+        : "admin_review_licence_request",
+      {
+        ...(scopedClubId ? { target_club_id: scopedClubId } : {}),
+        target_request_id: requestId,
+        target_action: action,
+        target_reason: reason ?? null,
+        target_licence_number: licenceNumber ?? null,
+      },
+    );
     if (result.error) throw new Error(result.error.message);
   },
 };
