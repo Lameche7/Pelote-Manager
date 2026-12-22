@@ -49,3 +49,6 @@ do $fixture$ begin
   end if;
 end $fixture$;
 
+
+-- Align the ephemeral player projection with the deployed workspace schema.
+alter table public.tournament_team_players add column if not exists nickname text;
