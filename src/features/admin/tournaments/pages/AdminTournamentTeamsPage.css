@@ -600,3 +600,57 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.admin-tournament-teams__emails summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.admin-tournament-teams__email-content {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.admin-tournament-teams__email-content p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.admin-tournament-teams__email-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+}
+
+.admin-tournament-teams__email-options label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.admin-tournament-teams__email-options select,
+.admin-tournament-teams__email-content textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgb(107 114 128 / 28%);
+  border-radius: 0.65rem;
+  padding: 0.65rem 0.7rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+
+.admin-tournament-teams__email-content textarea {
+  resize: vertical;
+  font-size: 0.85rem;
+}
+
+.admin-tournament-teams__email-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
