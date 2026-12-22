@@ -1,0 +1,33 @@
+name: Licence payment providers
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/*licence*"
+      - "supabase/functions/create-licence-stripe-checkout/**"
+      - "supabase/functions/tournament-stripe-webhook/**"
+      - "src/features/licences/**"
+      - "tests/sql/licence-stripe-payments.sql"
+      - ".github/workflows/licence-stripe-payments.yml"
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester les prestataires et règlements fictifs isolés
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/licence-stripe-payments.sql

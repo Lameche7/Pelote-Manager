@@ -16,7 +16,6 @@ import { useAuth } from "@/shared/hooks/useAuth";
 import {
   licenceService,
   type LicenceClubOption,
-  type LicencePaymentMode,
   type LicencePortal,
   type LicenceRequestStatus,
 } from "../services/licenceService";
@@ -43,7 +42,6 @@ export function MyLicencePage() {
   const [portal, setPortal] = useState<LicencePortal | null>(null);
   const [clubOptions, setClubOptions] = useState<LicenceClubOption[]>([]);
   const [selectedClubId, setSelectedClubId] = useState("");
-  const [paymentMode, setPaymentMode] = useState<LicencePaymentMode>("test");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -75,13 +73,11 @@ export function MyLicencePage() {
 
       if (!selectedClub) {
         setPortal(null);
-        setPaymentMode("test");
         return;
       }
 
       const nextPortal = await licenceService.getMyPortal(selectedClub.clubId);
       setPortal(nextPortal);
-      setPaymentMode(nextPortal.campaign?.paymentMode ?? "test");
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -94,7 +90,9 @@ export function MyLicencePage() {
   };
 
   useEffect(() => {
-    void load();
+    void load(
+      new URLSearchParams(window.location.search).get("clubId") ?? undefined,
+    );
   }, []);
 
   const amount = useMemo(() => {
@@ -206,31 +204,6 @@ export function MyLicencePage() {
     }
   };
 
-  const simulatePayment = async (paymentId: string) => {
-    const accepted = window.confirm(
-      "MODE TEST — Aucun paiement réel ne sera effectué.\n\nOK : simuler un paiement accepté\nAnnuler : choisir un refus ou une annulation",
-    );
-
-    let outcome: "paid" | "failed" | "cancelled" = "paid";
-    if (!accepted) {
-      const refused = window.confirm(
-        "Simuler un paiement refusé ?\n\nOK : paiement refusé\nAnnuler : paiement abandonné",
-      );
-      outcome = refused ? "failed" : "cancelled";
-    }
-
-    await licenceService.simulatePayment(paymentId, outcome);
-
-    if (outcome === "paid") {
-      setMessage("Paiement simulé accepté. Le dossier a été mis à jour.");
-    } else if (outcome === "failed") {
-      setMessage("Paiement simulé refusé. Vous pouvez réessayer.");
-    } else {
-      setMessage("Paiement simulé annulé. Vous pouvez réessayer.");
-    }
-    await load(selectedClubId);
-  };
-
   const pay = async () => {
     if (
       !portal?.request ||
@@ -251,12 +224,8 @@ export function MyLicencePage() {
         setMessage("Paiement déjà reçu. Aucun nouveau règlement nécessaire.");
         return;
       }
-      if (prepared.mode === "test") {
-        await simulatePayment(prepared.paymentId);
-        return;
-      }
       if (!prepared.redirectUrl) {
-        throw new Error("Lien HelloAsso introuvable.");
+        throw new Error("Lien de paiement introuvable.");
       }
       window.location.assign(prepared.redirectUrl);
     } catch (caught) {
@@ -352,6 +321,11 @@ export function MyLicencePage() {
             <p>
               La campagne est configurée mais n’est pas ouverte actuellement.
             </p>
+          </article>
+        ) : !portal.request && portal.campaign.paymentAvailable === false ? (
+          <article className="my-licence__card">
+            <h2>Paiement temporairement indisponible</h2>
+            <p>Le club doit configurer le moyen de paiement de sa campagne.</p>
           </article>
         ) : !portal.request ? (
           portal.recommendedType === "renewal" ? (
@@ -564,14 +538,23 @@ export function MyLicencePage() {
                 {portal.request.payment?.status === "paid" ? (
                   <strong>✓ Paiement reçu</strong>
                 ) : portal.request.status === "approved" ||
-                  portal.request.status === "licensed" ? null : (
+                  portal.request.status === "licensed" ? null : portal.campaign
+                    .paymentAvailable === false ||
+                  portal.campaign.paymentMode === "test" ? (
+                  <p>Le paiement est indisponible. Contactez votre club.</p>
+                ) : portal.request.payment?.status === "authorized" ? (
+                  <p>
+                    Votre paiement est en cours de vérification. Actualisez
+                    cette page.
+                  </p>
+                ) : (
                   <button
                     type="button"
                     disabled={busy || portal.request.status === "cancelled"}
                     onClick={() => void pay()}
                   >
-                    {paymentMode === "test"
-                      ? "Simuler le paiement (mode test)"
+                    {portal.campaign.paymentMode === "stripe"
+                      ? "Payer par carte avec Stripe"
                       : "Payer avec HelloAsso"}
                   </button>
                 )}

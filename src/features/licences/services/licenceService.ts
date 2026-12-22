@@ -19,7 +19,9 @@ export type LicencePayment = {
   expiresAt: string;
 };
 
-export type LicencePaymentMode = "test" | "helloasso";
+export type LicencePaymentMode = "helloasso" | "stripe";
+// Historical campaigns may still have the retired test value.
+export type StoredLicencePaymentMode = LicencePaymentMode | "test";
 
 export type PreparedLicencePayment = {
   paymentId: string;
@@ -52,7 +54,8 @@ export type LicencePortal = {
     firstApplicationPriceCents: number;
     applicationFormPath: string | null;
     instructions: string | null;
-    paymentMode: LicencePaymentMode;
+    paymentMode: StoredLicencePaymentMode;
+    paymentAvailable?: boolean;
   };
   member: null | {
     id: string;
@@ -84,6 +87,7 @@ export type LicencePortal = {
 
 export type AdminLicenceSettings = {
   clubId: string;
+  paymentMethods: LicencePaymentMode[];
   seasons: Array<{
     id: string;
     name: string;
@@ -101,7 +105,7 @@ export type AdminLicenceSettings = {
     firstApplicationPriceCents: number;
     applicationFormPath: string | null;
     instructions: string | null;
-    paymentMode: LicencePaymentMode;
+    paymentMode: StoredLicencePaymentMode;
     updatedAt: string;
   }>;
 };
@@ -243,7 +247,8 @@ export const licenceService = {
         target_payment_id: paymentId,
       }),
     );
-    return mode === "helloasso" ? "helloasso" : "test";
+    if (mode === "helloasso" || mode === "stripe") return mode;
+    throw new Error("Le paiement de cette campagne n’est pas configuré.");
   },
 
   startMyRequest: async (
@@ -364,34 +369,32 @@ export const licenceService = {
     );
     if (result[0]?.status === "paid")
       return { paymentId, mode, alreadyPaid: true };
-    if (mode === "test") return { paymentId, mode };
 
     const existingRedirectUrl = result[0]?.redirect_url;
-    if (existingRedirectUrl) {
+    if (mode === "helloasso" && existingRedirectUrl) {
       return { paymentId, mode, redirectUrl: existingRedirectUrl };
     }
 
     const { data, error } = await withTimeout(
-      supabase.functions.invoke("create-helloasso-checkout", {
-        body: { paymentId },
-      }),
-      "la connexion à HelloAsso",
+      supabase.functions.invoke(
+        mode === "stripe"
+          ? "create-licence-stripe-checkout"
+          : "create-helloasso-checkout",
+        {
+          body: { paymentId },
+        },
+      ),
+      "la connexion au prestataire de paiement",
     );
     if (error) throw new Error(await edgeFunctionErrorMessage(error));
     const redirectUrl = (data as { redirectUrl?: string } | null)?.redirectUrl;
-    if (!redirectUrl) throw new Error("Lien HelloAsso introuvable.");
+    if ((data as { status?: string } | null)?.status === "paid")
+      return { paymentId, mode, alreadyPaid: true };
+    if (!redirectUrl)
+      throw new Error(
+        "Le paiement est en cours de vérification. Actualisez votre dossier avant de réessayer.",
+      );
     return { paymentId, mode, redirectUrl };
-  },
-
-  simulatePayment: async (
-    paymentId: string,
-    outcome: "paid" | "failed" | "cancelled",
-  ) => {
-    const result = await rpc("simulate_licence_payment", {
-      target_payment_id: paymentId,
-      simulated_outcome: outcome,
-    });
-    if (result.error) throw new Error(result.error.message);
   },
 
   getTemplateUrl: (path: string) => signedUrl(path, 600),
