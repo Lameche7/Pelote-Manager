@@ -314,7 +314,7 @@ begin
     auth.uid()
   );
 end;
-$function$
+$function$;
 
 revoke all on function pilotoki_private.set_tournament_finals_dates_for_club(uuid,uuid,date,date) from public, anon, authenticated, service_role;
 
