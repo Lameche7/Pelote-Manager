@@ -521,5 +521,86 @@ create policy platform_licence_templates_update on storage.objects for update to
 using (bucket_id='licence-documents' and public.platform_can_access_licence_object(name,'update'))
 with check (bucket_id='licence-documents' and public.platform_can_access_licence_object(name,'update'));
 
+CREATE OR REPLACE FUNCTION pilotoki_private.club_members_for_club(current_club uuid, filters jsonb)
+ RETURNS TABLE(id uuid, club_id uuid, club_name text, licence_number text, last_name text, first_name text, birth_date date, gender text, email text, phone text, is_active boolean, ranking text, category text, is_licensed boolean, linked_account boolean, updated_at timestamp with time zone, total_count bigint)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+begin
+
+  return query
+  with active_season as (
+    select season.id
+    from public.club_seasons as season
+    where season.club_id = current_club
+      and season.is_active
+  ),
+  result as (
+    select
+      member.*,
+      club.name as club_name,
+      member_season.ranking,
+      member_season.category,
+      coalesce(member_season.is_licensed, false) as licensed,
+      public.club_member_profile_id(member.id) is not null as linked
+    from public.club_members as member
+    join public.clubs as club on club.id = member.club_id
+    left join active_season as active on true
+    left join public.club_member_seasons as member_season
+      on member_season.club_member_id = member.id
+     and member_season.club_season_id = active.id
+    where member.club_id = current_club
+      and (
+        coalesce(filters->>'search', '') = ''
+        or member.licence_number_normalized like '%' || public.normalize_member_licence(filters->>'search') || '%'
+        or member.last_name_normalized like '%' || public.normalize_member_identity(filters->>'search') || '%'
+        or member.first_name_normalized like '%' || public.normalize_member_identity(filters->>'search') || '%'
+      )
+      and (
+        coalesce(filters->>'active', 'all') = 'all'
+        or member.is_active = (filters->>'active')::boolean
+      )
+      and (
+        coalesce(filters->>'licensed', 'all') = 'all'
+        or coalesce(member_season.is_licensed, false) = (filters->>'licensed')::boolean
+      )
+  )
+  select
+    result.id, result.club_id, result.club_name, result.licence_number,
+    result.last_name, result.first_name, result.birth_date, result.gender,
+    result.email, result.phone, result.is_active, result.ranking,
+    result.category, result.licensed, result.linked, result.updated_at,
+    count(*) over()
+  from result
+  order by
+    case when filters->>'sort' = 'licence' then result.licence_number_normalized end,
+    case when filters->>'sort' = 'first_name' then result.first_name_normalized end,
+    result.last_name_normalized, result.first_name_normalized
+  limit least(greatest(coalesce((filters->>'page_size')::int, 50), 1), 100)
+  offset (greatest(coalesce((filters->>'page')::int, 1), 1) - 1)
+    * least(greatest(coalesce((filters->>'page_size')::int, 50), 1), 100);
+end;
+$function$;
+revoke all on function pilotoki_private.club_members_for_club(uuid,jsonb) from public,anon,authenticated,service_role;
+
+create or replace function public.admin_list_club_members(filters jsonb DEFAULT '{}'::jsonb)
+RETURNS TABLE(id uuid, club_id uuid, club_name text, licence_number text, last_name text, first_name text, birth_date date, gender text, email text, phone text, is_active boolean, ranking text, category text, is_licensed boolean, linked_account boolean, updated_at timestamp with time zone, total_count bigint) language plpgsql stable security definer set search_path = '' as $
+declare resolved_club_id uuid := public.admin_current_club_id();
+begin
+ if auth.uid() is null or resolved_club_id is null or not coalesce(public.has_club_permission(resolved_club_id,'members.manage'),false) then raise exception 'Forbidden' using errcode='42501'; end if;
+ return query select * from pilotoki_private.club_members_for_club(resolved_club_id,filters);
+end $;
+
+create or replace function public.platform_admin_list_club_members(target_club_id uuid, filters jsonb DEFAULT '{}'::jsonb)
+RETURNS TABLE(id uuid, club_id uuid, club_name text, licence_number text, last_name text, first_name text, birth_date date, gender text, email text, phone text, is_active boolean, ranking text, category text, is_licensed boolean, linked_account boolean, updated_at timestamp with time zone, total_count bigint) language plpgsql stable security definer set search_path = '' as $
+begin
+ if not pilotoki_private.platform_licences_allowed(target_club_id) then raise exception 'Forbidden' using errcode='42501'; end if;
+ return query select * from pilotoki_private.club_members_for_club(target_club_id,filters);
+end $;
+revoke all on function public.platform_admin_list_club_members(uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.platform_admin_list_club_members(uuid,jsonb) to authenticated;
+
 commit;
+
 

@@ -8,7 +8,9 @@ import type { MemberGender } from "../domain/memberRules";
 import type { AdminMember } from "../types";
 import { SensitiveActionDialog } from "../components/SensitiveActionDialog";
 import "./AdminMembersPage.css";
-export function AdminMembersPage() {
+export function AdminMembersPage({
+  scopedClubId,
+}: { scopedClubId?: string } = {}) {
   const [search, setSearch] = useState("");
   const [active, setActive] = useState("all");
   const [licensed, setLicensed] = useState("all");
@@ -20,11 +22,12 @@ export function AdminMembersPage() {
     () => ({ search, active, licensed, page, page_size: pageSize }),
     [search, active, licensed, page, pageSize],
   );
-  const query = useAdminMembers(filters);
+  const query = useAdminMembers(filters, scopedClubId);
   const create = useCreateMember();
   const activation = useSetMemberActive();
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (scopedClubId) return;
     const form = new FormData(event.currentTarget);
     create.mutate(
       {
@@ -48,22 +51,32 @@ export function AdminMembersPage() {
           <h1>Licenciés</h1>
           <p>Identité durable, licence de la saison active et compte lié.</p>
         </div>
-        <div className="members-actions">
-          <a
-            className="button secondary"
-            href="/admin/membres/recherche-globale"
-          >
-            Recherche interclubs
-          </a>
-          <a className="button secondary" href="/admin/membres/imports">
-            Historique des imports
-          </a>
-          <a className="button secondary" href="/admin/membres/importer">
-            Importer un CSV
-          </a>
-          <button onClick={() => setShowForm(true)}>Ajouter un licencié</button>
-        </div>
+        {!scopedClubId && (
+          <div className="members-actions">
+            <a
+              className="button secondary"
+              href="/admin/membres/recherche-globale"
+            >
+              Recherche interclubs
+            </a>
+            <a className="button secondary" href="/admin/membres/imports">
+              Historique des imports
+            </a>
+            <a className="button secondary" href="/admin/membres/importer">
+              Importer un CSV
+            </a>
+            <button onClick={() => setShowForm(true)}>
+              Ajouter un licencié
+            </button>
+          </div>
+        )}
       </header>
+      {scopedClubId && (
+        <p role="status">
+          Consultation du registre du club sélectionné. Les modifications et les
+          imports restent disponibles chez l’administrateur local.
+        </p>
+      )}
       <div className="member-filters">
         <label>
           Rechercher
@@ -111,7 +124,7 @@ export function AdminMembersPage() {
                 <th>Classement</th>
                 <th>Statut</th>
                 <th>Compte</th>
-                <th />
+                {!scopedClubId && <th />}
               </tr>
             </thead>
             <tbody>
@@ -144,15 +157,17 @@ export function AdminMembersPage() {
                     </span>
                   </td>
                   <td>{member.linked_account ? "Lié" : "Non lié"}</td>
-                  <td>
-                    <a href={`/admin/membres/${member.id}`}>Consulter</a>{" "}
-                    <button
-                      className="link-button"
-                      onClick={() => setActiveAction(member)}
-                    >
-                      {member.is_active ? "Désactiver" : "Réactiver"}
-                    </button>
-                  </td>
+                  {!scopedClubId && (
+                    <td>
+                      <a href={`/admin/membres/${member.id}`}>Consulter</a>{" "}
+                      <button
+                        className="link-button"
+                        onClick={() => setActiveAction(member)}
+                      >
+                        {member.is_active ? "Désactiver" : "Réactiver"}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -193,7 +208,7 @@ export function AdminMembersPage() {
           </div>
         </div>
       )}
-      {showForm && (
+      {showForm && !scopedClubId && (
         <div className="dialog-backdrop" role="presentation">
           <form className="member-dialog" onSubmit={submit}>
             <h2>Ajouter un licencié</h2>
@@ -254,7 +269,7 @@ export function AdminMembersPage() {
           </form>
         </div>
       )}
-      {activeAction && (
+      {activeAction && !scopedClubId && (
         <SensitiveActionDialog
           title={
             activeAction.is_active

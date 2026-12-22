@@ -21,8 +21,13 @@ const done = async (promise: ReturnType<typeof supabase.rpc>) => {
   if (error) throw new Error(error.message);
 };
 export const memberAdminService = {
-  list: async (filters: Record<string, Json> = {}) => {
-    const r = await supabase.rpc("admin_list_club_members", { filters });
+  list: async (filters: Record<string, Json> = {}, scopedClubId?: string) => {
+    const r = await supabase.rpc(
+      scopedClubId
+        ? "platform_admin_list_club_members"
+        : "admin_list_club_members",
+      { filters, ...(scopedClubId ? { target_club_id: scopedClubId } : {}) },
+    );
     return value(r.data, r.error) as AdminMember[];
   },
   listUnlicensedPilotokiUsers: async (filters: Record<string, Json> = {}) => {

@@ -200,6 +200,12 @@ export function PlatformScopedDashboard({
           </div>
         </section>
       )}
+      {modules.licences && (
+        <p className="admin-dashboard__eyebrow">
+          Registre des licenciés : consultation interclubs disponible,
+          modifications et imports réservés à l’administration locale.
+        </p>
+      )}
       {localOnly.length > 0 && (
         <details className="admin-card admin-dashboard__panel">
           <summary>

@@ -11,10 +11,16 @@ export const memberKeys = {
     [...allMemberKeys, "unlicensed-users", filters] as const,
   imports: [...allMemberKeys, "imports"] as const,
 };
-export const useAdminMembers = (filters: Record<string, Json>) =>
+export const useAdminMembers = (
+  filters: Record<string, Json>,
+  scopedClubId?: string,
+) =>
   useQuery({
-    queryKey: memberKeys.list(filters),
-    queryFn: () => memberAdminService.list(filters),
+    queryKey: scopedClubId
+      ? [...memberKeys.all, "scoped", scopedClubId, filters]
+      : memberKeys.list(filters),
+    queryFn: () => memberAdminService.list(filters, scopedClubId),
+    ...(scopedClubId ? { gcTime: 0, staleTime: 0 } : {}),
   });
 export const useUnlicensedPilotokiUsers = (filters: Record<string, Json>) =>
   useQuery({

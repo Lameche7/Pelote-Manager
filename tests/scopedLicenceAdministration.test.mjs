@@ -39,3 +39,15 @@ test("l'inventaire compare les écrans locaux activés à ceux accessibles en Su
   assert.match(dashboard, /!available\.has\(child\.to\)/);
   assert.match(dashboard, /encore réservés à\s+l’administration locale/);
 });
+
+test("la liste des licenciés interclubs isole les requêtes et désactive les mutations locales", () => {
+  const scoped = read(
+    "src/features/platform/components/PlatformScopedAdmin.tsx",
+  );
+  const page = read("src/features/admin/members/pages/AdminMembersPage.tsx");
+  const hooks = read("src/features/admin/members/hooks/useAdminMembers.ts");
+  assert.match(scoped, /path === ROUTES\.adminMembers && modules\.licences/);
+  assert.match(page, /useAdminMembers\(filters, scopedClubId\)/);
+  assert.match(page, /showForm && !scopedClubId/);
+  assert.match(hooks, /"scoped", scopedClubId, filters/);
+});
