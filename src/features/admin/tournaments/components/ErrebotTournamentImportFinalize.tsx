@@ -120,7 +120,7 @@ export function ErrebotTournamentImportFinalize({
 
   useEffect(() => {
     let active = true;
-    const service = scopedClubId
+    const service = scopedClubId !== undefined
       ? createPlatformTournamentAdminService(scopedClubId)
       : tournamentAdminService;
     service
@@ -202,11 +202,11 @@ export function ErrebotTournamentImportFinalize({
     try {
       if (externalTournament) {
         const { error: externalError } = await supabase.rpc(
-          scopedClubId
+          scopedClubId !== undefined
             ? "platform_admin_import_external_errebot"
             : "admin_import_external_errebot",
           {
-            ...(scopedClubId ? { target_club_id: scopedClubId } : {}),
+            ...(scopedClubId !== undefined ? { target_club_id: scopedClubId } : {}),
             payload: {
               file,
               name: name.trim(),
@@ -457,7 +457,7 @@ export function ErrebotTournamentImportFinalize({
                 disabled={importing}
                 onChange={() => setExternalTournament(false)}
               />
-              Tournoi organisé au club de Lourdes
+              Tournoi organisé dans votre club
             </label>
             <label>
               <input
@@ -481,7 +481,7 @@ export function ErrebotTournamentImportFinalize({
                   />
                 </label>
                 <p role="status">
-                  Aucun terrain de Lourdes n’est nécessaire. Ce tournoi est
+                  Aucun terrain de votre club n’est nécessaire. Ce tournoi est
                   enregistré hors des réservations et du mode TV du club. Les
                   rappels du jour de match nécessitent encore une activation
                   séparée.

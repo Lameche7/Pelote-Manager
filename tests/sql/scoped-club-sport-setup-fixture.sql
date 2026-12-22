@@ -506,6 +506,25 @@ AS $function$
         )
     );
 $function$;
+CREATE OR REPLACE FUNCTION public.capture_tournament_registration_price()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if tg_op='INSERT' then
+    select coalesce(t.registration_fee_cents,0) into new.registration_price_cents
+      from public.tournaments t where t.id=new.tournament_id for share;
+    if not found then raise exception 'Tournament not found' using errcode='23503'; end if;
+  elsif new.registration_price_cents is distinct from old.registration_price_cents
+    or new.tournament_id is distinct from old.tournament_id then
+    raise exception 'Registration price and tournament are immutable' using errcode='23514';
+  end if;
+  return new;
+end;
+$function$;
+create trigger capture_tournament_registration_price before insert or update of registration_price_cents,tournament_id on public.tournament_teams for each row execute function public.capture_tournament_registration_price();
 -- Reduced trigger equivalents used only by the synthetic test.
 create function public.fixture_identity_normalize() returns trigger language plpgsql as $$
 begin

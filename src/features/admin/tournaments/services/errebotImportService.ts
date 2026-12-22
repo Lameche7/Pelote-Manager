@@ -185,10 +185,12 @@ export const errebotImportService = {
     scopedClubId?: string,
   ): Promise<ErrebotIdentityMatch[]> {
     const { data, error } = await supabase.rpc(
-      scopedClubId
+      scopedClubId !== undefined
         ? "platform_admin_preview_errebot_identity_matches"
         : "admin_preview_errebot_identity_matches",
-      scopedClubId ? { target_club_id: scopedClubId, payload } : { payload },
+      scopedClubId !== undefined
+        ? { target_club_id: scopedClubId, payload }
+        : { payload },
     );
     if (error) fail(error, "Impossible d’analyser les rapprochements Errebot.");
     if (!Array.isArray(data)) {
@@ -202,10 +204,10 @@ export const errebotImportService = {
     scopedClubId?: string,
   ): Promise<ErrebotIdentityCandidate[]> {
     const { data, error } = await supabase.rpc(
-      scopedClubId
+      scopedClubId !== undefined
         ? "platform_admin_search_errebot_identity_candidates"
         : "admin_search_errebot_identity_candidates",
-      scopedClubId
+      scopedClubId !== undefined
         ? { target_club_id: scopedClubId, search_text: searchText.trim() }
         : { search_text: searchText.trim() },
     );
@@ -220,11 +222,11 @@ export const errebotImportService = {
     scopedClubId?: string,
   ): Promise<ErrebotIdentityMatch> {
     const { data, error } = await supabase.rpc(
-      scopedClubId
+      scopedClubId !== undefined
         ? "platform_admin_confirm_errebot_identity_match"
         : "admin_confirm_errebot_identity_match",
       {
-        ...(scopedClubId ? { target_club_id: scopedClubId } : {}),
+        ...(scopedClubId !== undefined ? { target_club_id: scopedClubId } : {}),
         payload: {
           ...request,
           memberId,
@@ -240,10 +242,12 @@ export const errebotImportService = {
     scopedClubId?: string,
   ): Promise<ErrebotTournamentImportResult> {
     const { data, error } = await supabase.rpc(
-      scopedClubId
+      scopedClubId !== undefined
         ? "platform_admin_import_errebot_tournament_configured"
         : "admin_import_errebot_tournament_configured",
-      scopedClubId ? { target_club_id: scopedClubId, payload } : { payload },
+      scopedClubId !== undefined
+        ? { target_club_id: scopedClubId, payload }
+        : { payload },
     );
     if (error) fail(error, "Impossible d’importer le tournoi Errebot.");
     return mapImportResult(data);

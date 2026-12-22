@@ -62,8 +62,14 @@ test("l'administration inter-clubs transmet explicitement le club au parcours Er
   const service = read(
     "src/features/admin/tournaments/services/errebotImportService.ts",
   );
-  assert.match(page, /<AdminTournamentImportPage[\s\S]*?scopedClubId=\{club.id\}/);
-  assert.match(page, /<ClubSeasonsPage key=\{club.id\} scopedClubId=\{club.id\}/);
+  assert.match(
+    page,
+    /<AdminTournamentImportPage[\s\S]*?scopedClubId=\{club.id\}/,
+  );
+  assert.match(
+    page,
+    /<ClubSeasonsPage key=\{club.id\} scopedClubId=\{club.id\}/,
+  );
   assert.match(service, /platform_admin_import_errebot_tournament_configured/);
   assert.match(service, /target_club_id: scopedClubId/);
 });

@@ -1682,7 +1682,20 @@ begin
       using errcode = 'P0001';
   end if;
 
-  if existing_identity.id is null then
+  -- Verified network identities may be reused, but the lease must not
+  -- propagate an identity change into another organizer's existing players.
+  if existing_identity.id is not null and exists(
+    select 1 from public.tournament_team_players player
+    join public.tournaments t on t.id=player.tournament_id
+    where player.external_identity_id=existing_identity.id and t.club_id<>target_club_id
+  ) then
+    if existing_identity.status<>'verified'
+      or existing_identity.member_id is distinct from target_member.id
+      or existing_identity.profile_id is distinct from target_profile_id then
+      raise exception 'External identity already used by another club; leave it unmatched or request a network review' using errcode='42501';
+    end if;
+    identity_id:=existing_identity.id;
+  elsif existing_identity.id is null then
     insert into public.tournament_external_player_identities (
       source,
       first_name,
