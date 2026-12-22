@@ -68,7 +68,7 @@ export const adminNavigation = [
         permission: ADMIN_PERMISSIONS.reservations,
       },
       {
-        label: "Saisons",
+        label: "Saisons & terrains",
         to: ROUTES.adminClubSeasons,
         permission: ADMIN_PERMISSIONS.club,
       },

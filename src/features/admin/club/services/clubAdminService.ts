@@ -29,6 +29,20 @@ export type Season = {
   endsOn: string;
   isActive: boolean;
 };
+export type ClubSportSetup = {
+  clubId: string;
+  canManageResources: boolean;
+  seasons: Season[];
+  resources: { id: string; name: string; isActive: boolean }[];
+};
+
+export type ClubSportSetupOperation =
+  | "list"
+  | "create_season"
+  | "activate_season"
+  | "delete_season"
+  | "create_resource";
+
 export type ReservationPrices = {
   licenseePriceCents: number;
   publicPriceCents: number;
@@ -197,6 +211,34 @@ export const clubAdminService = {
     if (!data || data.length !== 1 || data[0].id !== authorizedClubId) {
       throw new Error("Enregistrement non autorisé ou non effectué.");
     }
+  },
+  async sportSetup(
+    operation: ClubSportSetupOperation,
+    payload: Record<string, unknown> = {},
+    scopedClubId?: string,
+  ): Promise<ClubSportSetup> {
+    const clubId = scopedClubId ?? (await currentClubId());
+    if (!clubId) throw new Error("Club requis.");
+    const { data, error } = await supabase.rpc("admin_club_sport_setup", {
+      target_club_id: clubId,
+      operation,
+      payload,
+      use_platform_lease: scopedClubId !== undefined,
+    });
+    if (error) {
+      if (error.code === "23505")
+        throw new Error("Ce nom est déjà utilisé. Choisissez un nom distinct.");
+      throw new Error(error.message || "Configuration du club refusée.");
+    }
+    const result = data as ClubSportSetup | null;
+    if (
+      result?.clubId !== clubId ||
+      typeof result.canManageResources !== "boolean" ||
+      !Array.isArray(result.seasons) ||
+      !Array.isArray(result.resources)
+    )
+      throw new Error("Réponse du club sélectionné non conforme.");
+    return result;
   },
   async listSeasons(): Promise<Season[]> {
     const clubId = await currentClubId();

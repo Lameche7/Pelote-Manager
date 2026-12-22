@@ -36,7 +36,13 @@ const steps = [
   "Import",
 ] as const;
 
-export function AdminTournamentImportPage() {
+export function AdminTournamentImportPage({
+  scopedClubId,
+  scopedClubSlug,
+}: {
+  scopedClubId?: string;
+  scopedClubSlug?: string;
+} = {}) {
   const [selected, setSelected] = useState<SelectedPdf | null>(null);
   const [preview, setPreview] = useState<ErrebotExtractionPreview | null>(null);
   const [parsed, setParsed] = useState<ErrebotTournamentParseResult | null>(
@@ -124,7 +130,10 @@ export function AdminTournamentImportPage() {
     setError("");
     try {
       const matches =
-        await errebotImportService.previewIdentityMatches(payload);
+        await errebotImportService.previewIdentityMatches(
+          payload,
+          scopedClubId,
+        );
       if (matches.length !== payload.length) {
         throw new Error(
           "Le serveur n’a pas retourné un résultat pour chaque joueur Errebot.",
@@ -383,6 +392,7 @@ export function AdminTournamentImportPage() {
             matches={identityMatches}
             requests={buildErrebotIdentityMatchPayload(parsed)}
             onMatchesChange={setIdentityMatches}
+            scopedClubId={scopedClubId}
           />
 
           {(matchSummary.suggested > 0 || matchSummary.conflict > 0) && (
@@ -421,6 +431,8 @@ export function AdminTournamentImportPage() {
           parsed={parsed}
           onBack={() => setStep(4)}
           onReset={reset}
+          scopedClubId={scopedClubId}
+          scopedClubSlug={scopedClubSlug}
         />
       )}
     </section>

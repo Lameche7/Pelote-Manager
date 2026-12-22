@@ -17,6 +17,7 @@ type Props = {
   matches: ErrebotIdentityMatch[];
   requests: ErrebotIdentityMatchRequest[];
   onMatchesChange: (matches: ErrebotIdentityMatch[]) => void;
+  scopedClubId?: string;
 };
 
 const filterLabels: Array<{ value: ReviewFilter; label: string }> = [
@@ -30,6 +31,7 @@ export function ErrebotIdentityReview({
   matches,
   requests,
   onMatchesChange,
+  scopedClubId,
 }: Props) {
   const [filter, setFilter] = useState<ReviewFilter>("review");
   const [activeSearchKey, setActiveSearchKey] = useState<string | null>(null);
@@ -70,7 +72,9 @@ export function ErrebotIdentityReview({
     }
     setSearching(true);
     try {
-      setCandidates(await errebotImportService.searchIdentityCandidates(query));
+      setCandidates(
+        await errebotImportService.searchIdentityCandidates(query, scopedClubId),
+      );
     } catch (cause) {
       setCandidates([]);
       setError(
@@ -103,6 +107,7 @@ export function ErrebotIdentityReview({
       const confirmed = await errebotImportService.confirmIdentityMatch(
         request,
         memberId,
+        scopedClubId,
       );
       onMatchesChange(
         matches.map((current) =>

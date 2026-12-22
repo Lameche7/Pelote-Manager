@@ -4,6 +4,8 @@ import { platformSupabase } from "@/infrastructure/platform/platformClient";
 import { supabase } from "@/infrastructure/supabase/client";
 import { PlatformTournamentsPage } from "@/features/admin/tournaments/pages/AdminTournamentsPage";
 import { PlatformClubInformationEditor } from "@/features/admin/club/pages/PlatformClubInformationEditor";
+import { ClubSeasonsPage } from "@/features/admin/club/pages/ClubCollectionsPage";
+import { AdminTournamentImportPage } from "@/features/admin/tournaments/pages/AdminTournamentImportPage";
 import { platformAdminLeaseService } from "../services/platformAdminLeaseService";
 import {
   FULL_CLUB_MODULES,
@@ -163,12 +165,14 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
   const links = [
     { to: ROUTES.admin, label: "Tableau de bord" },
     { to: ROUTES.adminClubInformation, label: "Informations du club" },
+    { to: ROUTES.adminClubSeasons, label: "Saisons & terrains" },
     ...(modules.payments
       ? [{ to: ROUTES.adminPaymentSettings, label: "Paramètres de paiement" }]
       : []),
     ...(modules.tournaments
       ? [
           { to: ROUTES.adminTournaments, label: "Tournois" },
+          { to: ROUTES.adminTournamentImport, label: "Importer Tournoi" },
           { to: ROUTES.adminTournamentTeams, label: "Équipes & inscriptions" },
           { to: ROUTES.adminTournamentAccounts, label: "Comptes joueurs" },
           { to: ROUTES.adminTournamentPools, label: "Poules" },
@@ -197,6 +201,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
   const clubLinks: (typeof links)[number][] = links.filter(
     (link) =>
       link.to === ROUTES.adminClubInformation ||
+      link.to === ROUTES.adminClubSeasons ||
       link.to === ROUTES.adminPaymentSettings,
   );
   const tournamentLinks = links
@@ -262,6 +267,15 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
         <AdminTournamentResultsPage key={club.id} scopedClubId={club.id} />
       ) : path === ROUTES.adminTournaments && modules.tournaments ? (
         <PlatformTournamentsPage clubId={club.id} />
+      ) : path === ROUTES.adminClubSeasons &&
+        isAdminRouteEnabled(path, modules) ? (
+        <ClubSeasonsPage key={club.id} scopedClubId={club.id} />
+      ) : path === ROUTES.adminTournamentImport && modules.tournaments ? (
+        <AdminTournamentImportPage
+          key={club.id}
+          scopedClubId={club.id}
+          scopedClubSlug={slug}
+        />
       ) : path === ROUTES.adminClubInformation ? (
         <PlatformClubInformationEditor clubId={club.id} />
       ) : (

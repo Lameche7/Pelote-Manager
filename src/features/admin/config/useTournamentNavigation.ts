@@ -70,16 +70,22 @@ export function isProgressiveAdminLinkVisible(
     return modules.tournaments && hasTournament;
   if (path === ROUTES.adminRefereeing && !modules.championships)
     return hasTournament && modules.tournamentRefereeing;
+  if (path === ROUTES.adminTournamentImport) return modules.tournaments;
+  if (path === ROUTES.adminClubSeasons)
+    return (
+      modules.tournaments ||
+      modules.reservations ||
+      modules.licences ||
+      modules.championships
+    );
   if (!modules.reservations && !modules.licences && !modules.championships) {
     const unrelated: string[] = [
       ROUTES.adminClubHours,
       ROUTES.adminClubClosures,
-      ROUTES.adminClubSeasons,
       ROUTES.adminClubPricing,
       ROUTES.adminEvents,
       ROUTES.adminSettings,
       ROUTES.adminStatistics,
-      ROUTES.adminTournamentImport,
     ];
     if (unrelated.includes(path)) return false;
   }

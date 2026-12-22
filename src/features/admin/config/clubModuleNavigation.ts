@@ -12,6 +12,13 @@ export function isAdminRouteEnabled(
     case ROUTES.adminPermanentSlots:
     case ROUTES.adminReservationSettings:
       return modules.reservations;
+    case ROUTES.adminClubSeasons:
+      return (
+        modules.tournaments ||
+        modules.reservations ||
+        modules.licences ||
+        modules.championships
+      );
     case ROUTES.adminClubHours:
     case ROUTES.adminClubClosures:
       return modules.reservations || modules.tournaments;
