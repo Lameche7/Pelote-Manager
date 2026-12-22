@@ -35,6 +35,7 @@
     "src/features/admin/events/domain/eventDateTime.ts",
     "src/features/admin/events/domain/eventFormSubmission.ts",
     "src/features/admin/members/domain/memberRules.ts",
+    "src/features/admin/members/domain/licencePrint.ts",
     "src/features/admin/members/domain/csvImport.ts",
     "src/features/admin/members/domain/importPreview.ts",
     "src/features/admin/members/domain/importWorkflow.ts",
