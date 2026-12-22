@@ -1,0 +1,33 @@
+name: Scoped licence administration
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261222210000_scoped_licence_administration.sql"
+      - "tests/sql/scoped-licence-administration.sql"
+      - "src/features/licences/**"
+      - "src/features/admin/members/**"
+      - "src/features/platform/**"
+      - ".github/workflows/scoped-licence-administration.yml"
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester les licences interclubs avec PostgreSQL éphémère
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/scoped-licence-administration.sql

@@ -14,7 +14,7 @@ import {
   FileWarning,
   Settings,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
 import {
   buildLicencePrintHtml,
@@ -86,8 +86,17 @@ const statusLabel = (request: AdminLicenceRequest) => {
   }
 };
 
-export function AdminLicencesPage() {
-  const { access } = useAdminAccess();
+export function AdminLicencesPage({
+  scopedClub,
+}: { scopedClub?: { clubId: string; clubName: string } } = {}) {
+  const { access: localAccess } = useAdminAccess();
+  const access = scopedClub ?? localAccess;
+  const scopedClubId = scopedClub?.clubId;
+  const location = useLocation();
+  const clubQuery = new URLSearchParams(location.search).get("club");
+  const seasonPath =
+    ROUTES.adminClubSeasons +
+    (clubQuery ? "?club=" + encodeURIComponent(clubQuery) : "");
   const pendingExport = useRef<Window | null>(null);
   const [tab, setTab] = useState<Tab>("requests");
   const [settings, setSettings] = useState<AdminLicenceSettings | null>(null);
@@ -116,9 +125,11 @@ export function AdminLicencesPage() {
     setError("");
     try {
       const [nextSettings, nextRequests] = await Promise.all([
-        licenceService.getAdminSettings(),
-        licenceService.listAdminRequests(),
+        licenceService.getAdminSettings(scopedClubId),
+        licenceService.listAdminRequests(scopedClubId),
       ]);
+      if (nextSettings.clubId !== access?.clubId)
+        throw new Error("Le club sélectionné ne correspond pas à la réponse.");
       setSettings(nextSettings);
       setRequests(nextRequests);
       setRequestsSeasonId(
@@ -138,7 +149,10 @@ export function AdminLicencesPage() {
       setSummaries([]);
       try {
         setSummaries(
-          await licenceService.getAdminCampaignSummary(nextSettings.clubId),
+          await licenceService.getAdminCampaignSummary(
+            nextSettings.clubId,
+            scopedClubId,
+          ),
         );
       } catch {
         setSummaryError("Indicateurs financiers et historiques indisponibles.");
@@ -300,8 +314,8 @@ export function AdminLicencesPage() {
       popup.document.body.textContent = "Actualisation des dossiers…";
       // Recheck the authorized club and obtain current payment/validation states.
       const [currentSettings, currentRequests] = await Promise.all([
-        licenceService.getAdminSettings(),
-        licenceService.listAdminRequests(),
+        licenceService.getAdminSettings(scopedClubId),
+        licenceService.listAdminRequests(scopedClubId),
       ]);
       if (pendingExport.current !== popup || popup.closed) return;
       const season = currentSettings.seasons.find(
@@ -374,17 +388,20 @@ export function AdminLicencesPage() {
           template,
         );
       }
-      await licenceService.saveCampaign({
-        seasonId,
-        isOpen: form.get("isOpen") === "on",
-        renewalPriceCents: renewalPrice,
-        firstApplicationPriceCents: firstPrice,
-        opensAt: opensAt ? localInputToStoredDateTime(opensAt) : null,
-        closesAt: closesAt ? localInputToStoredDateTime(closesAt) : null,
-        applicationFormPath,
-        instructions: String(form.get("instructions") || "").trim() || null,
-        paymentMode,
-      });
+      await licenceService.saveCampaign(
+        {
+          seasonId,
+          isOpen: form.get("isOpen") === "on",
+          renewalPriceCents: renewalPrice,
+          firstApplicationPriceCents: firstPrice,
+          opensAt: opensAt ? localInputToStoredDateTime(opensAt) : null,
+          closesAt: closesAt ? localInputToStoredDateTime(closesAt) : null,
+          applicationFormPath,
+          instructions: String(form.get("instructions") || "").trim() || null,
+          paymentMode,
+        },
+        scopedClubId,
+      );
       setMessage("Paramètres de licence enregistrés.");
       await load();
     } catch (caught) {
@@ -404,7 +421,7 @@ export function AdminLicencesPage() {
     setError("");
     try {
       window.open(
-        await licenceService.getDocumentUrl(request.documentPath),
+        await licenceService.getDocumentUrl(request.documentPath, scopedClubId),
         "_blank",
         "noopener,noreferrer",
       );
@@ -433,7 +450,7 @@ export function AdminLicencesPage() {
     setError("");
     setMessage("");
     try {
-      await licenceService.uploadAdminDocument(request, file);
+      await licenceService.uploadAdminDocument(request, file, scopedClubId);
       setDocumentRequestId(null);
       setMessage("Document enregistré. Le paiement reste inchangé.");
       await load();
@@ -458,7 +475,13 @@ export function AdminLicencesPage() {
     setError("");
     setMessage("");
     try {
-      await licenceService.review(request.id, action, reason, licenceNumber);
+      await licenceService.review(
+        request.id,
+        action,
+        reason,
+        licenceNumber,
+        scopedClubId,
+      );
       setReviewDetails(null);
       setMessage(
         action === "reject"
@@ -739,7 +762,7 @@ export function AdminLicencesPage() {
                 Les saisons sont libres : 2027, 2026-2027 ou toute autre période
                 définie par le club.
               </span>
-              <Link className="secondary" to={ROUTES.adminClubSeasons}>
+              <Link className="secondary" to={seasonPath}>
                 <CalendarPlus aria-hidden="true" /> Créer / gérer les saisons
               </Link>
             </div>

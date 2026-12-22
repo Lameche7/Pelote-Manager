@@ -19,6 +19,7 @@ import {
 import { isAdminRouteEnabled } from "@/features/admin/config/clubModuleNavigation";
 import { ROUTES } from "@/shared/config";
 import { PlatformScopedDashboard } from "./PlatformScopedDashboard";
+import { AdminLicencesPage } from "@/features/admin/members/pages/AdminLicencesPage";
 import { AdminTournamentQualificationPage } from "@/features/admin/tournaments/pages/AdminTournamentQualificationPage";
 import { AdminTournamentPoolsPage } from "@/features/admin/tournaments/pages/AdminTournamentPoolsPage";
 import { SuperAdminPlanningLabPage } from "@/features/admin/tournaments/pages/SuperAdminPlanningLabPage";
@@ -167,6 +168,9 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
     { to: ROUTES.admin, label: "Tableau de bord" },
     { to: ROUTES.adminClubInformation, label: "Informations du club" },
     { to: ROUTES.adminClubSeasons, label: "Saisons & terrains" },
+    ...(modules.licences
+      ? [{ to: ROUTES.adminLicences, label: "Licences" }]
+      : []),
     ...(modules.payments
       ? [{ to: ROUTES.adminPaymentSettings, label: "Paramètres de paiement" }]
       : []),
@@ -206,14 +210,23 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
       link.to === ROUTES.adminClubSeasons ||
       link.to === ROUTES.adminPaymentSettings,
   );
+  const licenceLinks = links.filter((link) => link.to === ROUTES.adminLicences);
   const tournamentLinks = links
-    .filter((link) => link.to !== ROUTES.admin && !clubLinks.includes(link))
+    .filter(
+      (link) =>
+        link.to !== ROUTES.admin &&
+        !clubLinks.includes(link) &&
+        !licenceLinks.includes(link),
+    )
     .map(toItem);
   const items: AdminNavigationItem[] = links
     .filter((link) => link.to === ROUTES.admin)
     .map(toItem);
   if (clubLinks.length) {
     items.push({ label: "Club", links: clubLinks.map(toItem) });
+  }
+  if (licenceLinks.length) {
+    items.push({ label: "Licenciés", links: licenceLinks.map(toItem) });
   }
   if (tournamentLinks.length) {
     items.push({ label: "Tournois", links: tournamentLinks });
@@ -235,6 +248,12 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
           clubId={club.id}
           clubName={club.name}
           modules={modules}
+          scopedRoutes={links.map((link) => link.to)}
+        />
+      ) : path === ROUTES.adminLicences && modules.licences ? (
+        <AdminLicencesPage
+          key={club.id}
+          scopedClub={{ clubId: club.id, clubName: club.name }}
         />
       ) : path === ROUTES.adminPaymentSettings && modules.payments ? (
         <AdminPaymentSettingsPage
