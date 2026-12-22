@@ -39,3 +39,16 @@ create table public.reservations (
   starts_at timestamptz not null,
   ends_at timestamptz not null
 );
+
+-- This isolated schema does not install subscription entitlements. Planning
+-- module access is enabled for these fixtures; the real migration retains
+-- its independent club/lease authorization checks.
+do $fixture$ begin
+  if to_regprocedure('pilotoki_private.require_shared_tournament_module(uuid,text)') is null then
+    execute 'create function pilotoki_private.require_shared_tournament_module(uuid,text) returns void language plpgsql as $body$ begin return; end; $body$';
+  end if;
+end $fixture$;
+
+
+-- Align the ephemeral player projection with the deployed workspace schema.
+alter table public.tournament_team_players add column if not exists nickname text;

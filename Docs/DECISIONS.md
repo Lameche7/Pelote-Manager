@@ -132,3 +132,7 @@ Une occurrence est occupée par défaut. La libération ponctuelle annule son Oc
 Tous les formulaires PILOTOKI utilisent la même convention visuelle pour distinguer les champs obligatoires : une étoile rouge associée au libellé, une mention « Champs obligatoires » dans les formulaires concernés et une mise en évidence légère des contrôles HTML `required`.
 
 Les écrans réutilisent les composants partagés de `src/shared/components/forms/RequiredField.tsx` et les styles de `src/styles/forms.css`. Une obligation conditionnelle n'est affichée comme telle que lorsque sa condition métier est satisfaite ; la règle métier côté service ou serveur reste l'autorité finale.
+
+## Planning opérationnel et laboratoire
+
+Le calcul avancé, le rattrapage des parties non placées et les contrôles des échanges reposent sur le même moteur de domaine. Les poules validées sont fixes. Le calcul opérationnel conjoint conserve les identifiants réels et les contraintes de terrain et de joueur ; les plannings officiels existants restent des contraintes externes. Un candidat moins bon ne remplace pas un planning valide. Les brouillons incomplets sont conservés par compte et tournoi sur l’appareil, puis revalidés au chargement ; l’enregistrement officiel reste réservé à un planning complet et ne publie pas les parties.

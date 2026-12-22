@@ -1009,3 +1009,32 @@ test("le diagnostic avant 21 h distingue les disponibilités communes et les sol
   assert.equal(inspectLabHours(next).get("aa").allLate, false);
   assert.equal(JSON.stringify(baseline.proposal), original);
 });
+
+test("une partie non placée peut déplacer l’occupante vers un créneau libre", () => {
+  const slots = [
+    slot("x", "court", "17:00", "18:00"),
+    slot("y", "court", "18:00", "19:00"),
+  ];
+  const constraints = {
+    ...fixture(slots),
+    allowedSlotIdsByMatch: new Map([
+      ["m1", new Set(["x"])],
+      ["m2", new Set(["x", "y"])],
+    ]),
+    playerIdsByTeam: new Map(),
+  };
+  const result = {
+    matches,
+    slots,
+    constraints,
+    proposal: { assignments: [{ matchId: "m2", slotId: "x" }] },
+  };
+  const option = listLabMoveOptions(result, "m1").options.find(
+    (entry) => entry.swapMatchId === "m2",
+  );
+  assert.ok(option);
+  assert.equal(option.returnSlotId, "y");
+  const applied = applyLabMoveOption(result, "m1", option);
+  assert.equal(applied.proposal.assignments.length, 2);
+  assert.equal(applied.validation.valid, true);
+});

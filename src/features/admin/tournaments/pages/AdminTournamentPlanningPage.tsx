@@ -1,12 +1,14 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type MouseEvent,
 } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ROUTES } from "@/shared/config/routes";
+import { useAuth } from "@/shared/hooks/useAuth";
 import { PlanningGlobalOverview } from "../components/PlanningGlobalOverview";
 import {
   Printer,
@@ -37,8 +39,9 @@ import {
   shiftMonthIso,
 } from "@/features/tournaments/domain/planningCalendar";
 import {
-  generatePlanningProposal,
+  evaluatePlanningAssignments,
   validatePlanning,
+  type PlanningProposal,
   type PlanningAssignment,
   type PlanningMatch,
   type PlanningSlot,
@@ -51,6 +54,16 @@ import {
   tournamentResultsAdminService,
   type AdminTournamentResultsWorkspace,
 } from "@/features/admin/tournaments/services/tournamentResultsAdminService";
+import {
+  applyLabMoveOption,
+  listLabMoveOptions,
+} from "@/features/tournaments/domain/planningLab";
+import {
+  draftKey,
+  operationalConstraints,
+  restorePlanningDraft,
+  serializePlanningDraft,
+} from "@/features/tournaments/domain/operationalPlanning";
 import "./AdminTournamentPlanningPage.css";
 
 const statusLabels: Record<string, string> = {
@@ -119,10 +132,15 @@ export function AdminTournamentPlanningPage({
   scopedClubId?: string;
 } = {}) {
   const location = useLocation();
+  const { user } = useAuth();
+  const [draftStored, setDraftStored] = useState(false);
+  const [optimizing, setOptimizing] = useState(false);
+  const workerRef = useRef<Worker | null>(null);
+  useEffect(() => () => workerRef.current?.terminate(), []);
   const [globalView, setGlobalView] = useState(false);
   const confirmNavigation = (event: MouseEvent<HTMLAnchorElement>) => {
     if (
-      (dirty || colorsDirty) &&
+      ((dirty && !draftStored) || colorsDirty) &&
       !window.confirm(
         "Les modifications ne sont pas enregistrées. Quitter cet écran ?",
       )
@@ -179,14 +197,51 @@ export function AdminTournamentPlanningPage({
   const [message, setMessage] = useState("");
   const [printing, setPrinting] = useState(false);
 
+  const storageKey = (id: string) =>
+    user ? draftKey(user.id, scopedClubId ?? "local", id) : null;
+  const readDraft = (loaded: TournamentPlanningWorkspace) => {
+    const key = storageKey(loaded.tournament.id);
+    try {
+      return restorePlanningDraft(
+        loaded,
+        key ? localStorage.getItem(key) : null,
+      );
+    } catch {
+      return { assignments: loaded.planning, stale: false };
+    }
+  };
+  const writeDraft = (
+    loaded: TournamentPlanningWorkspace,
+    next: PlanningAssignment[],
+  ) => {
+    const key = storageKey(loaded.tournament.id);
+    if (!key) return false;
+    try {
+      if (signature(next) === signature(loaded.planning))
+        localStorage.removeItem(key);
+      else localStorage.setItem(key, serializePlanningDraft(loaded, next));
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const hydrate = (loaded: TournamentPlanningWorkspace) => {
+    const restored = readDraft(loaded);
     setWorkspace(loaded);
-    setAssignments(loaded.planning);
+    setAssignments(restored.assignments);
     setSavedAssignments(loaded.planning);
+    const restoredDraft =
+      signature(restored.assignments) !== signature(loaded.planning);
+    setDraftStored(restoredDraft);
+    if (restored.stale)
+      setError(
+        "Le brouillon précédent ne correspond plus aux données du tournoi. Le planning officiel a été conservé.",
+      );
+    else if (restoredDraft) setMessage("Brouillon retrouvé sur cet appareil.");
     setQualityScore(null);
     setDistributionRate(null);
     setDiagnostics([]);
-    setManualEdit(false);
+    setManualEdit(restoredDraft);
     setSelectedMatchId(null);
     setPanel("calendar");
     setMatchSearch("");
@@ -257,7 +312,7 @@ export function AdminTournamentPlanningPage({
     return () => {
       active = false;
     };
-  }, [tournamentService, scopedClubId]);
+  }, [tournamentService, scopedClubId, user?.id]);
 
   const selectedPrintWorkspace = useMemo(
     () => printWorkspaces.find((item) => item.id === selectedId) ?? null,
@@ -429,7 +484,7 @@ export function AdminTournamentPlanningPage({
       return;
     }
     if (
-      (dirty || colorsDirty) &&
+      ((dirty && !draftStored) || colorsDirty) &&
       !window.confirm(
         "Les modifications non enregistrées de ce tournoi seront perdues. Continuer ?",
       )
@@ -441,6 +496,7 @@ export function AdminTournamentPlanningPage({
     setWorkspace(null);
     setAssignments([]);
     setSavedAssignments([]);
+    setDraftStored(false);
     setSelectedMatchId(null);
     setSeriesColors({});
     setError("");
@@ -710,74 +766,216 @@ export function AdminTournamentPlanningPage({
     }
   };
 
-  const generate = () => {
-    if (!workspace) return;
+  const calculate = async (joint = false) => {
+    if (!workspace || optimizing) return;
+    if (
+      joint &&
+      (workspace.tournament.status !== "pools_validated" ||
+        workspace.planning.length)
+    )
+      return;
+    setOptimizing(true);
     setError("");
-    setMessage("");
-    const proposal = generatePlanningProposal({
-      matches: workspace.matches,
-      slots: workspace.slots,
-      availability: workspace.availability,
-      minimumRestMinutes: workspace.tournament.minimumRestMinutes,
-      iterations: 500,
-    });
-    setAssignments(proposal.assignments);
-    setQualityScore(proposal.quality.score);
-    setDistributionRate(proposal.quality.distributionRate);
-    setDiagnostics(proposal.diagnostics.map((item) => item.message));
-    setPanel(proposal.unscheduledMatchIds.length ? "missing" : "calendar");
-    setManualEdit(false);
-    setSelectedMatchId(null);
-    if (proposal.unscheduledMatchIds.length === 0) {
+    setMessage("Calcul avancé en cours…");
+    try {
+      const others = joint
+        ? tournaments.filter(
+            (item) =>
+              item.id !== workspace.tournament.id &&
+              item.status === "pools_validated",
+          )
+        : [];
+      const workspaces = [
+        workspace,
+        ...(await Promise.all(
+          others.map(async (item) => {
+            await adminTournamentPlanningService.prepare(item.id, scopedClubId);
+            return adminTournamentPlanningService.get(item.id, scopedClubId);
+          }),
+        )),
+      ];
+      if (
+        joint &&
+        workspaces.some(
+          (item) =>
+            item.planning.length ||
+            item.tournament.status !== "pools_validated",
+        )
+      )
+        throw new Error(
+          "Un planning officiel existe déjà. Actualisez avant de calculer ensemble.",
+        );
+      const constraints = operationalConstraints(workspaces);
+      const incumbent = workspaces.flatMap((item) =>
+        item.tournament.id === workspace.tournament.id
+          ? assignments
+          : readDraft(item).assignments,
+      );
+      const proposal = await new Promise<PlanningProposal>(
+        (resolve, reject) => {
+          const worker = new Worker(
+            new URL(
+              "../services/operationalPlanning.worker.ts",
+              import.meta.url,
+            ),
+            { type: "module" },
+          );
+          workerRef.current = worker;
+          const finish = () => {
+            worker.terminate();
+            workerRef.current = null;
+          };
+          worker.onmessage = (
+            event: MessageEvent<{ result?: PlanningProposal; error?: string }>,
+          ) => {
+            finish();
+            if (event.data.result) resolve(event.data.result);
+            else reject(new Error(event.data.error ?? "Calcul impossible."));
+          };
+          worker.onerror = () => {
+            finish();
+            reject(new Error("Le moteur de calcul n’a pas pu terminer."));
+          };
+          worker.postMessage({ ...constraints, incumbent });
+        },
+      );
+      if (
+        !validatePlanning({ ...constraints, assignments: proposal.assignments })
+          .valid
+      )
+        throw new Error("La proposition contient un conflit.");
+      const byTournament = workspaces.map((item) => {
+        const ids = new Set(item.matches.map((match) => match.id));
+        return {
+          workspace: item,
+          assignments: proposal.assignments.filter((entry) =>
+            ids.has(entry.matchId),
+          ),
+        };
+      });
+      // Keep other drafts on this device; each is revalidated against live data
+      // before restoration and is never published by this calculation.
+      let allStored = true;
+      for (const item of byTournament) {
+        const stored = writeDraft(item.workspace, item.assignments);
+        allStored = allStored && stored;
+        if (item.workspace.tournament.id === workspace.tournament.id) {
+          setAssignments(item.assignments);
+          setDraftStored(stored);
+          const own = evaluatePlanningAssignments({
+            ...operationalConstraints([workspace]),
+            assignments: item.assignments,
+          }).proposal;
+          setQualityScore(own.quality.score);
+          setDistributionRate(own.quality.distributionRate);
+          setDiagnostics(
+            own.diagnostics.map((diagnostic) => diagnostic.message),
+          );
+          setPanel(own.unscheduledMatchIds.length ? "missing" : "calendar");
+        }
+      }
+      setManualEdit(false);
+      setSelectedMatchId(null);
       setMessage(
-        `Proposition complète : ${proposal.quality.scheduledMatches} parties planifiés, qualité ${proposal.quality.score}/100.`,
+        `${proposal.assignments.length}/${constraints.matches.length} parties placées${joint ? " sur les tournois calculés ensemble" : ""}. ${allStored ? "Brouillon conservé sur cet appareil." : "Stockage local indisponible : enregistrez avant de quitter."}`,
       );
-    } else {
+    } catch (reason) {
       setError(
-        `${proposal.unscheduledMatchIds.length} rencontre(s) restent impossibles à placer. Consultez les diagnostics.`,
+        reason instanceof Error
+          ? reason.message
+          : "Impossible de calculer le planning.",
       );
+    } finally {
+      setOptimizing(false);
     }
   };
 
-  const changeMatchSlot = (match: PlanningMatch, slotId: string) => {
-    if (!workspace) return;
-    const next = [
-      ...assignments.filter((assignment) => assignment.matchId !== match.id),
-      ...(slotId ? [{ matchId: match.id, slotId }] : []),
-    ];
-    const validation = validatePlanning({
-      matches: workspace.matches,
-      slots: workspace.slots,
-      availability: workspace.availability,
-      assignments: next,
-      minimumRestMinutes: workspace.tournament.minimumRestMinutes,
-    });
-    if (!validation.valid) {
-      setError(validation.diagnostics[0]?.message ?? "Déplacement impossible.");
-      return;
+  const editSnapshot = useMemo(() => {
+    if (!workspace || !selectedMatchId || optimizing) return null;
+    const constraints = operationalConstraints([workspace]);
+    if (!validatePlanning({ ...constraints, assignments }).valid) return null;
+    return {
+      matches: constraints.matches,
+      slots: constraints.slots,
+      constraints,
+      ...evaluatePlanningAssignments({ ...constraints, assignments }),
+    };
+  }, [workspace, assignments, selectedMatchId, optimizing]);
+
+  const moveOptions = useMemo(
+    () =>
+      editSnapshot && selectedMatchId
+        ? listLabMoveOptions(editSnapshot, selectedMatchId).options
+        : [],
+    [editSnapshot, selectedMatchId],
+  );
+
+  const changeMatchSlot = (match: PlanningMatch, value: string) => {
+    if (!workspace || !editSnapshot) return;
+    let next: PlanningAssignment[];
+    if (value === "current") return;
+    if (!value) {
+      if (!window.confirm("Déprogrammer cette rencontre ?")) return;
+      next = assignments.filter((entry) => entry.matchId !== match.id);
+    } else {
+      const option = moveOptions[Number(value)];
+      if (!option) return;
+      if (
+        option.fairnessWarnings.length &&
+        !window.confirm(
+          "Ce placement dégrade le rythme ou les horaires d’une équipe. Confirmer ?",
+        )
+      )
+        return;
+      try {
+        next = applyLabMoveOption(editSnapshot, match.id, option).proposal
+          .assignments;
+      } catch (reason) {
+        setError(
+          reason instanceof Error ? reason.message : "Déplacement impossible.",
+        );
+        return;
+      }
     }
+    const stored = writeDraft(workspace, next);
+    setDraftStored(stored);
     setAssignments(next);
     setManualEdit(true);
     setQualityScore(null);
     setDistributionRate(null);
     setDiagnostics([]);
     setError("");
-    setMessage("Modification locale valide. Enregistrez pour la conserver.");
+    setMessage(
+      stored
+        ? "Modification valide, brouillon conservé sur cet appareil."
+        : "Modification valide. Stockage local indisponible.",
+    );
   };
 
   const save = async () => {
-    if (!workspace || !complete) return;
+    if (!workspace || optimizing) return;
     const validation = validatePlanning({
-      matches: workspace.matches,
-      slots: workspace.slots,
-      availability: workspace.availability,
+      ...operationalConstraints([workspace]),
       assignments,
-      minimumRestMinutes: workspace.tournament.minimumRestMinutes,
     });
     if (!validation.valid) {
       setError(
         validation.diagnostics[0]?.message ?? "Le planning est invalide.",
       );
+      return;
+    }
+    if (!complete) {
+      const stored = writeDraft(workspace, assignments);
+      setDraftStored(stored);
+      setError(
+        stored
+          ? ""
+          : "Stockage local indisponible. Le brouillon reste seulement ouvert dans cet écran.",
+      );
+      if (stored)
+        setMessage(
+          "Brouillon incomplet enregistré sur cet appareil. Aucune partie publiée.",
+        );
       return;
     }
     setSaving(true);
@@ -795,6 +993,8 @@ export function AdminTournamentPlanningPage({
       setTournaments(
         items.filter((item) => editablePlanningStatuses.has(item.status)),
       );
+      writeDraft({ ...workspace, planning: assignments }, assignments);
+      setDraftStored(false);
       setSavedAssignments(assignments);
       setManualEdit(false);
       setWorkspace((current) =>
@@ -970,7 +1170,9 @@ export function AdminTournamentPlanningPage({
         <label className="admin-tournament-planning__tournament-select">
           Tournoi
           <select
-            disabled={loading || saving || savingColors || printing}
+            disabled={
+              loading || saving || optimizing || savingColors || printing
+            }
             value={selectedId}
             onChange={(event) => void chooseTournament(event.target.value)}
           >
@@ -999,14 +1201,29 @@ export function AdminTournamentPlanningPage({
           </button>
           <button
             type="button"
-            disabled={globalView || !workspace || saving}
-            onClick={generate}
+            disabled={globalView || !workspace || saving || optimizing}
+            onClick={() => void calculate()}
           >
             <WandSparkles aria-hidden="true" />
-            {assignments.length > 0
-              ? "Optimiser le planning"
-              : "Générer le planning"}
+            {optimizing
+              ? "Calcul en cours…"
+              : assignments.length > 0
+                ? "Optimiser le planning"
+                : "Générer le planning"}
           </button>
+          {workspace?.tournament.status === "pools_validated" &&
+            !workspace.planning.length &&
+            tournaments.filter((item) => item.status === "pools_validated")
+              .length > 1 && (
+              <button
+                type="button"
+                disabled={globalView || saving || optimizing}
+                onClick={() => void calculate(true)}
+              >
+                <WandSparkles aria-hidden="true" />
+                Calculer ensemble les tournois sans planning
+              </button>
+            )}
           <button
             className="admin-tournament-planning__primary"
             type="button"
@@ -1014,13 +1231,17 @@ export function AdminTournamentPlanningPage({
               globalView ||
               !workspace ||
               saving ||
-              !complete ||
+              optimizing ||
               (!dirty && workspace.tournament.status === "planning_generated")
             }
             onClick={() => void save()}
           >
             <Save aria-hidden="true" />
-            {saving ? "Enregistrement…" : "Enregistrer le planning"}
+            {saving
+              ? "Enregistrement…"
+              : complete
+                ? "Enregistrer le planning"
+                : "Enregistrer le brouillon"}
           </button>
         </div>
       </div>
@@ -1157,7 +1378,9 @@ export function AdminTournamentPlanningPage({
           <div className="admin-card planning-workflow-status" role="status">
             <strong>
               {dirty
-                ? "Modifications non enregistrées"
+                ? draftStored
+                  ? "Brouillon sur cet appareil · non publié"
+                  : "Modifications non enregistrées"
                 : workspace.tournament.status === "planning_generated"
                   ? "Planning enregistré · non publié"
                   : "Planning provisoire · non publié"}
@@ -1710,22 +1933,39 @@ export function AdminTournamentPlanningPage({
                 </button>
               </header>
               <label>
-                Déplacer vers un créneau commun (
-                {compatibleSlots(selectedMatch).length})
+                Déplacer ou échanger ({moveOptions.length} possibilités)
                 <select
-                  disabled={saving}
-                  value={selectedAssignment?.slotId ?? ""}
+                  disabled={saving || optimizing || !editSnapshot}
+                  value={selectedAssignment ? "current" : ""}
                   onChange={(event) =>
                     changeMatchSlot(selectedMatch, event.target.value)
                   }
                 >
                   <option value="">Non planifié</option>
-                  {compatibleSlots(selectedMatch).map((slot) => (
-                    <option key={slot.id} value={slot.id}>
-                      {formatDateLong(slot.date)} · {formatTime(slot.startsAt)}{" "}
-                      · {slot.resourceName}
-                    </option>
-                  ))}
+                  {selectedAssignment && (
+                    <option value="current">Créneau actuel</option>
+                  )}
+                  {moveOptions.map((option, index) => {
+                    const slot = slotById.get(option.slotId)!;
+                    const other = option.swapMatchId
+                      ? matchById.get(option.swapMatchId)
+                      : undefined;
+                    const back = option.returnSlotId
+                      ? slotById.get(option.returnSlotId)
+                      : undefined;
+                    return (
+                      <option key={index} value={index}>
+                        {formatDateLong(slot.date)} ·{" "}
+                        {formatTime(slot.startsAt)} · {slot.resourceName}
+                        {other && back
+                          ? ` · ${selectedAssignment ? "Échange" : "Déplacement"} : ${seriesById.get(other.seriesId)?.name ?? "Série"} · ${teamName(other.teamAId)} — ${teamName(other.teamBId)} vers ${formatDateLong(back.date)} ${formatTime(back.startsAt)}`
+                          : ""}
+                        {option.fairnessWarnings.length
+                          ? " · rythme/horaires à vérifier"
+                          : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
               {error && (
@@ -1734,8 +1974,8 @@ export function AdminTournamentPlanningPage({
                 </p>
               )}
               <p>
-                Un déplacement impossible est refusé immédiatement : terrain
-                occupé, équipe déjà en match ou disponibilité non respectée.
+                Seuls les déplacements et échanges compatibles sont proposés.
+                Aucune autre rencontre n’est supprimée.
               </p>
             </aside>
           )}

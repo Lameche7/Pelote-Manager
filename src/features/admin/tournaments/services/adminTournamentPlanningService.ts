@@ -46,6 +46,7 @@ export type TournamentPlanningWorkspace = {
     displayOrder: number;
   }>;
   teams: TournamentPlanningTeam[];
+  playerIdsByTeam: ReadonlyMap<string, readonly string[]>;
   slots: PlanningSlot[];
   availability: TeamPlanningAvailability[];
   matches: PlanningMatch[];
@@ -108,7 +109,21 @@ export const mapPlanningWorkspace = (
   const root = (value ?? {}) as Row;
   const tournament = (root.tournament ?? {}) as Row;
 
+  const playerIdsByTeam = new Map<string, string[]>();
+  for (const identity of rows(root.player_identities)) {
+    const teamId = String(identity.team_id ?? "");
+    const keys = Array.isArray(identity.keys)
+      ? identity.keys.filter(
+          (key): key is string => typeof key === "string" && !!key,
+        )
+      : [];
+    if (teamId)
+      playerIdsByTeam.set(teamId, [
+        ...new Set([...(playerIdsByTeam.get(teamId) ?? []), ...keys]),
+      ]);
+  }
   return {
+    playerIdsByTeam,
     tournament: {
       id: String(tournament.id ?? ""),
       name: String(tournament.name ?? ""),

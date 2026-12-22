@@ -9,7 +9,7 @@ import {
 } from "./poolEngine.js";
 import {
   buildRoundRobinMatches,
-  generatePlanningProposal,
+  generateAdvancedPlanningProposal,
   planningWeekKey,
   evaluatePlanningAssignments,
   createPlanningEditCheck,
@@ -175,10 +175,9 @@ export function simulatePlanningLab(
       allowedSlotIdsByMatch,
       playerIdsByTeam,
     };
-    const proposal = generatePlanningProposal({
+    const proposal = generateAdvancedPlanningProposal({
       ...constraints,
       iterations: options.iterations ?? 20,
-      repairUnscheduled: true,
       random: options.random,
     });
     const validation = validatePlanning({
@@ -216,10 +215,7 @@ export function simulatePlanningLab(
   return best;
 }
 
-export function labCommonSlots(
-  result: ReturnType<typeof simulatePlanningLab>,
-  matchId: string,
-) {
+export function labCommonSlots(result: LabSimulation, matchId: string) {
   const match = result.matches.find((item) => item.id === matchId);
   if (!match) return [];
   const allowed = result.constraints.allowedSlotIdsByMatch.get(match.id);
@@ -267,7 +263,10 @@ export function changeLabAssignment(
   };
 }
 
-type LabSimulation = ReturnType<typeof simulatePlanningLab>;
+type LabSimulation = Pick<
+  ReturnType<typeof simulatePlanningLab>,
+  "matches" | "slots" | "constraints" | "proposal" | "validation"
+>;
 
 export type LabMoveOption = {
   slotId: string;
@@ -461,7 +460,16 @@ export function listLabMoveOptions(
       labCommonSlots(result, other.matchId).find(
         (candidate) => physicalSlotKey(candidate) === physicalSlotKey(source),
       );
-    if (!other || !back || !tryOption(slot, other, back)) conflictCount++;
+    if (other && back && tryOption(slot, other, back)) continue;
+    if (!source && other) {
+      const relocation = labCommonSlots(result, other.matchId).find(
+        (candidate) =>
+          physicalSlotKey(candidate) !== physicalSlotKey(slot) &&
+          tryOption(slot, other, candidate),
+      );
+      if (relocation) continue;
+    }
+    conflictCount++;
   }
   options.sort(
     (a, b) =>
@@ -504,8 +512,8 @@ export function inspectLabEarlyOptions(result: LabSimulation, teamId: string) {
     });
 }
 
-export function applyLabMoveOption(
-  result: LabSimulation,
+export function applyLabMoveOption<T extends LabSimulation>(
+  result: T,
   matchId: string,
   option: LabMoveOption,
 ) {

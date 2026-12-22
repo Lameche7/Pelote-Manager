@@ -1196,6 +1196,86 @@ export const generatePlanningProposal = ({
   };
 };
 
+/** The lab and the actual administrator use this same capacity-first policy.
+ * An existing valid plan is an incumbent, never discarded for a worse result.
+ */
+export const generateAdvancedPlanningProposal = (
+  options: GeneratePlanningOptions & { incumbent?: PlanningAssignment[] },
+): PlanningProposal => {
+  const { incumbent, ...constraints } = options;
+  const lateCount = (proposal: PlanningProposal) => {
+    const matches = new Map(options.matches.map((match) => [match.id, match]));
+    const slots = new Map(options.slots.map((slot) => [slot.id, slot]));
+    const counts = new Map<
+      string,
+      { total: number; scheduled: number; late: number }
+    >();
+    for (const match of options.matches) {
+      for (const id of matchTeams(match)) {
+        const count = counts.get(id) ?? { total: 0, scheduled: 0, late: 0 };
+        count.total++;
+        counts.set(id, count);
+      }
+    }
+    for (const assignment of proposal.assignments) {
+      const match = matches.get(assignment.matchId)!;
+      const slot = slots.get(assignment.slotId)!;
+      for (const id of matchTeams(match)) {
+        const count = counts.get(id)!;
+        count.scheduled++;
+        if (timeToMinutes(slot.startsAt) >= 1260) count.late++;
+      }
+    }
+    return [...counts.values()].filter(
+      (count) =>
+        count.total >= 2 &&
+        count.scheduled === count.total &&
+        count.late === count.total,
+    ).length;
+  };
+  const better = (candidate: PlanningProposal, previous: PlanningProposal) => {
+    if (
+      candidate.unscheduledMatchIds.length !==
+      previous.unscheduledMatchIds.length
+    )
+      return (
+        candidate.unscheduledMatchIds.length <
+        previous.unscheduledMatchIds.length
+      );
+    const weekly =
+      (candidate.quality.weeklyExcess ?? 0) -
+      (previous.quality.weeklyExcess ?? 0);
+    if (weekly !== 0) return weekly < 0;
+    const late = lateCount(candidate) - lateCount(previous);
+    if (late !== 0) return late < 0;
+    return proposalIsBetter(candidate, previous);
+  };
+  let best =
+    incumbent &&
+    validatePlanning({ ...constraints, assignments: incumbent }).valid
+      ? evaluatePlanningAssignments({ ...constraints, assignments: incumbent })
+          .proposal
+      : undefined;
+  // A complete, rhythm-compliant plan with no team playing exclusively late
+  // has already attained the main sporting objectives. Preserve its slots.
+  if (
+    best &&
+    !best.unscheduledMatchIds.length &&
+    !best.quality.weeklyExcess &&
+    !lateCount(best)
+  )
+    return best;
+  const candidate = generatePlanningProposal({
+    ...constraints,
+    repairUnscheduled: true,
+    optimizeLateHours: true,
+    optimizeWeeklyRhythm: true,
+    iterations: options.iterations ?? 20,
+  });
+  if (!best || better(candidate, best)) best = candidate;
+  return best;
+};
+
 export const planningMatchCountForPoolSize = (teamCount: number) =>
   teamCount < 2 ? 0 : (teamCount * (teamCount - 1)) / 2;
 
