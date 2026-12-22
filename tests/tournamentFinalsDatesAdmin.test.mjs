@@ -63,7 +63,7 @@ test("le super-admin prépare les qualifications du club sélectionné sans util
   );
   assert.match(
     scopedAdmin,
-    /<AdminTournamentQualificationPage key=\{club\.id\} scopedClubId=\{club\.id\}/,
+    /<AdminTournamentQualificationPage\s+key=\{club\.id\}\s+scopedClubId=\{club\.id\}/,
   );
   assert.match(page, /createPlatformTournamentAdminService\(scopedClubId\)/);
   assert.match(page, /getSettings\(selectedId, scopedClubId\)/);
