@@ -29,6 +29,7 @@ export type FinalStagePlanningActualMatch = {
 export type FinalStagePlanningNode = {
   id: string;
   seriesId: string;
+  poolEndsOnOverride?: string | null;
   round: string;
   roundNumber: number;
   displayOrder: number;

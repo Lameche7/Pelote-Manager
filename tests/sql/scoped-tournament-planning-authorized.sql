@@ -32,6 +32,9 @@ declare
   unlock_pool_ids uuid[];
   unlock_match_ids uuid[];
   unlock_slot_count integer;
+  deadline_payload jsonb;
+  extended_plan jsonb;
+  t2_series uuid;
 begin
   if pilotoki_private.planning_registration_player_key(c,'Jean','Dupont','06 12 34 56 78')
     is distinct from pilotoki_private.planning_registration_player_key(c,' JEAN ','DUPONT','+33 6 12 34 56 78')
@@ -193,6 +196,20 @@ begin
   end;
   if (select count(*) from public.tournament_match_planning where tournament_id=t2)<>3 then raise exception 'Rejected save changed prior planning'; end if;
 
+  select id into t2_series from public.tournament_series where tournament_id=t2;
+  deadline_payload:=jsonb_build_array(jsonb_build_object('id',t2_series,'previous',null,'pool_ends_on_override','2027-02-01'));
+  begin
+    perform public.admin_update_tournament_series_pool_deadlines(t2,deadline_payload,c);
+    raise exception 'Deadline invalidated saved planning' using errcode='XX000';
+  exception when raise_exception then
+    if sqlerrm<>'Tournament pool deadlines invalidate saved planning' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+  begin
+    perform public.admin_update_tournament_series_pool_deadlines(t2,deadline_payload,c);
+    raise exception 'Player could edit deadlines' using errcode='XX000';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
   -- Unlock only the selected unpublished planning, with an exact confirmation.
   select jsonb_agg(jsonb_build_object('match_id',p.match_id,'slot_id',concat(p.resource_id,'|',p.play_date,'|',p.starts_at,'|',p.ends_at))) into unlock_expected
   from public.tournament_match_planning p where p.tournament_id=t2;
@@ -247,6 +264,45 @@ begin
   if public.admin_prepare_tournament_matches_for_club(c,t2)<>3 then raise exception 'Match preparation changed after unlock'; end if;
   perform public.admin_save_tournament_planning_for_club(c,t2,p2);
   if public.admin_unlock_tournament_planning(t2,unlock_expected,c)<>3 then raise exception 'Scoped unlock failed'; end if;
+  -- The local administrator can shorten a series without changing registration dates.
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+  perform public.admin_update_tournament_series_pool_deadlines(t2,deadline_payload);
+  w:=public.admin_get_tournament_planning_workspace(t2);
+  if w->'series'->0->>'pool_ends_on_override' is distinct from '2027-02-01'
+    or exists(select 1 from jsonb_array_elements(w->'slots') v where (v->>'date')::date>'2027-02-01')
+    or (select pool_ends_on from public.tournaments where id=t2)<>'2027-02-28'
+  then raise exception 'Shorter deadline not projected'; end if;
+  begin
+    perform public.admin_save_tournament_planning(t2,p2);
+    raise exception 'Late pool placement accepted' using errcode='XX000';
+  exception when invalid_parameter_value then
+    if sqlerrm<>'Tournament planning exceeds series pool deadline' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+  perform public.admin_update_tournament_series_pool_deadlines(t2,jsonb_build_array(jsonb_build_object(
+    'id',t2_series,'previous','2027-02-01','pool_ends_on_override','2027-03-01')),c);
+  w:=public.admin_get_tournament_planning_workspace_for_club(c,t2);
+  if not exists(select 1 from jsonb_array_elements(w->'slots') v where v->>'date'='2027-03-01')
+  then raise exception 'Extended declared slot missing'; end if;
+  select jsonb_build_object('planning',jsonb_agg(case when ord=3 then value||jsonb_build_object(
+    'play_date','2027-03-01','starts_at','18:00','ends_at','19:00') else value end order by ord))
+    into extended_plan from jsonb_array_elements(p2->'planning') with ordinality as x(value,ord);
+  perform public.admin_save_tournament_planning_for_club(c,t2,extended_plan);
+  if not exists(select 1 from public.tournament_match_planning where tournament_id=t2 and play_date='2027-03-01')
+  then raise exception 'Extended pool placement missing'; end if;
+  begin
+    insert into public.tournament_final_planning_nodes(tournament_id,series_id,resource_id,play_date,starts_at,ends_at)
+      values(t2,t2_series,r2,'2027-03-01','18:00','19:00');
+    raise exception 'Final before pool deadline accepted' using errcode='XX000';
+  exception when invalid_parameter_value then
+    if sqlerrm<>'Tournament planning exceeds series pool deadline' then raise; end if;
+  end;
+  if (select pool_ends_on from public.tournaments where id=t2)<>'2027-02-28'
+    or (select count(*) from public.tournament_team_availability_slots where tournament_id=t2)<>unlock_slot_count
+  then raise exception 'Registration data modified'; end if;
+  if has_function_privilege('anon','public.admin_update_tournament_series_pool_deadlines(uuid,jsonb,uuid)','execute')
+    or not has_function_privilege('authenticated','public.admin_update_tournament_series_pool_deadlines(uuid,jsonb,uuid)','execute')
+  then raise exception 'Unexpected deadline privileges'; end if;
 
 end $check$;
 rollback;

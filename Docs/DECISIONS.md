@@ -140,3 +140,11 @@ Le calcul avancé, le rattrapage des parties non placées et les contrôles des 
 ## Déverrouillage d’un planning non publié
 
 Un administrateur autorisé peut déverrouiller un planning généré : les placements sont archivés dans l’audit puis retirés, les parties repassent à programmer et le tournoi revient aux poules validées. Les poules, les équipes, les disponibilités et leurs identifiants sont conservés. Une confirmation portant sur les placements officiels exacts est obligatoire ; les plannings publiés, joués ou notifiés sont exclus. Cette action permet de reprendre les corrections des équipes sans rouvrir les inscriptions.
+
+
+### 2026-12-22 – Échéance de poules par série (programmation réelle)
+
+- `tournament_series.pool_ends_on_override` est nullable : sans exception, la date générale demeure applicable. L'organisateur peut anticiper ou prolonger une série jusqu'à la veille des finales (dans la période du tournoi). Aucun changement des dates d'inscription ni des disponibilités.
+- Le workspace opérationnel propose l'union des créneaux existants admissibles, et le moteur applique la borne de chaque match. Au-delà de la date globale, seuls les créneaux ordinaires réellement générés et les disponibilités déclarées sont utilisables ; les créneaux spéciaux des finales sont exclus.
+- La sauvegarde et les déplacements vérifient la borne côté serveur. Les phases finales d'une série prolongée ne peuvent commencer avant le lendemain de sa date limite ; les terrain occupés par les poules ne peuvent être attribués aux finales. Les autres règles de programmation sont conservées.
+- La modification des dates est réservée à l'administrateur autorisé avant publication. Si elle rend un planning officiel invalide, déverrouiller explicitement avant de modifier. Aucun réarrangement automatique ni notification lors de la modification. Le laboratoire reste inchangé.

@@ -173,6 +173,7 @@ export type TournamentFinalPlanningWorkspace = {
 
 export type TournamentFinalFullPlanningSeries = {
   id: string;
+  poolEndsOnOverride?: string | null;
   name: string;
   color: string;
   displayOrder: number;
@@ -399,6 +400,7 @@ const mapFullPlanningWorkspace = (
       name: String(series.name ?? "Série"),
       color: String(series.color ?? "#2563EB"),
       displayOrder: Number(series.display_order ?? 0),
+      poolEndsOnOverride: nullableString(series.pool_ends_on_override),
       qualifierCount: Number(series.qualifier_count ?? 0),
       crossPools: false,
       seeds: rows(series.seeds).map((seed) => ({

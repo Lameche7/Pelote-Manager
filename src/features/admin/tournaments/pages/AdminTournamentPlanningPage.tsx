@@ -62,6 +62,7 @@ import {
 import {
   draftKey,
   operationalConstraints,
+  effectivePoolEnd,
   restorePlanningDraft,
   serializePlanningDraft,
 } from "@/features/tournaments/domain/operationalPlanning";
@@ -193,6 +194,9 @@ export function AdminTournamentPlanningPage({
   const [seriesColors, setSeriesColors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [poolDeadlines, setPoolDeadlines] = useState<Record<string, string>>(
+    {},
+  );
   const [savingColors, setSavingColors] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -253,6 +257,14 @@ export function AdminTournamentPlanningPage({
     setMatchSearch("");
     setOnlyImpossible(false);
     setAnchorDate(loaded.tournament.poolStartsOn || loaded.tournament.startsOn);
+    setPoolDeadlines(
+      Object.fromEntries(
+        loaded.series.map((series) => [
+          series.id,
+          series.poolEndsOnOverride ?? "",
+        ]),
+      ),
+    );
     setSeriesColors(
       Object.fromEntries(
         loaded.series.map((series) => [series.id, series.color]),
@@ -375,6 +387,19 @@ export function AdminTournamentPlanningPage({
       (series) => seriesColors[series.id] !== series.color,
     ) ?? false;
 
+  const deadlinesDirty =
+    workspace?.series.some(
+      (series) =>
+        (poolDeadlines[series.id] ?? "") !== (series.poolEndsOnOverride ?? ""),
+    ) ?? false;
+  const maxPoolDeadline = workspace
+    ? workspace.tournament.finalsEndsOn
+      ? [
+          addDaysIso(workspace.tournament.finalsEndsOn, -1),
+          workspace.tournament.endsOn,
+        ].sort()[0]
+      : workspace.tournament.endsOn
+    : "";
   const compatibleSlots = (match: PlanningMatch): PlanningSlot[] => {
     if (!workspace) return [];
     const teamA = availabilityByTeam.get(match.teamAId) ?? new Set<string>();
@@ -382,7 +407,12 @@ export function AdminTournamentPlanningPage({
     return workspace.slots
       .filter((slot) => {
         const key = slotAvailabilityKey(slot);
-        return teamA.has(key) && teamB.has(key);
+        const deadline = effectivePoolEnd(workspace, match.seriesId);
+        return (
+          (!deadline || slot.date <= deadline) &&
+          teamA.has(key) &&
+          teamB.has(key)
+        );
       })
       .sort((left, right) =>
         `${left.date}|${left.startsAt}|${left.resourceName}`.localeCompare(
@@ -1083,6 +1113,76 @@ export function AdminTournamentPlanningPage({
     }
   };
 
+  const savePoolDeadlines = async () => {
+    if (!workspace || !deadlinesDirty || saving || optimizing || savingColors)
+      return;
+    if (dirty || colorsDirty) {
+      if (
+        !window.confirm(
+          "Les dates vont changer. Les placements du brouillon encore compatibles seront conservés ; les autres devront être reprogrammés. Les couleurs non enregistrées seront réinitialisées. Continuer ?",
+        )
+      )
+        return;
+    }
+    const values = workspace.series.map((series) => ({
+      id: series.id,
+      date: poolDeadlines[series.id] || null,
+      previous: series.poolEndsOnOverride ?? null,
+    }));
+    if (
+      values.some(
+        ({ date }) =>
+          date &&
+          (date < workspace.tournament.poolStartsOn || date > maxPoolDeadline),
+      )
+    ) {
+      setError(
+        "Choisissez une date entre le début des poules et la veille des finales.",
+      );
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await adminTournamentPlanningService.savePoolDeadlines(
+        workspace.tournament.id,
+        values,
+        scopedClubId,
+      );
+      const refreshed = await adminTournamentPlanningService.get(
+        workspace.tournament.id,
+        scopedClubId,
+      );
+      const constraints = operationalConstraints([refreshed]);
+      const retained = assignments.filter(({ matchId, slotId }) =>
+        constraints.allowedSlotIdsByMatch.get(matchId)?.has(slotId),
+      );
+      const validDraft =
+        dirty &&
+        validatePlanning({ ...constraints, assignments: retained }).valid;
+      hydrate(refreshed, false);
+      if (validDraft) {
+        setAssignments(retained);
+        setManualEdit(true);
+        setDraftStored(writeDraft(refreshed, retained));
+      } else {
+        writeDraft(refreshed, refreshed.planning);
+      }
+      setMessage(
+        `Dates de fin de poules enregistrées. ${dirty ? (validDraft ? `${retained.length} placement(s) du brouillon conservé(s). ` : "Le planning officiel a été conservé ; le brouillon est incompatible. ") : ""}Lancez le calcul ou l’optimisation.`,
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Impossible d’enregistrer les échéances.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const saveColors = async () => {
     if (!workspace || !colorsDirty) return;
     setSavingColors(true);
@@ -1261,7 +1361,9 @@ export function AdminTournamentPlanningPage({
           </button>
           <button
             type="button"
-            disabled={globalView || !workspace || saving || optimizing}
+            disabled={
+              globalView || !workspace || saving || optimizing || deadlinesDirty
+            }
             onClick={() => void calculate()}
           >
             <WandSparkles aria-hidden="true" />
@@ -1304,6 +1406,7 @@ export function AdminTournamentPlanningPage({
               !workspace ||
               saving ||
               optimizing ||
+              deadlinesDirty ||
               (!dirty && workspace.tournament.status === "planning_generated")
             }
             onClick={() => void save()}
@@ -1317,6 +1420,74 @@ export function AdminTournamentPlanningPage({
           </button>
         </div>
       </div>
+
+      {workspace && !globalView && (
+        <details className="admin-card planning-pool-deadlines">
+          <summary>Dates de fin de poules par série</summary>
+          <p>
+            Fin de poules générale :{" "}
+            <strong>{formatDate(workspace.tournament.poolEndsOn)}</strong>. Une
+            date personnalisée remplace cette échéance uniquement pour la série
+            concernée, y compris au-delà de la date générale. Les créneaux et
+            disponibilités existants restent obligatoires.
+          </p>
+          <div className="planning-pool-deadlines__grid">
+            {workspace.series.map((series) => (
+              <div key={series.id} className="planning-pool-deadlines__row">
+                <label>
+                  <span>{series.name}</span>
+                  <input
+                    type="date"
+                    aria-label={`Fin de poules – ${series.name}`}
+                    min={workspace.tournament.poolStartsOn}
+                    max={maxPoolDeadline}
+                    value={
+                      poolDeadlines[series.id] ||
+                      workspace.tournament.poolEndsOn
+                    }
+                    disabled={saving || optimizing || savingColors}
+                    onChange={(event) =>
+                      setPoolDeadlines((current) => ({
+                        ...current,
+                        [series.id]:
+                          event.target.value === workspace.tournament.poolEndsOn
+                            ? ""
+                            : event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                {poolDeadlines[series.id] ? (
+                  <button
+                    type="button"
+                    disabled={saving || optimizing}
+                    onClick={() =>
+                      setPoolDeadlines((current) => ({
+                        ...current,
+                        [series.id]: "",
+                      }))
+                    }
+                  >
+                    Date générale
+                  </button>
+                ) : (
+                  <span className="planning-pool-deadlines__default">
+                    Date générale
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="admin-tournament-planning__primary"
+            disabled={!deadlinesDirty || saving || optimizing || savingColors}
+            onClick={() => void savePoolDeadlines()}
+          >
+            Enregistrer les dates
+          </button>
+        </details>
+      )}
 
       <div className="admin-card planning-scope">
         <div

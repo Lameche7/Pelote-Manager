@@ -81,7 +81,14 @@ export const finalRoundDateWindow = ({
   const toDate = (ordinal: number) =>
     new Date(ordinal * 86_400_000).toISOString().slice(0, 10);
   return {
-    earliest: toDate(firstDay),
+    earliest: toDate(
+      Math.max(
+        firstDay,
+        node.poolEndsOnOverride
+          ? dateOrdinal(node.poolEndsOnOverride) + 1
+          : firstDay,
+      ),
+    ),
     latest: toDate(lastDay),
   };
 };
@@ -93,6 +100,8 @@ const slotWithinRound = (
   finalsStartsOn?: string,
   finalsEndsOn?: string,
 ) => {
+  if (node.poolEndsOnOverride && slot.date <= node.poolEndsOnOverride)
+    return false;
   if (!finalsStartsOn || !finalsEndsOn) return true;
   const window = finalRoundDateWindow({
     node,
@@ -163,10 +172,13 @@ export const finalRoundAvailableSlots = ({
   // A future bracket position is a provisional reservation, not a matchup:
   // do not require every possible winner to share the same availability.
   // Once both opponents are known, ordinary availability rules apply.
+  const afterPools = slots.filter(
+    (slot) => !node.poolEndsOnOverride || slot.date > node.poolEndsOnOverride,
+  );
   const common =
     !node.actualMatchId && node.round !== "preliminary"
-      ? slots
-      : slots.filter((slot) =>
+      ? afterPools
+      : afterPools.filter((slot) =>
           isFinalStageSlotCommonForNode({ node, slot, availability }),
         );
   if (!finalsStartsOn || !finalsEndsOn) {
@@ -320,6 +332,15 @@ export const validateFullFinalStagePlanning = ({
     const slot = slotById.get(assignment.slotId);
     if (!node || !slot) continue;
 
+    if (node.poolEndsOnOverride && slot.date <= node.poolEndsOnOverride) {
+      diagnostics.push({
+        nodeId: node.id,
+        code: "invalid_assignment",
+        message:
+          "La phase finale doit commencer après la fin des poules de cette série.",
+      });
+      continue;
+    }
     const normalWindow =
       finalsStartsOn && finalsEndsOn
         ? finalRoundDateWindow({ node, nodes, finalsStartsOn, finalsEndsOn })

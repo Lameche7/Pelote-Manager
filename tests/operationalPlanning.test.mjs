@@ -6,7 +6,10 @@ import {
   restorePlanningDraft,
   serializePlanningDraft,
 } from "../.test-dist/src/features/tournaments/domain/operationalPlanning.js";
-import { validatePlanning } from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
+import {
+  generateAdvancedPlanningProposal,
+  validatePlanning,
+} from "../.test-dist/src/features/tournaments/domain/planningEngine.js";
 
 function fixture(id, playerId) {
   const match = {
@@ -89,4 +92,71 @@ test("le brouillon incomplet est restauré seulement sur une base officielle inc
     true,
   );
   assert.notEqual(draftKey("a", "club", "t"), draftKey("b", "club", "t"));
+});
+
+test("dates de fin indépendantes : anticipation, date générale et prolongation dans le moteur réel", () => {
+  const fixtures = [
+    fixture("short", "one"),
+    fixture("default", "two"),
+    fixture("long", "three"),
+  ];
+  const [short, normal, late] = ["2027-04-04", "2027-04-07", "2027-04-10"].map(
+    (date, i) => ({
+      id: "slot" + i,
+      resourceId: "court",
+      resourceName: "court",
+      date,
+      startsAt: "18:00",
+      endsAt: "19:00",
+    }),
+  );
+  const workspace = {
+    tournament: { minimumRestMinutes: 0, poolEndsOn: "2027-04-07" },
+    series: [
+      { id: "short", poolEndsOnOverride: "2027-04-04" },
+      { id: "default" },
+      { id: "long", poolEndsOnOverride: "2027-04-10" },
+    ],
+    matches: fixtures.flatMap((x) => x.matches),
+    slots: [short, normal, late],
+    availability: fixtures.flatMap((x, i) =>
+      x.availability.map((t) => ({ ...t, slots: [[short, normal, late][i]] })),
+    ),
+    playerIdsByTeam: new Map(fixtures.flatMap((x) => [...x.playerIdsByTeam])),
+    planning: [],
+  };
+  const constraints = operationalConstraints([workspace]);
+  assert.deepEqual(
+    [...constraints.allowedSlotIdsByMatch.get("short")],
+    ["slot0"],
+  );
+  assert.deepEqual(
+    [...constraints.allowedSlotIdsByMatch.get("default")],
+    ["slot0", "slot1"],
+  );
+  assert.deepEqual(
+    [...constraints.allowedSlotIdsByMatch.get("long")],
+    ["slot0", "slot1", "slot2"],
+  );
+  const result = generateAdvancedPlanningProposal(constraints);
+  assert.equal(result.assignments.length, 3);
+  assert.equal(
+    validatePlanning({ ...constraints, assignments: result.assignments }).valid,
+    true,
+  );
+  assert.equal(
+    validatePlanning({
+      ...constraints,
+      assignments: [{ matchId: "short", slotId: "slot2" }],
+    }).valid,
+    false,
+  );
+  const draft = serializePlanningDraft(workspace, result.assignments);
+  const changed = {
+    ...workspace,
+    series: workspace.series.map((s) =>
+      s.id === "long" ? { ...s, poolEndsOnOverride: null } : s,
+    ),
+  };
+  assert.equal(restorePlanningDraft(changed, draft).stale, true);
 });

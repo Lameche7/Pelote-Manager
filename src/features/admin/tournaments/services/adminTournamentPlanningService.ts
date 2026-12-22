@@ -23,6 +23,7 @@ export type TournamentPlanningSeries = {
   name: string;
   color: string;
   displayOrder: number;
+  poolEndsOnOverride?: string | null;
 };
 
 export type TournamentPlanningWorkspace = {
@@ -74,6 +75,14 @@ const knownErrors: Record<string, string> = {
     "Une rencontre du planning n’existe plus.",
   "Tournament planning resource is invalid":
     "Un terrain utilisé par le planning n’est pas autorisé pour ce tournoi.",
+  "Tournament pool deadline is invalid":
+    "La date doit appartenir à la période du tournoi, avant le jour des finales.",
+  "Tournament pool deadlines invalidate saved planning":
+    "Des parties enregistrées dépassent la nouvelle échéance. Déverrouillez le planning avant de modifier cette date.",
+  "Tournament pool deadlines changed":
+    "Les dates ont changé depuis le chargement. Actualisez le tournoi.",
+  "Tournament planning exceeds series pool deadline":
+    "Une partie dépasse la fin de poules de sa série.",
   "Tournament planning slot is invalid":
     "Un créneau du planning n’appartient pas à la phase de poules.",
   "Tournament planning violates team availability":
@@ -154,6 +163,9 @@ export const mapPlanningWorkspace = (
       name: String(series.name ?? "Série"),
       color: String(series.color ?? "#2563EB"),
       displayOrder: Number(series.display_order ?? 0),
+      poolEndsOnOverride: series.pool_ends_on_override
+        ? String(series.pool_ends_on_override)
+        : null,
     })),
     resources: rows(root.resources).map((resource) => ({
       id: String(resource.id),
@@ -287,6 +299,27 @@ export const adminTournamentPlanningService = {
     );
     if (error) fail(error, "Impossible de déverrouiller le planning.");
     return Number(data ?? 0);
+  },
+
+  async savePoolDeadlines(
+    tournamentId: string,
+    values: Array<{ id: string; date: string | null; previous: string | null }>,
+    clubId?: string,
+  ): Promise<void> {
+    const { error } = await supabase.rpc(
+      "admin_update_tournament_series_pool_deadlines",
+      {
+        target_tournament_id: tournamentId,
+        payload: values.map(({ id, date, previous }) => ({
+          id,
+          pool_ends_on_override: date,
+          previous,
+        })),
+        ...(clubId ? { target_club_id: clubId } : {}),
+      },
+    );
+    if (error)
+      fail(error, "Impossible d’enregistrer les dates de fin de poules.");
   },
 
   async saveSeriesColors(

@@ -9,7 +9,8 @@ import type {
 } from "./planningEngine.js";
 
 type TournamentPlanningWorkspace = {
-  tournament: { minimumRestMinutes: number };
+  tournament: { minimumRestMinutes: number; poolEndsOn?: string };
+  series?: Array<{ id: string; poolEndsOnOverride?: string | null }>;
   matches: PlanningMatch[];
   slots: PlanningSlot[];
   availability: TeamPlanningAvailability[];
@@ -24,6 +25,16 @@ export const planningSignature = (assignments: PlanningAssignment[]) =>
       .map(({ matchId, slotId }) => [matchId, slotId]),
   );
 
+export function effectivePoolEnd(
+  workspace: TournamentPlanningWorkspace,
+  seriesId: string,
+) {
+  return (
+    workspace.series?.find((series) => series.id === seriesId)
+      ?.poolEndsOnOverride || workspace.tournament.poolEndsOn
+  );
+}
+
 export function operationalConstraints(
   workspaces: TournamentPlanningWorkspace[],
 ) {
@@ -31,10 +42,21 @@ export function operationalConstraints(
   const allowedSlotIdsByMatch = new Map<string, Set<string>>();
   const playerIdsByTeam = new Map<string, readonly string[]>();
   for (const workspace of workspaces) {
-    const allowed = new Set(workspace.slots.map((slot) => slot.id));
+    const allowedByDeadline = new Map<string | undefined, Set<string>>();
     for (const slot of workspace.slots) slots.set(slot.id, slot);
-    for (const match of workspace.matches)
+    for (const match of workspace.matches) {
+      const deadline = effectivePoolEnd(workspace, match.seriesId);
+      let allowed = allowedByDeadline.get(deadline);
+      if (!allowed) {
+        allowed = new Set(
+          workspace.slots
+            .filter((slot) => !deadline || slot.date <= deadline)
+            .map((slot) => slot.id),
+        );
+        allowedByDeadline.set(deadline, allowed);
+      }
       allowedSlotIdsByMatch.set(match.id, allowed);
+    }
     for (const [teamId, keys] of workspace.playerIdsByTeam)
       playerIdsByTeam.set(teamId, keys);
   }
