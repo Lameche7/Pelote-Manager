@@ -73,7 +73,10 @@ export function ErrebotIdentityReview({
     setSearching(true);
     try {
       setCandidates(
-        await errebotImportService.searchIdentityCandidates(query, scopedClubId),
+        await errebotImportService.searchIdentityCandidates(
+          query,
+          scopedClubId,
+        ),
       );
     } catch (cause) {
       setCandidates([]);

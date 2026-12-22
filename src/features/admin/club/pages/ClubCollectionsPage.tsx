@@ -128,7 +128,12 @@ export function ClubSeasonsPage({
                 form.reset();
             }}
           >
-            <input name="name" required maxLength={80} placeholder="2026–2027" />
+            <input
+              name="name"
+              required
+              maxLength={80}
+              placeholder="2026–2027"
+            />
             <label>
               Début
               <input name="start" required type="date" />
@@ -191,8 +196,8 @@ export function ClubSeasonsPage({
             <>
               <h2>Terrains et installations</h2>
               <p>
-                Ajoutez les terrains nécessaires à vos tournois. Précisez le
-                nom du club si le nom du terrain est déjà utilisé.
+                Ajoutez les terrains nécessaires à vos tournois. Précisez le nom
+                du club si le nom du terrain est déjà utilisé.
               </p>
               <form
                 className="club-inline"

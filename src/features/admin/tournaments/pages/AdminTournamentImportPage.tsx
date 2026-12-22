@@ -129,11 +129,10 @@ export function AdminTournamentImportPage({
     setBusy(true);
     setError("");
     try {
-      const matches =
-        await errebotImportService.previewIdentityMatches(
-          payload,
-          scopedClubId,
-        );
+      const matches = await errebotImportService.previewIdentityMatches(
+        payload,
+        scopedClubId,
+      );
       if (matches.length !== payload.length) {
         throw new Error(
           "Le serveur n’a pas retourné un résultat pour chaque joueur Errebot.",
