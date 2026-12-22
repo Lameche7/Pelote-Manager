@@ -585,19 +585,19 @@ $function$;
 revoke all on function pilotoki_private.club_members_for_club(uuid,jsonb) from public,anon,authenticated,service_role;
 
 create or replace function public.admin_list_club_members(filters jsonb DEFAULT '{}'::jsonb)
-RETURNS TABLE(id uuid, club_id uuid, club_name text, licence_number text, last_name text, first_name text, birth_date date, gender text, email text, phone text, is_active boolean, ranking text, category text, is_licensed boolean, linked_account boolean, updated_at timestamp with time zone, total_count bigint) language plpgsql stable security definer set search_path = '' as $
+RETURNS TABLE(id uuid, club_id uuid, club_name text, licence_number text, last_name text, first_name text, birth_date date, gender text, email text, phone text, is_active boolean, ranking text, category text, is_licensed boolean, linked_account boolean, updated_at timestamp with time zone, total_count bigint) language plpgsql stable security definer set search_path = '' as $$
 declare resolved_club_id uuid := public.admin_current_club_id();
 begin
  if auth.uid() is null or resolved_club_id is null or not coalesce(public.has_club_permission(resolved_club_id,'members.manage'),false) then raise exception 'Forbidden' using errcode='42501'; end if;
  return query select * from pilotoki_private.club_members_for_club(resolved_club_id,filters);
-end $;
+end $$;
 
 create or replace function public.platform_admin_list_club_members(target_club_id uuid, filters jsonb DEFAULT '{}'::jsonb)
-RETURNS TABLE(id uuid, club_id uuid, club_name text, licence_number text, last_name text, first_name text, birth_date date, gender text, email text, phone text, is_active boolean, ranking text, category text, is_licensed boolean, linked_account boolean, updated_at timestamp with time zone, total_count bigint) language plpgsql stable security definer set search_path = '' as $
+RETURNS TABLE(id uuid, club_id uuid, club_name text, licence_number text, last_name text, first_name text, birth_date date, gender text, email text, phone text, is_active boolean, ranking text, category text, is_licensed boolean, linked_account boolean, updated_at timestamp with time zone, total_count bigint) language plpgsql stable security definer set search_path = '' as $$
 begin
  if not pilotoki_private.platform_licences_allowed(target_club_id) then raise exception 'Forbidden' using errcode='42501'; end if;
  return query select * from pilotoki_private.club_members_for_club(target_club_id,filters);
-end $;
+end $$;
 revoke all on function public.platform_admin_list_club_members(uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.platform_admin_list_club_members(uuid,jsonb) to authenticated;
 
