@@ -529,7 +529,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/scoped-tournament-pool-authorized.sql
       - name: Installer et vérifier les fonctions de programmation multi-club
         run: |
-          for file in tests/sql/scoped-tournament-planning-fixture.sql tests/sql/scoped-tournament-planning-workspace.draft.sql tests/sql/scoped-tournament-planning-mutations.draft.sql tests/sql/scoped-tournament-planning-grants.sql tests/sql/super-admin-planning-lab-workspace.draft.sql supabase/migrations/20261222112500_admin_planning_shared_identity_keys.sql tests/sql/scoped-tournament-planning-authorized.sql; do
+          for file in tests/sql/scoped-tournament-planning-fixture.sql tests/sql/scoped-tournament-planning-workspace.draft.sql tests/sql/scoped-tournament-planning-mutations.draft.sql tests/sql/scoped-tournament-planning-grants.sql tests/sql/super-admin-planning-lab-workspace.draft.sql supabase/migrations/20261222112500_admin_planning_shared_identity_keys.sql supabase/migrations/20261222132115_admin_unlock_tournament_planning.sql tests/sql/scoped-tournament-planning-authorized.sql; do
             psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f "$file" || exit 1
           done
       - name: Vérifier la limite quotidienne des équipes et les échanges atomiques

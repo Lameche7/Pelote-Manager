@@ -52,3 +52,8 @@ end $fixture$;
 
 -- Align the ephemeral player projection with the deployed workspace schema.
 alter table public.tournament_team_players add column if not exists nickname text;
+
+-- Minimal projections for the planning-unlock safety checks (ephemeral only).
+create table if not exists public.tournament_match_results (match_id uuid references public.tournament_matches(id));
+create table if not exists public.tournament_match_reminder_events (match_id uuid references public.tournament_matches(id));
+create table if not exists public.tournament_match_reminder_history (match_id uuid references public.tournament_matches(id));

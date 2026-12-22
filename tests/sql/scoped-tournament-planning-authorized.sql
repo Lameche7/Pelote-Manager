@@ -28,6 +28,10 @@ declare
   series_id_value uuid;
   reserved_slot jsonb;
   reservation_id_value uuid;
+  unlock_expected jsonb;
+  unlock_pool_ids uuid[];
+  unlock_match_ids uuid[];
+  unlock_slot_count integer;
 begin
   if pilotoki_private.planning_registration_player_key(c,'Jean','Dupont','06 12 34 56 78')
     is distinct from pilotoki_private.planning_registration_player_key(c,' JEAN ','DUPONT','+33 6 12 34 56 78')
@@ -188,5 +192,62 @@ begin
     if sqlerrm<>'Tournament planning conflicts with another tournament' then raise; end if;
   end;
   if (select count(*) from public.tournament_match_planning where tournament_id=t2)<>3 then raise exception 'Rejected save changed prior planning'; end if;
+
+  -- Unlock only the selected unpublished planning, with an exact confirmation.
+  select jsonb_agg(jsonb_build_object('match_id',p.match_id,'slot_id',concat(p.resource_id,'|',p.play_date,'|',p.starts_at,'|',p.ends_at))) into unlock_expected
+  from public.tournament_match_planning p where p.tournament_id=t2;
+  select array_agg(id order by id) into unlock_pool_ids from public.tournament_pools where tournament_id=t2;
+  select array_agg(id order by id) into unlock_match_ids from public.tournament_matches where tournament_id=t2;
+  select count(*) into unlock_slot_count from public.tournament_team_availability_slots where tournament_id=t2;
+  if has_function_privilege('anon','public.admin_unlock_tournament_planning(uuid,jsonb,uuid)','execute')
+    or not has_function_privilege('authenticated','public.admin_unlock_tournament_planning(uuid,jsonb,uuid)','execute')
+  then raise exception 'Unexpected unlock privileges'; end if;
+  begin
+    perform public.admin_unlock_tournament_planning(t2,'[]'::jsonb,c);
+    raise exception 'Stale planning could be unlocked' using errcode='XX000';
+  exception when raise_exception then
+    if sqlerrm<>'Tournament planning changed before unlock' then raise; end if;
+  end;
+  begin
+    perform public.admin_unlock_tournament_planning(t1,'[]'::jsonb,c);
+    raise exception 'Planning with linked event could be unlocked' using errcode='XX000';
+  exception when raise_exception then
+    if sqlerrm<>'Tournament planning has published or played matches' then raise; end if;
+  end;
+  update public.tournaments set status='planning_published' where id=t2;
+  begin
+    perform public.admin_unlock_tournament_planning(t2,unlock_expected,c);
+    raise exception 'Published planning could be unlocked' using errcode='XX000';
+  exception when raise_exception then
+    if sqlerrm<>'Tournament planning cannot be unlocked at this stage' then raise; end if;
+  end;
+  update public.tournaments set status='planning_generated' where id=t2;
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+  begin
+    perform public.admin_unlock_tournament_planning(t2,unlock_expected,c);
+    raise exception 'Player could unlock planning' using errcode='XX000';
+  exception when insufficient_privilege then null; end;
+  insert into public.club_role_permissions(role_id,permission_key)
+  values ('10000000-0000-0000-0000-000000000002','tournaments.manage') on conflict do nothing;
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+  if public.admin_unlock_tournament_planning(t2,unlock_expected)<>3 then raise exception 'Local unlock returned an unexpected count'; end if;
+  if (select status from public.tournaments where id=t2)<>'pools_validated'
+    or exists(select 1 from public.tournament_match_planning where tournament_id=t2)
+    or exists(select 1 from public.tournament_matches where tournament_id=t2 and status<>'to_schedule')
+    or (select array_agg(id order by id) from public.tournament_pools where tournament_id=t2) is distinct from unlock_pool_ids
+    or (select array_agg(id order by id) from public.tournament_matches where tournament_id=t2) is distinct from unlock_match_ids
+    or (select count(*) from public.tournament_team_availability_slots where tournament_id=t2)<>unlock_slot_count
+    or (select count(*) from public.tournament_match_planning where tournament_id=t1)<>3
+  then raise exception 'Unlock did not preserve validated tournament data'; end if;
+  if not exists(select 1 from public.tournament_audit_log where tournament_id=t2 and action='planning_unlocked' and jsonb_array_length(payload->'previous_planning')=3 and created_by=auth.uid())
+  then raise exception 'Previous planning missing from audit'; end if;
+  -- The local administrator can return to team editing, and re-generate with the same match IDs.
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+  update public.tournament_team_players set external_identity_id=null where tournament_id=t2 and external_identity_id=shared_identity;
+  if public.admin_prepare_tournament_matches_for_club(c,t2)<>3 then raise exception 'Match preparation changed after unlock'; end if;
+  perform public.admin_save_tournament_planning_for_club(c,t2,p2);
+  if public.admin_unlock_tournament_planning(t2,unlock_expected,c)<>3 then raise exception 'Scoped unlock failed'; end if;
+
 end $check$;
 rollback;
+

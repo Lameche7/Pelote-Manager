@@ -136,3 +136,7 @@ Les écrans réutilisent les composants partagés de `src/shared/components/form
 ## Planning opérationnel et laboratoire
 
 Le calcul avancé, le rattrapage des parties non placées et les contrôles des échanges reposent sur le même moteur de domaine. Les poules validées sont fixes. Le calcul opérationnel conjoint conserve les identifiants réels et les contraintes de terrain et de joueur ; les plannings officiels existants restent des contraintes externes. Un candidat moins bon ne remplace pas un planning valide. Les brouillons incomplets sont conservés par compte et tournoi sur l’appareil, puis revalidés au chargement ; l’enregistrement officiel reste réservé à un planning complet et ne publie pas les parties.
+
+## Déverrouillage d’un planning non publié
+
+Un administrateur autorisé peut déverrouiller un planning généré : les placements sont archivés dans l’audit puis retirés, les parties repassent à programmer et le tournoi revient aux poules validées. Les poules, les équipes, les disponibilités et leurs identifiants sont conservés. Une confirmation portant sur les placements officiels exacts est obligatoire ; les plannings publiés, joués ou notifiés sont exclus. Cette action permet de reprendre les corrections des équipes sans rouvrir les inscriptions.
