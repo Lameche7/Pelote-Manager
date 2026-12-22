@@ -149,11 +149,16 @@ export function AdminTournamentPlanningPage({
     )
       event.preventDefault();
   };
-  const routeWithClub = (path: string, matchId?: string) => {
+  const routeWithClub = (
+    path: string,
+    matchId?: string,
+    tournamentId?: string,
+  ) => {
     const query = new URLSearchParams();
     const club = new URLSearchParams(location.search).get("club");
     if (club) query.set("club", club);
     if (matchId) query.set("match", matchId);
+    if (tournamentId) query.set("tournoi", tournamentId);
     return path + (query.size ? "?" + query.toString() : "");
   };
   const tournamentService = useMemo(
@@ -1546,6 +1551,16 @@ export function AdminTournamentPlanningPage({
             onClick={confirmNavigation}
           >
             Résultats
+          </Link>
+          <Link
+            to={routeWithClub(
+              ROUTES.adminTournamentQualification,
+              undefined,
+              selectedId,
+            )}
+            onClick={confirmNavigation}
+          >
+            Qualifications
           </Link>
           {!scopedClubId && (
             <Link

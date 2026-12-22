@@ -19,6 +19,7 @@ import {
 import { isAdminRouteEnabled } from "@/features/admin/config/clubModuleNavigation";
 import { ROUTES } from "@/shared/config";
 import { PlatformScopedDashboard } from "./PlatformScopedDashboard";
+import { AdminTournamentQualificationPage } from "@/features/admin/tournaments/pages/AdminTournamentQualificationPage";
 import { AdminTournamentPoolsPage } from "@/features/admin/tournaments/pages/AdminTournamentPoolsPage";
 import { SuperAdminPlanningLabPage } from "@/features/admin/tournaments/pages/SuperAdminPlanningLabPage";
 import { AdminTournamentPlanningPage } from "@/features/admin/tournaments/pages/AdminTournamentPlanningPage";
@@ -176,6 +177,7 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
           { to: ROUTES.adminTournamentTeams, label: "Équipes & inscriptions" },
           { to: ROUTES.adminTournamentAccounts, label: "Comptes joueurs" },
           { to: ROUTES.adminTournamentPools, label: "Poules" },
+          { to: ROUTES.adminTournamentQualification, label: "Qualifications" },
           { to: ROUTES.adminTournamentPlanning, label: "Programmation" },
           { to: ROUTES.adminTournamentReschedules, label: "Reports" },
           { to: ROUTES.adminTournamentResults, label: "Résultats" },
@@ -255,6 +257,12 @@ export function PlatformScopedAdmin({ slug }: { slug: string }) {
         ) : (
           <AdminTournamentPlanningPage key={club.id} scopedClubId={club.id} />
         )
+      ) : path === ROUTES.adminTournamentQualification &&
+        modules.tournaments ? (
+        <AdminTournamentQualificationPage
+          key={club.id}
+          scopedClubId={club.id}
+        />
       ) : path === ROUTES.adminTournamentPools && modules.tournaments ? (
         <AdminTournamentPoolsPage key={club.id} scopedClubId={club.id} />
       ) : path === ROUTES.adminTournamentAccounts && modules.tournaments ? (

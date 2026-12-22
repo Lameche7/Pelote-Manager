@@ -241,6 +241,7 @@ $function$;
 set check_function_bodies=off;
 \ir ../../supabase/migrations/20261222171000_tournament_secondary_final_bracket.sql
 set check_function_bodies=on;
+\ir ../../supabase/migrations/20261222182500_scoped_tournament_qualification_preparation.sql
 create trigger fixture_pool_result_lock before insert or update or delete on public.tournament_match_results
 for each row execute function public.prevent_pool_result_change_after_finals_generation();
 
@@ -251,6 +252,10 @@ do $test$
 declare
  tournament_id uuid := gen_random_uuid();
  parent_id uuid := gen_random_uuid();
+ season_id uuid := gen_random_uuid();
+ local_club constant uuid := '00000000-0000-0000-0000-000000000001';
+ other_club constant uuid := '00000000-0000-0000-0000-000000000002';
+ foreign_admin constant uuid := '10000000-0000-0000-0000-000000000009';
  child_id uuid;
  pool_id uuid;
  a uuid;
@@ -264,8 +269,9 @@ declare
  expected_primary uuid[];
  expected_secondary uuid[];
 begin
+ insert into public.club_seasons(id,club_id,name,starts_on,ends_on) values(season_id,local_club,'Saison test','2026-09-01','2027-08-31');
  insert into public.tournaments(id,club_id,season_id,name,starts_on,ends_on,registration_opens_at,registration_closes_at,status,pool_starts_on,pool_ends_on,finals_starts_on,finals_ends_on)
- values(tournament_id,'00000000-0000-0000-0000-000000000001',gen_random_uuid(),'Tournoi fictif','2027-01-01','2027-05-01',now()-interval '2 months',now()-interval '1 month','planning_generated','2027-01-01','2027-04-07','2027-04-13','2027-05-01');
+ values(tournament_id,local_club,season_id,'Tournoi fictif','2027-01-01','2027-05-01',now()-interval '2 months',now()-interval '1 month','planning_generated','2027-01-01','2027-04-07','2027-04-13','2027-05-01');
  insert into public.tournament_series(id,tournament_id,name,capacity,enabled)
  values(parent_id,tournament_id,'Féminines',12,true);
 
@@ -289,6 +295,53 @@ begin
      end loop;
    end loop;
  end loop;
+
+
+ -- Explicit club scope: actor has no local rights; only a time-limited
+ -- lease on the selected club allows the same preparation operations.
+ if has_function_privilege('authenticated','pilotoki_private.save_tournament_series_qualifiers_for_club(uuid,uuid,jsonb)','execute')
+ or has_function_privilege('anon','public.platform_admin_save_tournament_series_qualifiers(uuid,uuid,jsonb)','execute') then
+   raise exception 'private or anonymous write exposed';
+ end if;
+ perform set_config('request.jwt.claim.sub',foreign_admin::text,false);
+ denied:=false;
+ begin
+   perform public.platform_admin_get_tournament_series_qualifiers(local_club,tournament_id);
+ exception when insufficient_privilege then denied:=true; end;
+ if not denied then raise exception 'read accepted without lease'; end if;
+ insert into pilotoki_private.platform_admin_leases values (foreign_admin,local_club,null,now()+interval '1 hour');
+ insert into pilotoki_private.platform_admin_leases values (foreign_admin,other_club,null,now()+interval '1 hour');
+ denied:=false;
+ begin
+   perform public.platform_admin_save_tournament_series_qualifiers(other_club,tournament_id,jsonb_build_array(jsonb_build_object('series_id',parent_id,'finals_qualifier_count',8,'secondary_qualifier_count',4)));
+ exception when no_data_found then denied:=true; end;
+ if not denied then raise exception 'cross-club tournament mutation accepted'; end if;
+ denied:=false;
+ begin
+   perform public.admin_get_tournament_series_qualifiers(tournament_id);
+ exception when insufficient_privilege then denied:=true; end;
+ if not denied then raise exception 'lease leaked into implicit local access'; end if;
+ perform public.platform_admin_save_tournament_series_qualifiers(local_club,tournament_id,jsonb_build_array(jsonb_build_object('series_id',parent_id,'finals_qualifier_count',8,'secondary_qualifier_count',4)));
+ result:=public.platform_admin_get_tournament_series_qualifiers(local_club,tournament_id);
+ if jsonb_array_length(result)<>1 or (result->0->>'secondary_qualifier_count')::int<>4 or (result->0->>'cross_pools')::boolean is distinct from false then
+   raise exception 'wrong scoped preparation: %',result;
+ end if;
+ perform public.platform_admin_set_tournament_finals_dates(local_club,tournament_id,'2027-04-14','2027-05-01');
+ if not exists(select 1 from public.tournaments t where t.id=tournament_id and t.finals_starts_on='2027-04-14') then raise exception 'scoped dates failed'; end if;
+ denied:=false;
+ begin
+   perform public.platform_admin_set_tournament_finals_dates(other_club,tournament_id,'2027-04-15','2027-05-01');
+ exception when no_data_found then denied:=true; end;
+ if not denied then raise exception 'cross-club dates changed'; end if;
+ update pilotoki_private.platform_admin_leases set expires_at=now()-interval '1 second' where business_user_id=foreign_admin;
+ denied:=false;
+ begin
+   perform public.platform_admin_save_tournament_series_qualifiers(local_club,tournament_id,'[]'::jsonb);
+ exception when insufficient_privilege then denied:=true; end;
+ if not denied then raise exception 'expired lease accepted'; end if;
+ perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',false);
+ perform public.admin_set_tournament_finals_dates(tournament_id,'2027-04-13','2027-05-01');
+ -- Local and scoped preparation reuse a single canonical write implementation.
 
  -- Organizer configures 8/4 before publication and can change it to 6/6.
  perform public.admin_save_tournament_series_qualifiers(tournament_id,jsonb_build_array(jsonb_build_object('series_id',parent_id,'finals_qualifier_count',8,'secondary_qualifier_count',4)));
@@ -373,3 +426,4 @@ begin
  if not denied then raise exception 'unauthorized organizer configured brackets'; end if;
  raise notice 'Secondary bracket fixture succeeded';
 end $test$;
+

@@ -37,5 +37,53 @@ test("les admins peuvent définir les dates finales après génération des poul
   assert.match(service, /admin_set_tournament_finals_dates/);
   assert.match(page, /Dates de la phase finale/);
   assert.match(page, /Enregistrer les dates de phase finale/);
-  assert.match(page, /tournamentAdminService\.setFinalsDates/);
+  assert.match(page, /tournamentService\.setFinalsDates/);
+});
+
+test("le super-admin prépare les qualifications du club sélectionné sans utiliser les RPC locaux", async () => {
+  const [migration, page, service, qualificationService, scopedAdmin] =
+    await Promise.all([
+      read(
+        "../supabase/migrations/20261222182500_scoped_tournament_qualification_preparation.sql",
+      ),
+      read(
+        "../src/features/admin/tournaments/pages/AdminTournamentQualificationPage.tsx",
+      ),
+      read(
+        "../src/features/admin/tournaments/services/tournamentAdminService.ts",
+      ),
+      read(
+        "../src/features/admin/tournaments/services/tournamentQualificationAdminService.ts",
+      ),
+      read("../src/features/platform/components/PlatformScopedAdmin.tsx"),
+    ]);
+  assert.match(
+    scopedAdmin,
+    /to: ROUTES\.adminTournamentQualification, label: "Qualifications"/,
+  );
+  assert.match(
+    scopedAdmin,
+    /<AdminTournamentQualificationPage\s+key=\{club\.id\}\s+scopedClubId=\{club\.id\}/,
+  );
+  assert.match(page, /createPlatformTournamentAdminService\(scopedClubId\)/);
+  assert.match(page, /getSettings\(selectedId, scopedClubId\)/);
+  assert.match(page, /selectedId && !scopedClubId &&/);
+  assert.match(service, /"platform_admin_set_tournament_finals_dates"/);
+  assert.match(
+    qualificationService,
+    /"platform_admin_get_tournament_series_qualifiers"/,
+  );
+  assert.match(
+    qualificationService,
+    /"platform_admin_save_tournament_series_qualifiers"/,
+  );
+  assert.match(
+    migration,
+    /has_active_platform_lease\(auth\.uid\(\),target_club_id\)/,
+  );
+  assert.match(migration, /tournament\.club_id = target_club_id/);
+  assert.match(
+    migration,
+    /pilotoki_private\.set_tournament_finals_dates_for_club/,
+  );
 });
