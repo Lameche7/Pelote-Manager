@@ -116,11 +116,133 @@ AS $function$
   where player.team_id = target_team_id
 $function$;
 
+alter table public.tournament_match_planning add primary key(match_id);
+create table public.tournament_team_availability_slots(tournament_id uuid,team_id uuid,play_date date,starts_at time,ends_at time);
+CREATE OR REPLACE FUNCTION public.sync_tournament_final_planning_node_to_match(target_match_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  target_match public.tournament_matches;
+  target_node public.tournament_final_planning_nodes;
+  can_apply boolean := false;
+begin
+  select match.*
+  into target_match
+  from public.tournament_matches as match
+  where match.id = target_match_id
+    and match.phase = 'finals';
+
+  if target_match.id is null then
+    return;
+  end if;
+
+  if exists (
+    select 1
+    from public.tournament_match_events as event_link
+    where event_link.match_id = target_match.id
+  ) or exists (
+    select 1
+    from public.tournament_match_results as result
+    where result.match_id = target_match.id
+      and result.status = 'validated'
+  ) then
+    return;
+  end if;
+
+  select node.*
+  into target_node
+  from public.tournament_final_planning_nodes as node
+  where node.tournament_id = target_match.tournament_id
+    and node.series_id = target_match.series_id
+    and node.round_number = target_match.final_round_number
+    and node.display_order = target_match.display_order;
+
+  if target_node.tournament_id is null or target_node.resource_id is null then
+    delete from public.tournament_match_planning as planning
+    where planning.match_id = target_match.id;
+
+    update public.tournament_matches
+    set status = 'to_schedule', updated_at = now()
+    where id = target_match.id;
+    return;
+  end if;
+
+  can_apply := target_node.source = 'manual'
+    or (
+      exists (
+        select 1
+        from public.tournament_team_availability_slots as availability
+        where availability.tournament_id = target_match.tournament_id
+          and availability.team_id = target_match.team_a_id
+          and availability.play_date = target_node.play_date
+          and availability.starts_at = target_node.starts_at
+          and availability.ends_at = target_node.ends_at
+      )
+      and exists (
+        select 1
+        from public.tournament_team_availability_slots as availability
+        where availability.tournament_id = target_match.tournament_id
+          and availability.team_id = target_match.team_b_id
+          and availability.play_date = target_node.play_date
+          and availability.starts_at = target_node.starts_at
+          and availability.ends_at = target_node.ends_at
+      )
+    );
+
+  if not can_apply then
+    delete from public.tournament_match_planning as planning
+    where planning.match_id = target_match.id;
+
+    update public.tournament_matches
+    set status = 'to_schedule', updated_at = now()
+    where id = target_match.id;
+    return;
+  end if;
+
+  insert into public.tournament_match_planning (
+    match_id,
+    tournament_id,
+    resource_id,
+    play_date,
+    starts_at,
+    ends_at,
+    source,
+    updated_at
+  )
+  values (
+    target_match.id,
+    target_match.tournament_id,
+    target_node.resource_id,
+    target_node.play_date,
+    target_node.starts_at,
+    target_node.ends_at,
+    target_node.source,
+    now()
+  )
+  on conflict (match_id) do update
+  set
+    resource_id = excluded.resource_id,
+    play_date = excluded.play_date,
+    starts_at = excluded.starts_at,
+    ends_at = excluded.ends_at,
+    source = excluded.source,
+    updated_at = now();
+
+  update public.tournament_matches
+  set status = 'scheduled', updated_at = now()
+  where id = target_match.id;
+end;
+$function$;
 -- The migration also replaces functions outside this reduced fixture. PostgreSQL
 -- validates their declarations here; invoked functions are exercised below.
 set check_function_bodies=off;
 \ir ../../supabase/migrations/20261222171000_tournament_secondary_final_bracket.sql
 set check_function_bodies=on;
+create trigger fixture_pool_result_lock before insert or update or delete on public.tournament_match_results
+for each row execute function public.prevent_pool_result_change_after_finals_generation();
 
 select set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',false);
 
@@ -193,6 +315,16 @@ begin
  insert into public.tournament_match_results(match_id,tournament_id,status,team_a_points,team_b_points,winner_team_id)
  select mm.id,mm.tournament_id,'validated',35,10+pp.display_order,mm.team_a_id
  from public.tournament_matches mm join public.tournament_pools pp on pp.id=mm.pool_id where mm.tournament_id=tournament_id;
+ -- An unresolved tie at the 8/4 boundary must roll back both brackets.
+ update public.tournament_match_results res set team_b_points=10 where res.tournament_id=tournament_id;
+ perform public.admin_save_tournament_series_qualifiers(tournament_id,jsonb_build_array(jsonb_build_object('series_id',parent_id,'finals_qualifier_count',8,'secondary_qualifier_count',4)));
+ denied:=false;
+ begin
+   perform public.admin_generate_tournament_final_stage(tournament_id,parent_id);
+ exception when raise_exception then denied:=true; end;
+ if not denied or exists(select 1 from public.tournament_final_seeds s where s.tournament_id=tournament_id) then raise exception 'unresolved boundary must roll back both brackets'; end if;
+ perform public.admin_save_tournament_series_qualifiers(tournament_id,jsonb_build_array(jsonb_build_object('series_id',parent_id,'finals_qualifier_count',6,'secondary_qualifier_count',6)));
+
  select array_agg(r.team_id order by r.position) filter(where r.position<=6),
         array_agg(r.team_id order by r.position) filter(where r.position>6)
  into expected_primary,expected_secondary from public.tournament_general_ranking_rows(tournament_id,parent_id) r;
@@ -213,6 +345,14 @@ begin
 
  perform public.admin_prepare_tournament_final_planning_grid(tournament_id);
  if (select count(*) from public.tournament_final_planning_nodes n where n.tournament_id=tournament_id)<>10 then raise exception 'expected ten planned nodes'; end if;
+ result:=public.get_public_tournament_results(tournament_id);
+ if jsonb_array_length(result->'series')<>2 or not exists(select 1 from jsonb_array_elements(result->'series') s where s->>'finals_parent_series_id'=parent_id::text and jsonb_array_length(s->'final_seeds')=6) then raise exception 'public bracket missing'; end if;
+ -- The same round/order in each bracket must retain its own scheduling node.
+ update public.tournament_final_planning_nodes n set resource_id=gen_random_uuid(),play_date='2027-04-15',starts_at='18:00',ends_at='19:00',source='manual' where n.series_id=child_id and n.round_number=0 and n.display_order=0;
+ select mm.id into m from public.tournament_matches mm where mm.series_id=child_id and mm.phase='finals' and mm.final_round_number=0 and mm.display_order=0;
+ perform public.sync_tournament_final_planning_node_to_match(m);
+ if not exists(select 1 from public.tournament_match_planning pl where pl.match_id=m and pl.play_date='2027-04-15') then raise exception 'secondary slot was not applied'; end if;
+ if exists(select 1 from public.tournament_match_planning pl join public.tournament_matches mm on mm.id=pl.match_id where mm.series_id=parent_id and mm.phase='finals') then raise exception 'secondary slot affected principal'; end if;
  insert into public.tournament_match_results(match_id,tournament_id,status,winner_team_id)
  select mm.id,mm.tournament_id,'validated',mm.team_a_id from public.tournament_matches mm
  where mm.series_id=child_id and mm.phase='finals';

@@ -79,9 +79,11 @@ function MatchRow({ match }: { match: TournamentFinalMatch }) {
 export function AdminTournamentFinalStageControl({
   tournamentId,
   onCrossPoolsChanged,
+  onGenerated,
 }: {
   tournamentId: string;
   onCrossPoolsChanged?: (seriesId: string, enabled: boolean) => void;
+  onGenerated?: () => void;
 }) {
   const [stage, setStage] = useState<TournamentFinalStageState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -255,6 +257,7 @@ export function AdminTournamentFinalStageControl({
         );
       }
       await tournamentFinalStageAdminService.prepareFullPlanning(tournamentId);
+      onGenerated?.();
       return `Phase finale générée : ${count} première${count > 1 ? "s" : ""} partie${count > 1 ? "s" : ""} créée${count > 1 ? "s" : ""}. Le planning dynamique placera les tours lorsque les deux adversaires seront connus.`;
     });
 
@@ -265,6 +268,7 @@ export function AdminTournamentFinalStageControl({
         series.seriesId,
       );
       await tournamentFinalStageAdminService.prepareFullPlanning(tournamentId);
+      onGenerated?.();
       return `${series.seriesName} : ${count} rencontre(s) de phase finale créées. Seules les rencontres avec deux adversaires connus peuvent être programmées.`;
     });
 

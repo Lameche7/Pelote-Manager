@@ -353,9 +353,9 @@ export function AdminTournamentQualificationPage() {
 
       {loading && <p role="status">Chargement…</p>}
 
-      {!loading && detail && (
+      {!loading && detail && detail.id === selectedId && (
         <div className="qualification-series-list">
-          <details className="admin-card qualification-series">
+          <details className="admin-card qualification-series" open>
             <summary>
               Paramètres et tableaux théoriques de qualification (ouvrir pour
               modifier)
@@ -741,6 +741,14 @@ export function AdminTournamentQualificationPage() {
             <AdminTournamentFinalStageControl
               key={`${selectedId}:${stageRevision}`}
               tournamentId={selectedId}
+              onGenerated={() => {
+                void tournamentQualificationAdminService
+                  .getSettings(selectedId)
+                  .then((value) => {
+                    setSettings(Object.fromEntries(value));
+                  })
+                  .catch(() => undefined);
+              }}
               onCrossPoolsChanged={(seriesId, enabled) =>
                 setCrossPoolsBySeries((current) => ({
                   ...current,
