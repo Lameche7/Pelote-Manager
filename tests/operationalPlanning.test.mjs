@@ -160,3 +160,62 @@ test("dates de fin indépendantes : anticipation, date générale et prolongatio
   };
   assert.equal(restorePlanningDraft(changed, draft).stale, true);
 });
+
+test("repos opérationnel de 24 heures pour le même joueur, même entre tournois", () => {
+  const a = fixture("a", "common"),
+    b = fixture("b", "common");
+  a.tournament.id = "tournament-a";
+  b.tournament.id = "tournament-b";
+  a.slots[0] = {
+    ...a.slots[0],
+    date: "2027-01-05",
+    absoluteStartMinute: 0,
+    absoluteEndMinute: 60,
+  };
+  b.slots[0] = {
+    ...b.slots[0],
+    date: "2027-01-06",
+    absoluteStartMinute: 1499,
+    absoluteEndMinute: 1559,
+  };
+  for (const w of [a, b])
+    for (const team of w.availability) team.slots = w.slots;
+  const assignments = [
+    { matchId: "a", slotId: "a" },
+    { matchId: "b", slotId: "b" },
+  ];
+  assert.equal(
+    validatePlanning({ ...operationalConstraints([a, b]), assignments }).valid,
+    false,
+  );
+  b.slots[0].absoluteStartMinute = 1500;
+  b.slots[0].absoluteEndMinute = 1560;
+  assert.equal(
+    validatePlanning({ ...operationalConstraints([a, b]), assignments }).valid,
+    true,
+  );
+  // A tournament being saved separately applies the commitments already saved by the other one.
+  b.externalCommitments = [
+    {
+      tournamentId: "tournament-a",
+      matchId: "a",
+      playerKeys: ["common"],
+      startMinute: 0,
+      endMinute: 60,
+    },
+  ];
+  b.slots[0].absoluteStartMinute = 1499;
+  assert.equal(
+    operationalConstraints([b]).allowedSlotIdsByMatch.get("b").has("b"),
+    false,
+  );
+  assert.equal(
+    operationalConstraints([a, b]).allowedSlotIdsByMatch.get("b").has("b"),
+    true,
+  );
+  b.slots[0].absoluteStartMinute = 1500;
+  assert.equal(
+    operationalConstraints([b]).allowedSlotIdsByMatch.get("b").has("b"),
+    true,
+  );
+});
