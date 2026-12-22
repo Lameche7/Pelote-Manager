@@ -62,3 +62,6 @@ create table if not exists public.tournament_match_reminder_history (match_id uu
 create table if not exists public.tournament_final_planning_nodes (
  tournament_id uuid, series_id uuid, resource_id uuid, play_date date, starts_at time, ends_at time
 );
+
+-- Emulate the production resource timezone used for absolute player rest.
+alter table public.reservable_resources add column if not exists timezone text not null default 'Europe/Paris';
