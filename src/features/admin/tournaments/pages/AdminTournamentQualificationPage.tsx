@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { buildFinalStagePlan } from "@/features/tournaments/domain/finalStageEngine";
+import {
+  buildFinalStagePlan,
+  validateFinalStageSplit,
+} from "@/features/tournaments/domain/finalStageEngine";
 import { tournamentFinalStageAdminService } from "@/features/admin/tournaments/services/tournamentFinalStageAdminService";
 import { AdminTournamentFinalStageControl } from "@/features/admin/tournaments/components/AdminTournamentFinalStageControl";
 import {
@@ -8,7 +11,10 @@ import {
   type TournamentDetail,
   type TournamentSummary,
 } from "@/features/admin/tournaments/services/tournamentAdminService";
-import { tournamentQualificationAdminService } from "@/features/admin/tournaments/services/tournamentQualificationAdminService";
+import {
+  tournamentQualificationAdminService,
+  type TournamentQualificationSettings,
+} from "@/features/admin/tournaments/services/tournamentQualificationAdminService";
 import "./AdminTournamentQualificationPage.css";
 
 const crossPoolSeedLabelsSix: Record<number, string> = {
@@ -56,6 +62,14 @@ export function AdminTournamentQualificationPage() {
   const [selectedId, setSelectedId] = useState("");
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [secondaryCounts, setSecondaryCounts] = useState<
+    Record<string, number>
+  >({});
+  const [splitEnabled, setSplitEnabled] = useState<Record<string, boolean>>({});
+  const [settings, setSettings] = useState<
+    Record<string, TournamentQualificationSettings>
+  >({});
+  const [stageRevision, setStageRevision] = useState(0);
   const [crossPoolsBySeries, setCrossPoolsBySeries] = useState<
     Record<string, boolean>
   >({});
@@ -95,6 +109,9 @@ export function AdminTournamentQualificationPage() {
     if (!selectedId) {
       setDetail(null);
       setCounts({});
+      setSecondaryCounts({});
+      setSplitEnabled({});
+      setSettings({});
       setCrossPoolsBySeries({});
       setFinalsStartsOn("");
       setFinalsEndsOn("");
@@ -106,7 +123,7 @@ export function AdminTournamentQualificationPage() {
     setError("");
     Promise.all([
       tournamentAdminService.get(selectedId),
-      tournamentQualificationAdminService.get(selectedId),
+      tournamentQualificationAdminService.getSettings(selectedId),
       tournamentFinalStageAdminService.getState(selectedId),
     ])
       .then(([loadedDetail, qualifiers, stage]) => {
@@ -119,11 +136,25 @@ export function AdminTournamentQualificationPage() {
         );
         setFinalsStartsOn(loadedDetail.finalsStartsOn ?? "");
         setFinalsEndsOn(loadedDetail.finalsEndsOn ?? "");
+        setSettings(Object.fromEntries(qualifiers));
+        setSecondaryCounts(
+          Object.fromEntries(
+            [...qualifiers].map(([id, value]) => [id, value.secondaryCount]),
+          ),
+        );
+        setSplitEnabled(
+          Object.fromEntries(
+            [...qualifiers].map(([id, value]) => [
+              id,
+              value.secondaryCount > 0,
+            ]),
+          ),
+        );
         setCounts(
           Object.fromEntries(
             loadedDetail.series.map((series) => [
               series.id ?? "",
-              qualifiers.get(series.id ?? "") ?? 0,
+              qualifiers.get(series.id ?? "")?.principalCount ?? 0,
             ]),
           ),
         );
@@ -214,6 +245,25 @@ export function AdminTournamentQualificationPage() {
       return;
     }
 
+    const invalidSplit = activeSeries.find((series) => {
+      const id = series.id ?? "";
+      return (
+        splitEnabled[id] &&
+        !validateFinalStageSplit(
+          counts[id] ?? 0,
+          secondaryCounts[id] ?? 0,
+          settings[id]?.poolTeamCount ?? 0,
+          crossPoolsBySeries[id] ?? false,
+        )
+      );
+    });
+    if (invalidSplit) {
+      setError(
+        `Pour ${invalidSplit.name}, chaque tableau doit compter au moins deux équipes, sans dépasser les équipes des poules. Utilisez le classement général.`,
+      );
+      return;
+    }
+
     setSaving(true);
     try {
       await tournamentQualificationAdminService.save(
@@ -224,13 +274,21 @@ export function AdminTournamentQualificationPage() {
                 {
                   seriesId: series.id,
                   finalsQualifierCount: counts[series.id] ?? 0,
+                  secondaryQualifierCount: splitEnabled[series.id]
+                    ? (secondaryCounts[series.id] ?? 0)
+                    : 0,
                 },
               ]
             : [],
         ),
       );
+      const refreshed = await tournamentQualificationAdminService.getSettings(
+        detail.id,
+      );
+      setSettings(Object.fromEntries(refreshed));
+      setStageRevision((current) => current + 1);
       setMessage(
-        "Nombre de qualifiés enregistré. Le classement général et les scénarios joueurs utilisent désormais cette règle.",
+        "Qualifications enregistrées. Les tableaux et les scénarios joueurs utilisent désormais cette règle.",
       );
     } catch (saveError) {
       setError(
@@ -251,8 +309,9 @@ export function AdminTournamentQualificationPage() {
           <h1>Qualifications & phase finale</h1>
           <p className="admin-page__lead">
             Définissez le nombre de qualifiés par série. Pelote Manager déduit
-            automatiquement les exemptions, les barrages et le tableau principal
-            à partir du classement général toutes poules confondues.
+            automatiquement les exemptions, les barrages et les tableaux à
+            partir du classement général toutes poules confondues. Préparez-les
+            sans attendre la fin des poules.
           </p>
         </div>
       </header>
@@ -357,8 +416,38 @@ export function AdminTournamentQualificationPage() {
             {activeSeries.map((series) => {
               const seriesId = series.id ?? "";
               const qualifierCount = counts[seriesId] ?? 0;
+              const secondaryCount = splitEnabled[seriesId]
+                ? (secondaryCounts[seriesId] ?? 0)
+                : 0;
+              const pooledTeamCount = settings[seriesId]?.poolTeamCount ?? 0;
+              const locked =
+                Boolean(settings[seriesId]?.generated) ||
+                ["completed", "archived", "cancelled"].includes(detail.status);
+              const splitAllowed =
+                pooledTeamCount >= 4 &&
+                [
+                  "pools_validated",
+                  "planning_generated",
+                  "planning_published",
+                  "in_progress",
+                ].includes(detail.status) &&
+                !crossPoolsBySeries[seriesId];
+              const splitValid = validateFinalStageSplit(
+                qualifierCount,
+                secondaryCount,
+                pooledTeamCount,
+                crossPoolsBySeries[seriesId] ?? false,
+              );
+              const secondaryPlan =
+                splitEnabled[seriesId] && splitValid
+                  ? buildFinalStagePlan(secondaryCount)
+                  : null;
               const plan =
-                qualifierCount >= 2
+                Number.isInteger(qualifierCount) &&
+                qualifierCount >= 2 &&
+                qualifierCount <= series.capacity &&
+                (!crossPoolsBySeries[seriesId] ||
+                  [6, 8].includes(qualifierCount))
                   ? buildFinalStagePlan(
                       qualifierCount,
                       crossPoolsBySeries[seriesId] ?? false,
@@ -379,14 +468,16 @@ export function AdminTournamentQualificationPage() {
                   </header>
 
                   <label className="qualification-series__count">
-                    Nombre d’équipes qualifiées
+                    {splitEnabled[seriesId]
+                      ? "Qualifiés – Tableau principal"
+                      : "Nombre d’équipes qualifiées"}
                     <input
                       type="number"
                       min="0"
                       max={series.capacity}
                       step="1"
                       value={qualifierCount}
-                      disabled={saving}
+                      disabled={saving || locked}
                       onChange={(event) =>
                         setCounts((current) => ({
                           ...current,
@@ -406,8 +497,106 @@ export function AdminTournamentQualificationPage() {
                     )}
                   </label>
 
+                  <label className="qualification-secondary-toggle">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(splitEnabled[seriesId])}
+                      disabled={
+                        saving ||
+                        locked ||
+                        (!splitEnabled[seriesId] && !splitAllowed)
+                      }
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setSplitEnabled((current) => ({
+                          ...current,
+                          [seriesId]: checked,
+                        }));
+                        if (checked && (!splitValid || secondaryCount === 0)) {
+                          const principal =
+                            qualifierCount >= 2 &&
+                            qualifierCount <= pooledTeamCount - 2
+                              ? qualifierCount
+                              : Math.ceil(pooledTeamCount / 2);
+                          setCounts((current) => ({
+                            ...current,
+                            [seriesId]: principal,
+                          }));
+                          setSecondaryCounts((current) => ({
+                            ...current,
+                            [seriesId]: pooledTeamCount - principal,
+                          }));
+                        }
+                      }}
+                    />
+                    Activer un tableau secondaire
+                  </label>
+                  {crossPoolsBySeries[seriesId] && !splitEnabled[seriesId] && (
+                    <small>
+                      Revenez au classement général pour répartir les équipes
+                      entre deux tableaux.
+                    </small>
+                  )}
+                  {splitEnabled[seriesId] && (
+                    <div className="qualification-split-settings">
+                      <label className="qualification-series__count">
+                        Qualifiés – Tableau secondaire
+                        <input
+                          type="number"
+                          min={2}
+                          max={Math.max(2, pooledTeamCount - qualifierCount)}
+                          step={1}
+                          value={secondaryCount}
+                          disabled={saving || locked}
+                          onChange={(event) =>
+                            setSecondaryCounts((current) => ({
+                              ...current,
+                              [seriesId]: Number(event.target.value),
+                            }))
+                          }
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="qualification-save"
+                        disabled={
+                          saving ||
+                          locked ||
+                          pooledTeamCount - qualifierCount < 2
+                        }
+                        onClick={() =>
+                          setSecondaryCounts((current) => ({
+                            ...current,
+                            [seriesId]: pooledTeamCount - qualifierCount,
+                          }))
+                        }
+                      >
+                        Qualifier toutes les équipes
+                      </button>
+                      <p>
+                        {qualifierCount + secondaryCount} qualifiées sur{" "}
+                        {pooledTeamCount} équipes des poules.{" "}
+                        {!splitValid
+                          ? "Répartition à corriger."
+                          : `${pooledTeamCount - qualifierCount - secondaryCount} non qualifiée(s).`}
+                      </p>
+                      <small>
+                        Les premières du classement général accèdent au
+                        principal, les suivantes au secondaire. Les équipes et
+                        les poules d'origine ne changent pas.
+                      </small>
+                      {locked && (
+                        <small>
+                          Les tableaux générés ne peuvent plus être
+                          reconfigurés.
+                        </small>
+                      )}
+                    </div>
+                  )}
+
                   {plan ? (
                     <div className="qualification-preview">
+                      {splitEnabled[seriesId] && <h3>Tableau principal</h3>}
                       <div className="qualification-preview__numbers">
                         <span>
                           <strong>{plan.qualifierCount}</strong>
@@ -477,6 +666,55 @@ export function AdminTournamentQualificationPage() {
                       prévisionnel.
                     </p>
                   )}
+                  {secondaryPlan && (
+                    <div className="qualification-preview">
+                      <h3>Tableau secondaire</h3>
+                      <div className="qualification-preview__numbers">
+                        <span>
+                          <strong>{secondaryPlan.qualifierCount}</strong>{" "}
+                          qualifiés
+                        </span>
+                        <span>
+                          <strong>{secondaryPlan.directEntryCount}</strong>{" "}
+                          accès directs
+                        </span>
+                        <span>
+                          <strong>
+                            {secondaryPlan.preliminaryMatches.length}
+                          </strong>{" "}
+                          barrages
+                        </span>
+                      </div>
+                      <p>
+                        {secondaryPlan.qualifierCount - 1} parties au total, de
+                        la position {qualifierCount + 1} à la position{" "}
+                        {qualifierCount + secondaryCount} du classement général.
+                      </p>
+                      {secondaryPlan.preliminaryMatches.length > 0 && (
+                        <div>
+                          <h3>Barrages</h3>
+                          <div className="qualification-pairings">
+                            {secondaryPlan.preliminaryMatches.map((match) => (
+                              <span key={match.matchIndex}>
+                                N°{match.seedA} vs N°{match.seedB}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div>
+                        <h3>Premier tour du tableau secondaire</h3>
+                        <div className="qualification-pairings">
+                          {secondaryPlan.firstRoundMatches.map((match) => (
+                            <span key={match.matchIndex}>
+                              {sideLabel(match.sideA, false, secondaryCount)} vs{" "}
+                              {sideLabel(match.sideB, false, secondaryCount)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </section>
               );
             })}
@@ -501,6 +739,7 @@ export function AdminTournamentQualificationPage() {
 
           {selectedId && (
             <AdminTournamentFinalStageControl
+              key={`${selectedId}:${stageRevision}`}
               tournamentId={selectedId}
               onCrossPoolsChanged={(seriesId, enabled) =>
                 setCrossPoolsBySeries((current) => ({

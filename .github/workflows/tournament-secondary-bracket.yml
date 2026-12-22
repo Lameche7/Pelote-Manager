@@ -1,0 +1,32 @@
+name: Tournament secondary bracket
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/20261222171000_tournament_secondary_final_bracket.sql"
+      - "tests/sql/tournament-secondary-bracket.sql"
+      - "src/features/admin/tournaments/**"
+      - "src/features/tournaments/**"
+      - ".github/workflows/tournament-secondary-bracket.yml"
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester les deux tableaux sur PostgreSQL éphémère
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/tournament-secondary-bracket.sql

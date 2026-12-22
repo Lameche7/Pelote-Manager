@@ -45,10 +45,20 @@ const matchState = (match: PublicTournamentResultMatch) => {
 const qualificationLabel = (
   series: TournamentGeneralRankingSeries,
   status: TournamentGeneralRankingSeries["teams"][number]["qualificationStatus"],
+  position: number,
 ) => {
   if (status === "not_configured") return "À configurer";
   if (status === "cutoff_tie") return "Égalité à départager";
   if (status === "outside") return "Hors zone";
+  if (series.secondaryQualifierCount) {
+    const bracket =
+      position <= (series.principalQualifierCount ?? series.qualifierCount)
+        ? "Principal"
+        : "Secondaire";
+    return series.validatedMatches === series.totalMatches
+      ? bracket
+      : `${bracket} (provisoire)`;
+  }
   if (series.validatedMatches === series.totalMatches) return "Qualifié";
   return "Qualifié provisoire";
 };
@@ -354,27 +364,49 @@ export function TournamentResultsBoard({
         className="tournament-results-board__series"
         aria-label="Séries du tournoi"
       >
-        {results.series.map((series) => (
-          <button
-            key={series.id}
-            type="button"
-            className={
-              series.id === selectedSeries.id
-                ? "tournament-results-board__series-tab tournament-results-board__series-tab--active"
-                : "tournament-results-board__series-tab"
-            }
-            style={{ "--series-color": series.color } as CSSProperties}
-            aria-pressed={series.id === selectedSeries.id}
-            onClick={() => setSelectedSeriesId(series.id)}
-          >
-            <span aria-hidden="true" />
-            {series.name}
-          </button>
-        ))}
+        {results.series
+          .filter((series) => !series.finalsParentSeriesId)
+          .map((series) => (
+            <button
+              key={series.id}
+              type="button"
+              className={
+                series.id === selectedSeries.id
+                  ? "tournament-results-board__series-tab tournament-results-board__series-tab--active"
+                  : "tournament-results-board__series-tab"
+              }
+              style={{ "--series-color": series.color } as CSSProperties}
+              aria-pressed={series.id === selectedSeries.id}
+              onClick={() => setSelectedSeriesId(series.id)}
+            >
+              <span aria-hidden="true" />
+              {series.name}
+            </button>
+          ))}
       </nav>
 
       {view === "finals" ? (
-        <TournamentFinalBracket series={selectedSeries} />
+        <>
+          <TournamentFinalBracket
+            series={
+              results.series.some(
+                (series) => series.finalsParentSeriesId === selectedSeries.id,
+              )
+                ? {
+                    ...selectedSeries,
+                    name: `${selectedSeries.name} · Tableau principal`,
+                  }
+                : selectedSeries
+            }
+          />
+          {results.series
+            .filter(
+              (series) => series.finalsParentSeriesId === selectedSeries.id,
+            )
+            .map((series) => (
+              <TournamentFinalBracket key={series.id} series={series} />
+            ))}
+        </>
       ) : (
         <>
           {generalSeries && (
@@ -391,7 +423,14 @@ export function TournamentResultsBoard({
               </header>
 
               <div className="tournament-pool-results__ranking">
-                {generalSeries.qualifierCount > 0 ? (
+                {generalSeries.secondaryQualifierCount ? (
+                  <p>
+                    Les {generalSeries.principalQualifierCount} premières
+                    équipes accèdent au tableau principal ; les{" "}
+                    {generalSeries.secondaryQualifierCount} suivantes au tableau
+                    secondaire.
+                  </p>
+                ) : generalSeries.qualifierCount > 0 ? (
                   <p>
                     Les {generalSeries.qualifierCount} premières équipes du
                     classement général accèdent à la phase finale.
@@ -442,6 +481,7 @@ export function TournamentResultsBoard({
                             {qualificationLabel(
                               generalSeries,
                               team.qualificationStatus,
+                              team.position,
                             )}
                           </td>
                         </tr>

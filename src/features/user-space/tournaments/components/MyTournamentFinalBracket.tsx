@@ -26,10 +26,25 @@ export function MyTournamentFinalBracket({
     void tournamentResultsService
       .get(tournamentId)
       .then((result) => {
-        if (active)
-          setSeries(
-            result?.series.find((item) => item.id === seriesId) ?? null,
+        if (active) {
+          const principal = result?.series.find((item) => item.id === seriesId);
+          const secondary = result?.series.find(
+            (item) => item.finalsParentSeriesId === seriesId,
           );
+          const assigned = [principal, secondary].find((item) =>
+            item?.finalSeeds.some((seed) => seed.teamId === teamId),
+          );
+          setSeries(
+            secondary
+              ? assigned?.id === principal?.id && principal
+                ? {
+                    ...principal,
+                    name: `${principal.name} · Tableau principal`,
+                  }
+                : (assigned ?? null)
+              : (principal ?? null),
+          );
+        }
       })
       .catch(() => {
         if (active) setError(true);
@@ -37,7 +52,7 @@ export function MyTournamentFinalBracket({
     return () => {
       active = false;
     };
-  }, [tournamentId, seriesId]);
+  }, [tournamentId, seriesId, teamId]);
 
   if (error) return <p role="status">Tableau indisponible pour le moment.</p>;
   if (!series?.finalsGenerated) return null;

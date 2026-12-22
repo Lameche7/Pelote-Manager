@@ -1003,3 +1003,23 @@
 .final-day-lineup__row strong {
   color: #0f172a;
 }
+
+.qualification-secondary-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 700;
+}
+.qualification-split-settings {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border: 1px solid rgb(100 116 139 / 25%);
+  border-radius: 0.75rem;
+}
+.qualification-split-settings .qualification-save {
+  justify-self: start;
+}
+.qualification-split-settings p {
+  margin: 0;
+}
