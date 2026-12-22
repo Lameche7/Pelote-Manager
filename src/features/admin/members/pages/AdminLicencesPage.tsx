@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   BadgeCheck,
   CalendarPlus,
@@ -8,6 +15,11 @@ import {
   Settings,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
+import {
+  buildLicencePrintHtml,
+  type LicenceExportKind,
+} from "../domain/licencePrint";
 import {
   localInputToStoredDateTime,
   storedDateTimeToLocalInput,
@@ -75,6 +87,8 @@ const statusLabel = (request: AdminLicenceRequest) => {
 };
 
 export function AdminLicencesPage() {
+  const { access } = useAdminAccess();
+  const pendingExport = useRef<Window | null>(null);
   const [tab, setTab] = useState<Tab>("requests");
   const [settings, setSettings] = useState<AdminLicenceSettings | null>(null);
   const [requests, setRequests] = useState<AdminLicenceRequest[]>([]);
@@ -150,6 +164,14 @@ export function AdminLicencesPage() {
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(
+    () => () => {
+      pendingExport.current?.close();
+      pendingExport.current = null;
+    },
+    [access?.clubId],
+  );
 
   const campaign = useMemo(
     () =>
@@ -249,6 +271,75 @@ export function AdminLicencesPage() {
         .length,
     })),
   ];
+
+  const exportLicences = async (kind: LicenceExportKind) => {
+    if (
+      pendingExport.current ||
+      busy ||
+      loading ||
+      !settings ||
+      !access ||
+      settings.clubId !== access.clubId ||
+      !requestsSeasonId
+    )
+      return;
+
+    setError("");
+    setMessage("");
+    // Open during the click to avoid popup blockers, including on mobile.
+    const popup = window.open("", "_blank");
+    if (!popup || popup.closed) {
+      setError("Autorisez les nouvelles fenêtres pour exporter les licences.");
+      return;
+    }
+    pendingExport.current = popup;
+    setBusy(true);
+    try {
+      popup.opener = null;
+      popup.document.title = "Préparation de la liste des licences";
+      popup.document.body.textContent = "Actualisation des dossiers…";
+      // Recheck the authorized club and obtain current payment/validation states.
+      const [currentSettings, currentRequests] = await Promise.all([
+        licenceService.getAdminSettings(),
+        licenceService.listAdminRequests(),
+      ]);
+      if (pendingExport.current !== popup || popup.closed) return;
+      const season = currentSettings.seasons.find(
+        (item) => item.id === requestsSeasonId,
+      );
+      if (currentSettings.clubId !== access.clubId || !season)
+        throw new Error("Le club ou la saison sélectionnée a changé.");
+      const html = buildLicencePrintHtml({
+        clubName: access.clubName,
+        seasonId: season.id,
+        seasonName: season.name,
+        kind,
+        requests: currentRequests,
+        generatedAt: new Date(),
+      });
+      popup.document.open();
+      popup.document.write(html);
+      popup.document.close();
+      popup.document
+        .getElementById("licence-print-button")
+        ?.addEventListener("click", () => popup.print());
+      popup.focus();
+    } catch (caught) {
+      if (pendingExport.current === popup) {
+        popup.close();
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Impossible d’exporter les licences.",
+        );
+      }
+    } finally {
+      if (pendingExport.current === popup) {
+        pendingExport.current = null;
+        setBusy(false);
+      }
+    }
+  };
 
   const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -455,6 +546,7 @@ export function AdminLicencesPage() {
               Saison des dossiers
               <select
                 value={requestsSeasonId}
+                disabled={busy}
                 onChange={(event) => {
                   setRequestsSeasonId(event.target.value);
                   setRequestFilter("all");
@@ -476,6 +568,33 @@ export function AdminLicencesPage() {
               Actualiser
             </button>
           </div>
+          <div className="admin-licences__export-actions">
+            <button
+              type="button"
+              className="secondary"
+              disabled={
+                busy || !requestsSeasonId || settings.clubId !== access?.clubId
+              }
+              onClick={() => void exportLicences("validated")}
+            >
+              <Download aria-hidden="true" /> PDF · Payées et validées
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={
+                busy || !requestsSeasonId || settings.clubId !== access?.clubId
+              }
+              onClick={() => void exportLicences("paid_only")}
+            >
+              <Download aria-hidden="true" /> PDF · Payées non validées
+            </button>
+          </div>
+          <small>
+            Les exports couvrent toute la saison sélectionnée, sans appliquer
+            les filtres de recherche. Enregistrez le PDF depuis le document
+            imprimable.
+          </small>
           <div className="admin-licences__metrics">
             {counters.map(({ label, filter, count }) => (
               <button
