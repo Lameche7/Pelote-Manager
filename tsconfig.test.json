@@ -1,10 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": [
-      "ES2023",
-      "DOM"
-    ],
+    "lib": ["ES2023", "DOM"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,
@@ -19,12 +16,8 @@
     "outDir": ".test-dist",
     "baseUrl": ".",
     "paths": {
-      "@/shared/config": [
-        "src/shared/config/roles.ts"
-      ],
-      "@/*": [
-        "src/*"
-      ]
+      "@/shared/config": ["src/shared/config/roles.ts"],
+      "@/*": ["src/*"]
     }
   },
   "include": [
@@ -47,6 +40,7 @@
     "src/features/admin/tournaments/domain/errebotParser.ts",
     "src/features/admin/tournaments/domain/errebotIdentityMatching.ts",
     "src/features/admin/tournaments/domain/pendingTournamentResults.ts",
+    "src/features/admin/tournaments/domain/tournamentRegistrationEmails.ts",
     "src/features/auth/domain/accountProfileFinalization.ts",
     "src/features/home/domain/publicEventPresentation.ts",
     "src/features/home/domain/homeTournamentPresentation.ts",

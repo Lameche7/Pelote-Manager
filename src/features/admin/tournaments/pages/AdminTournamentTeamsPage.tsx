@@ -5,6 +5,7 @@ import {
 import { supabase } from "@/infrastructure/supabase/client";
 import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
 import { AdminTournamentFinancePanel } from "@/features/admin/tournaments/components/AdminTournamentFinancePanel";
+import { AdminTournamentRegistrationEmails } from "@/features/admin/tournaments/components/AdminTournamentRegistrationEmails";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AdminTournamentPlayerFields } from "@/features/admin/tournaments/components/AdminTournamentPlayerFields";
 import { AdminErrebotAvailabilityImport } from "@/features/admin/tournaments/components/AdminErrebotAvailabilityImport";
@@ -692,6 +693,13 @@ export function AdminTournamentTeamsPage({
               </div>
             )}
           </div>
+
+          {data?.tournament.id === selectedId && !loading && (
+            <AdminTournamentRegistrationEmails
+              key={selectedId}
+              teams={data.teams}
+            />
+          )}
 
           {data && (
             <>
