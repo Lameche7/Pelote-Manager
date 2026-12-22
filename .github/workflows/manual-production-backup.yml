@@ -2,12 +2,22 @@ name: Sauvegarde manuelle chiffrée Supabase
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Sauvegarde chiffrée ou recette du schéma uniquement"
+        required: true
+        default: backup
+        type: choice
+        options:
+          - backup
+          - schema_rehearsal
 
 permissions:
   contents: read
 
 jobs:
   backup:
+    if: inputs.mode != 'schema_rehearsal'
     name: Sauvegarde PostgreSQL chiffrée
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -126,3 +136,26 @@ jobs:
             ${{ runner.temp }}/pilotoki-backup/pilotoki-production.dump.enc.sha256
           if-no-files-found: error
           retention-days: 3
+
+  schema-rehearsal:
+    if: inputs.mode == 'schema_rehearsal'
+    name: Recette du schéma métier sans données
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production-backup
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Préparer le candidat exact
+        run: |
+          node tests/sharedOnboardingRelease.mjs "$RUNNER_TEMP/shared-onboarding-release"
+          cd "$RUNNER_TEMP/shared-onboarding-release"
+          sha256sum -c SHA256SUMS
+      - name: Exporter uniquement le schéma et tester sur PostgreSQL isolé
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_BACKUP_DATABASE_URL }}
+        run: bash tests/sharedOnboardingHostedSchemaRehearsal.sh "$RUNNER_TEMP/shared-onboarding-release"

@@ -437,3 +437,7 @@ la procédure approuvée, confirmer sa définition avant toute régularisation
 de l'historique, refaire le précontrôle, puis intégrer le fichier nommé par
 la CLI dans une PR de déploiement. Aucun `link`, `db push`,
 `migration repair` ni déploiement Vercel n'est lancé par cette CI.
+
+### Compatibilité avec l'intégration mutualisée (PR #718)
+
+Le futur candidat 03 modifie `my_club_has_permission` ; la garde historique de l'installateur reste intentionnellement stricte et doit refuser cette nouvelle empreinte. Ne pas rejouer le lot d'installation initial ni son prérequis sur un module déjà installé et migré. L'intégration utilise un lot d'évolution séparé et la recette existante teste l'enchaînement 03/04 après installation du module. La suspension/reprise globale et le cycle de vie multiclub devront être validés ensemble avant déploiement.

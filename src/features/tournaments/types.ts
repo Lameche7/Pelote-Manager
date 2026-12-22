@@ -88,6 +88,7 @@ export type PublicTournamentSummary = {
   registrationOpensAt: string;
   registrationClosesAt: string;
   status: string;
+  canRegister?: boolean;
   teamCount: number;
   series: TournamentSeriesRegistration[];
 };

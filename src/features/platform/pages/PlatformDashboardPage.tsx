@@ -14,6 +14,10 @@ import { PlatformFirstAdminDryRunPanel } from "../components/PlatformFirstAdminD
 import { PlatformLiveExecutionConfirmationPanel } from "../components/PlatformLiveExecutionConfirmationPanel";
 import { PlatformRegistrationRequestsPanel } from "../components/PlatformRegistrationRequestsPanel";
 import {
+  PlatformSharedOnboardingPanel,
+  type SharedOnboardingInspection,
+} from "../components/PlatformSharedOnboardingPanel";
+import {
   platformRegistryService,
   type PlatformClub,
   type PlatformClubStatus,
@@ -73,6 +77,15 @@ const openProvisioningStatuses = new Set<PlatformProvisioningStatus>([
 export function PlatformDashboardPage() {
   const { email, logout } = usePlatformAuth();
   const [clubs, setClubs] = useState<PlatformClub[]>([]);
+  const [sharedInspections, setSharedInspections] = useState<
+    Record<string, SharedOnboardingInspection>
+  >({});
+  const handleSharedInspection = useCallback(
+    (clubId: string, value: SharedOnboardingInspection) => {
+      setSharedInspections((previous) => ({ ...previous, [clubId]: value }));
+    },
+    [],
+  );
   const [selectedClubId, setSelectedClubId] = useState("");
   const selectedClub = clubs.find((club) => club.id === selectedClubId) ?? null;
   const [provisioningJobs, setProvisioningJobs] = useState<
@@ -476,7 +489,20 @@ export function PlatformDashboardPage() {
                 const liveConfirmation = latestLiveConfirmationByClub.get(
                   club.id,
                 );
+                const sharedCandidate =
+                  !club.supabaseProjectRef &&
+                  !club.deploymentUrl &&
+                  !club.vercelProjectName;
+                const sharedInspection = sharedInspections[club.id];
+                const sharedPhase = sharedInspection?.onboarding?.phase;
+                const shared = Boolean(
+                  sharedInspection?.eligible || sharedPhase,
+                );
+                const useLegacy =
+                  !sharedCandidate ||
+                  (sharedInspection?.eligible === false && !sharedPhase);
                 const canRequestProvisioning =
+                  useLegacy &&
                   !provisioningJob &&
                   !club.supabaseProjectRef &&
                   !club.deploymentUrl &&
@@ -497,7 +523,13 @@ export function PlatformDashboardPage() {
                       <span
                         className={`platform-status platform-status--${club.status}`}
                       >
-                        {statusLabels[club.status]}
+                        {sharedPhase === "ready"
+                          ? "Espace prêt · essai"
+                          : sharedPhase === "first_admin_pending"
+                            ? "Admin à vérifier"
+                            : shared
+                              ? "Intégration partagée"
+                              : statusLabels[club.status]}
                       </span>
                     </div>
 
@@ -512,19 +544,39 @@ export function PlatformDashboardPage() {
                       </div>
                       <div>
                         <dt>Supabase</dt>
-                        <dd>{club.supabaseProjectRef || "Non provisionné"}</dd>
+                        <dd>
+                          {shared
+                            ? "Base métier mutualisée"
+                            : club.supabaseProjectRef || "Non provisionné"}
+                        </dd>
                       </div>
                       <div>
                         <dt>Déploiement</dt>
-                        <dd>{club.deploymentUrl || "Non déployé"}</dd>
+                        <dd>
+                          {shared
+                            ? "Application Pilotoki commune"
+                            : club.deploymentUrl || "Non déployé"}
+                        </dd>
                       </div>
                       <div>
                         <dt>Version</dt>
-                        <dd>{club.currentVersion || "Non installée"}</dd>
+                        <dd>
+                          {shared
+                            ? "Version commune"
+                            : club.currentVersion || "Non installée"}
+                        </dd>
                       </div>
                     </dl>
 
-                    {provisioningJob && (
+                    {sharedCandidate && (
+                      <PlatformSharedOnboardingPanel
+                        club={club}
+                        onInspection={handleSharedInspection}
+                        onChanged={loadPlatform}
+                      />
+                    )}
+
+                    {useLegacy && provisioningJob && (
                       <div
                         className={`platform-provisioning platform-provisioning--${provisioningJob.status}`}
                       >
@@ -540,20 +592,24 @@ export function PlatformDashboardPage() {
                       </div>
                     )}
 
-                    <PlatformCostPlanList
-                      plans={clubCostPlans}
-                      actionPlanId={costPlanActionId}
-                      onApprove={handleApproveCostPlan}
-                      onRevoke={handleRevokeCostPlan}
-                    />
+                    {useLegacy && (
+                      <>
+                        <PlatformCostPlanList
+                          plans={clubCostPlans}
+                          actionPlanId={costPlanActionId}
+                          onApprove={handleApproveCostPlan}
+                          onRevoke={handleRevokeCostPlan}
+                        />
 
-                    <PlatformLiveExecutionConfirmationPanel
-                      club={club}
-                      provisioningJob={provisioningJob}
-                      plans={clubCostPlans}
-                      confirmation={liveConfirmation}
-                      onChanged={loadPlatform}
-                    />
+                        <PlatformLiveExecutionConfirmationPanel
+                          club={club}
+                          provisioningJob={provisioningJob}
+                          plans={clubCostPlans}
+                          confirmation={liveConfirmation}
+                          onChanged={loadPlatform}
+                        />
+                      </>
+                    )}
 
                     <div className="platform-club__actions">
                       {canRequestProvisioning && (
@@ -577,7 +633,8 @@ export function PlatformDashboardPage() {
                           Activer
                         </button>
                       )}
-                      {club.status !== "suspended" &&
+                      {useLegacy &&
+                        club.status !== "suspended" &&
                         club.status !== "cancelled" && (
                           <button
                             className="button button--small button--ghost"

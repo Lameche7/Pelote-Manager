@@ -88,7 +88,10 @@ export function TournamentsPage() {
               <span
                 className={`public-tournament-status public-tournament-status--${tournament.status}`}
               >
-                {statusLabels[tournament.status] ?? tournament.status}
+                {tournament.status === "registrations_open" &&
+                tournament.canRegister === false
+                  ? "Inscriptions indisponibles"
+                  : (statusLabels[tournament.status] ?? tournament.status)}
               </span>
               <strong>
                 {tournament.teamCount} équipe

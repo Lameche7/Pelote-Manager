@@ -10,6 +10,7 @@ export const CLUB_MODULES = [
   "licences",
   "tv",
   "live",
+  "volunteers",
 ] as const;
 
 export type ClubModule = (typeof CLUB_MODULES)[number];
@@ -29,6 +30,7 @@ export const FULL_CLUB_MODULES: ClubModules = {
   licences: true,
   tv: true,
   live: true,
+  volunteers: true,
 };
 
 export const TOURNAMENT_CLUB_MODULES: ClubModules = {
@@ -38,16 +40,23 @@ export const TOURNAMENT_CLUB_MODULES: ClubModules = {
   licences: false,
   tv: false,
   live: false,
+  volunteers: false,
 };
 
 // A malformed or incomplete explicit profile must not grant access.
 export function parseClubModules(value: unknown): ClubModules | null {
   if (!value || typeof value !== "object") return null;
   const profile = value as Record<string, unknown>;
-  if (!CLUB_MODULES.every((key) => typeof profile[key] === "boolean")) {
+  if (
+    !CLUB_MODULES.every(
+      (key) =>
+        typeof profile[key] === "boolean" ||
+        (key === "volunteers" && !Object.hasOwn(profile, key)),
+    )
+  ) {
     return null;
   }
   return Object.fromEntries(
-    CLUB_MODULES.map((key) => [key, profile[key]]),
+    CLUB_MODULES.map((key) => [key, profile[key] ?? true]),
   ) as ClubModules;
 }

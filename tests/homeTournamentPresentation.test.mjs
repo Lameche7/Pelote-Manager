@@ -63,3 +63,13 @@ test("archived and cancelled tournaments are excluded even during retention", ()
     );
   }
 });
+
+test("server registration denial overrides the opening dates", () => {
+  assert.deepEqual(
+    presentation(
+      { canRegister: false, series: [{ remainingSlots: 2 }] },
+      "2026-12-13T19:00:00Z",
+    ),
+    { visible: true, state: "closed", canRegister: false },
+  );
+});

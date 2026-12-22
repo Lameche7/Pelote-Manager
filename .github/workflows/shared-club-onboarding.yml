@@ -1,0 +1,77 @@
+name: Shared club onboarding
+on:
+  pull_request:
+    paths:
+      - "supabase/onboarding/**"
+      - "supabase/functions/platform-shared-onboarding/**"
+      - "src/features/platform/**"
+      - "tests/sql/shared-onboarding*"
+      - "tests/sharedOnboardingRelease.mjs"
+      - "tests/sharedOnboardingMigrationInventory.mjs"
+      - "tests/sharedOnboardingBusinessBundle.mjs"
+      - "tests/sharedOnboardingAccessIntegration.mjs"
+      - ".github/workflows/shared-club-onboarding.yml"
+permissions:
+  contents: read
+jobs:
+  isolated-sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Generate and verify review-only release bundle
+        run: |
+          node tests/sharedOnboardingRelease.mjs "$RUNNER_TEMP/shared-onboarding-release"
+          node tests/sharedOnboardingMigrationInventory.mjs "$RUNNER_TEMP/shared-onboarding-release/migration-inventory.json"
+          cd "$RUNNER_TEMP/shared-onboarding-release"
+          sha256sum -c SHA256SUMS
+      - name: Test separate business and platform databases
+        run: |
+          createdb -h localhost -U postgres onboarding_business
+          createdb -h localhost -U postgres onboarding_platform
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-business.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-permission-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-tournament-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-refereeing-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-reservation-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-payment-licence-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-tv-live-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-first-login.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-scoped-admin.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-calendar-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-maintenance-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-profile-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-media-gate.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-access-state.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-refund-obligations.sql
+          psql -h localhost -U postgres -d onboarding_business -f tests/sql/shared-onboarding-checkout-pause.sql
+          psql -h localhost -U postgres -d onboarding_platform -v platform_candidate="$RUNNER_TEMP/shared-onboarding-release/02_platform_candidate.sql" -f tests/sql/shared-onboarding-platform.sql
+      - name: Rehearse interrupted transitions across both databases
+        env:
+          SHARED_ONBOARDING_INTEGRATION_TEST: "1"
+        run: node tests/sharedOnboardingAccessIntegration.mjs
+      - name: Rehearse consolidated business DDL in a third disposable database
+        env:
+          SHARED_ONBOARDING_INTEGRATION_TEST: "1"
+        run: node tests/sharedOnboardingBusinessBundle.mjs "$RUNNER_TEMP/shared-onboarding-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-onboarding-review-only
+          path: ${{ runner.temp }}/shared-onboarding-release/
+          retention-days: 7

@@ -118,4 +118,86 @@ do $$ begin
   if exists(select 1 from volunteer_private.notice_queue n join public.club_communications m on m.id=n.communication_id where n.profile_id='20000000-0000-0000-0000-000000000003' and n.kind in ('plan_published','mission_reminder') and m.status='published') then raise exception 'Obsolete mission alert still active'; end if;
   if not exists(select 1 from volunteer_private.notice_queue where profile_id='20000000-0000-0000-0000-000000000003' and kind='plan_changed' and delivered_at is not null) then raise exception 'Removed volunteer not notified'; end if;
 end $$;
+
+\if :{?module_gate}
+-- This block is enabled only by the independent module-gate test.
+do $$
+declare
+  a constant uuid := '00000000-0000-0000-0000-000000000001';
+  one constant uuid := '20000000-0000-0000-0000-000000000003';
+  outsider constant uuid := '20000000-0000-0000-0000-000000000004';
+  e uuid := current_setting('fixture.notice_event')::uuid;
+  msg uuid;
+  queued uuid;
+  before_grants bigint;
+  before_assignments bigint;
+begin
+  if has_function_privilege('authenticated','public.volunteer_push_delivery_allowed(uuid,uuid)','execute')
+    or has_function_privilege('anon','public.volunteer_push_delivery_allowed(uuid,uuid)','execute') then
+    raise exception 'Push guard exposed to browser roles';
+  end if;
+  select n.communication_id into strict msg from volunteer_private.notice_queue n
+    join public.club_communications m on m.id=n.communication_id
+    where n.club_id=a and n.profile_id=one and n.kind='plan_changed'
+      and m.status='published' limit 1;
+  if not public.volunteer_push_delivery_allowed(msg,one)
+    or public.volunteer_push_delivery_allowed(msg,outsider)
+    or public.volunteer_push_delivery_allowed(null,one) then
+    raise exception 'Incorrect live push authorization';
+  end if;
+  perform set_config('fixture.push_message',msg::text,true);
+end $$;
+set local role service_role;
+do $$
+begin
+  if not public.volunteer_push_delivery_allowed(
+    current_setting('fixture.push_message')::uuid,
+    '20000000-0000-0000-0000-000000000003') then
+    raise exception 'Trusted sender cannot use guard';
+  end if;
+end $$;
+reset role;
+do $$
+declare
+  a constant uuid := '00000000-0000-0000-0000-000000000001';
+  one constant uuid := '20000000-0000-0000-0000-000000000003';
+  e uuid := current_setting('fixture.notice_event')::uuid;
+  msg uuid := current_setting('fixture.push_message')::uuid;
+  queued uuid;
+  before_grants bigint;
+  before_assignments bigint;
+begin
+  insert into pilotoki_private.shared_club_onboardings(club_id) values(a);
+  insert into pilotoki_private.club_module_profiles(club_id,modules)
+    values(a,'{"volunteers":false}')
+    on conflict(club_id) do update set modules=excluded.modules;
+  select count(*) into before_grants from volunteer_private.access_grants;
+  select count(*) into before_assignments from volunteer_private.assignments;
+  if public.volunteer_push_delivery_allowed(msg,one) then
+    raise exception 'Previously published push allowed after module disable';
+  end if;
+  insert into volunteer_private.notice_queue(club_id,event_id,profile_id,kind,notice_key)
+    values(a,e,one,'plan_changed','disabled-module-fixture') returning id into queued;
+  if volunteer_private.run_due_volunteer_notices()<>0 then
+    raise exception 'Disabled club emitted a notification';
+  end if;
+  if not exists(select 1 from volunteer_private.notice_queue where id=queued
+    and skipped_at is not null and communication_id is null) then
+    raise exception 'Disabled pending notice not safely skipped';
+  end if;
+  if exists(select 1 from public.club_communications m
+      join volunteer_private.notice_queue n on n.communication_id=m.id
+      where n.club_id=a and m.status='published') then
+    raise exception 'Disabled club retained active volunteer notifications';
+  end if;
+  if (select count(*) from volunteer_private.access_grants)<>before_grants
+    or (select count(*) from volunteer_private.assignments)<>before_assignments then
+    raise exception 'Module disable destroyed assignments or grants';
+  end if;
+  update pilotoki_private.club_module_profiles set modules='{"volunteers":true}' where club_id=a;
+  if public.volunteer_push_delivery_allowed(msg,one) then
+    raise exception 'Archived notice revived';
+  end if;
+end $$;
+\endif
 rollback;

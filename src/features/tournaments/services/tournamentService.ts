@@ -94,6 +94,8 @@ const mapSummary = (row: Row): PublicTournamentSummary => ({
   registrationOpensAt: String(row.registration_opens_at ?? ""),
   registrationClosesAt: String(row.registration_closes_at ?? ""),
   status: String(row.status ?? ""),
+  canRegister:
+    typeof row.can_register === "boolean" ? row.can_register : undefined,
   teamCount: Number(row.team_count ?? 0),
   series: mapSeries(row.series),
 });

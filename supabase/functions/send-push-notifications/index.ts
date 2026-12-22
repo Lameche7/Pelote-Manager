@@ -281,7 +281,13 @@ Deno.serve(async (request) => {
       .select("communication_id")
       .eq("communication_id", communicationId)
       .maybeSingle();
-    if (!volunteerRouteError && volunteerRoute) {
+    if (
+      volunteerRouteError &&
+      !["42P01", "PGRST205"].includes(volunteerRouteError.code)
+    ) {
+      throw volunteerRouteError;
+    }
+    if (volunteerRoute) {
       actionUrl = "/mon-espace/missions";
     }
 
@@ -330,6 +336,20 @@ Deno.serve(async (request) => {
         if (createAttemptError) throw createAttemptError;
         attemptId = createdAttempt.id;
         attemptCount = Number(createdAttempt.attempt_count ?? 0);
+      }
+
+      // Recheck the live module and volunteer grant immediately before each
+      // external send. The database guard must be installed before this sender.
+      if (volunteerRoute) {
+        const { data: allowed, error: guardError } = await admin.rpc(
+          "volunteer_push_delivery_allowed",
+          {
+            target_communication_id: communicationId,
+            target_profile_id: subscription.profile_id,
+          },
+        );
+        if (guardError) throw guardError;
+        if (allowed !== true) continue;
       }
 
       try {
