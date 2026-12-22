@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   clubAdminService,
   type ReservationPrices,
-  type Season,
+  type ClubSportSetup,
+  type ClubSportSetupOperation,
 } from "../services/clubAdminService";
 import "./ClubPages.css";
 
@@ -33,123 +34,207 @@ function eurosToCents(value: string) {
   return Math.round(amount * 100);
 }
 
-export function ClubSeasonsPage() {
-  const [items, setItems] = useState<Season[]>([]);
+export function ClubSeasonsPage({
+  scopedClubId,
+}: {
+  scopedClubId?: string;
+} = {}) {
+  const [setup, setSetup] = useState<ClubSportSetup | null>(null);
   const [feedback, setFeedback] = useState(initialFeedback);
-  async function load() {
-    setItems(await clubAdminService.listSeasons());
-  }
+
   useEffect(() => {
-    load()
-      .catch((error) =>
-        setFeedback((feedbackValue) => ({
-          ...feedbackValue,
-          error: messageOf(error),
-        })),
-      )
-      .finally(() =>
-        setFeedback((feedbackValue) => ({
-          ...feedbackValue,
-          loading: false,
-        })),
-      );
-  }, []);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    setFeedback((feedbackValue) => ({
-      ...feedbackValue,
-      saving: true,
-      error: "",
-      message: "",
-    }));
-    try {
-      await clubAdminService.createSeason({
-        name: String(data.get("name")),
-        startsOn: String(data.get("start")),
-        endsOn: String(data.get("end")),
-        isActive: data.get("active") === "on",
+    let active = true;
+    setSetup(null);
+    setFeedback(initialFeedback);
+    clubAdminService
+      .sportSetup("list", {}, scopedClubId)
+      .then((result) => {
+        if (active) setSetup(result);
+      })
+      .catch((error: unknown) => {
+        if (active)
+          setFeedback((previous) => ({
+            ...previous,
+            error: messageOf(error),
+          }));
+      })
+      .finally(() => {
+        if (active)
+          setFeedback((previous) => ({ ...previous, loading: false }));
       });
-      form.reset();
-      await load();
-      setFeedback((feedbackValue) => ({
-        ...feedbackValue,
-        message: "Saison ajoutée.",
-      }));
-    } catch (error) {
-      setFeedback((feedbackValue) => ({
-        ...feedbackValue,
-        error: messageOf(error),
-      }));
-    } finally {
-      setFeedback((feedbackValue) => ({
-        ...feedbackValue,
-        saving: false,
-      }));
-    }
-  }
-  async function remove(id: string) {
-    if (!confirm("Supprimer cette saison ?")) return;
-    setFeedback((feedbackValue) => ({
-      ...feedbackValue,
+    return () => {
+      active = false;
+    };
+  }, [scopedClubId]);
+
+  async function perform(
+    operation: ClubSportSetupOperation,
+    payload: Record<string, unknown>,
+    message: string,
+  ) {
+    setFeedback((previous) => ({
+      ...previous,
       saving: true,
       error: "",
       message: "",
     }));
     try {
-      await clubAdminService.deleteSeason(id);
-      await load();
-      setFeedback((feedbackValue) => ({
-        ...feedbackValue,
-        message: "Saison supprimée.",
-      }));
+      const result = await clubAdminService.sportSetup(
+        operation,
+        payload,
+        scopedClubId,
+      );
+      setSetup(result);
+      setFeedback((previous) => ({ ...previous, message }));
+      return true;
     } catch (error) {
-      setFeedback((feedbackValue) => ({
-        ...feedbackValue,
+      setFeedback((previous) => ({
+        ...previous,
         error: messageOf(error),
       }));
+      return false;
     } finally {
-      setFeedback((feedbackValue) => ({
-        ...feedbackValue,
-        saving: false,
-      }));
+      setFeedback((previous) => ({ ...previous, saving: false }));
     }
   }
+
   return (
     <Collection
-      title="Saisons"
-      lead="Structurez les exercices sportifs utilisés demain par les licences, tournois et statistiques."
+      title="Saisons & terrains"
+      lead="Définissez la saison sportive et les installations du club avant de créer ou d’importer un tournoi."
       feedback={feedback}
     >
-      <form className="club-inline" onSubmit={submit}>
-        <input name="name" required placeholder="2026–2027" />
-        <input name="start" required type="date" />
-        <input name="end" required type="date" />
-        <label>
-          <input name="active" type="checkbox" /> Active
-        </label>
-        <button disabled={feedback.saving}>Ajouter</button>
-      </form>
-      <ul className="club-list">
-        {items.map((item) => (
-          <li key={item.id}>
-            <span>
-              <strong>{item.name}</strong>
-              <small>
-                {item.startsOn} — {item.endsOn}
-                {item.isActive ? " · Active" : ""}
-              </small>
-            </span>
-            <button
-              disabled={feedback.saving}
-              onClick={() => void remove(item.id)}
-            >
-              Supprimer
-            </button>
-          </li>
-        ))}
-      </ul>
+      {setup && (
+        <>
+          <h2>Saisons sportives</h2>
+          <form
+            className="club-inline"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const data = new FormData(form);
+              if (
+                await perform(
+                  "create_season",
+                  {
+                    name: String(data.get("name")),
+                    startsOn: String(data.get("start")),
+                    endsOn: String(data.get("end")),
+                    isActive: data.get("active") === "on",
+                  },
+                  "Saison ajoutée.",
+                )
+              )
+                form.reset();
+            }}
+          >
+            <input
+              name="name"
+              required
+              maxLength={80}
+              placeholder="2026–2027"
+            />
+            <label>
+              Début
+              <input name="start" required type="date" />
+            </label>
+            <label>
+              Fin
+              <input name="end" required type="date" />
+            </label>
+            <label>
+              <input
+                name="active"
+                type="checkbox"
+                defaultChecked={!setup.seasons.some((item) => item.isActive)}
+              />{" "}
+              Active
+            </label>
+            <button disabled={feedback.saving}>Ajouter</button>
+          </form>
+          <ul className="club-list">
+            {setup.seasons.map((item) => (
+              <li key={item.id}>
+                <span>
+                  <strong>{item.name}</strong>
+                  <small>
+                    {item.startsOn} — {item.endsOn}
+                    {item.isActive ? " · Active" : ""}
+                  </small>
+                </span>
+                {!item.isActive && (
+                  <button
+                    disabled={feedback.saving}
+                    onClick={() =>
+                      void perform(
+                        "activate_season",
+                        { id: item.id },
+                        "Saison active mise à jour.",
+                      )
+                    }
+                  >
+                    Activer
+                  </button>
+                )}
+                <button
+                  disabled={feedback.saving}
+                  onClick={() => {
+                    if (confirm("Supprimer cette saison ?"))
+                      void perform(
+                        "delete_season",
+                        { id: item.id },
+                        "Saison supprimée.",
+                      );
+                  }}
+                >
+                  Supprimer
+                </button>
+              </li>
+            ))}
+          </ul>
+          {setup.canManageResources && (
+            <>
+              <h2>Terrains et installations</h2>
+              <p>
+                Ajoutez les terrains nécessaires à vos tournois. Précisez le nom
+                du club si le nom du terrain est déjà utilisé.
+              </p>
+              <form
+                className="club-inline"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const form = event.currentTarget;
+                  const data = new FormData(form);
+                  if (
+                    await perform(
+                      "create_resource",
+                      { name: String(data.get("resourceName")) },
+                      "Terrain ajouté.",
+                    )
+                  )
+                    form.reset();
+                }}
+              >
+                <input
+                  name="resourceName"
+                  required
+                  maxLength={120}
+                  placeholder="Ex. Trinquet du club"
+                />
+                <button disabled={feedback.saving}>Ajouter un terrain</button>
+              </form>
+              <ul className="club-list">
+                {setup.resources.map((item) => (
+                  <li key={item.id}>
+                    <strong>{item.name}</strong>
+                    <small>{item.isActive ? "Actif" : "Inactif"}</small>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
     </Collection>
   );
 }

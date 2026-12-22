@@ -1,0 +1,33 @@
+name: Scoped club sport setup
+on:
+  pull_request:
+    paths:
+      - "supabase/patches/scoped_club_sport_setup_errebot.sql"
+      - "src/features/admin/**"
+      - "src/features/platform/components/PlatformScopedAdmin.tsx"
+      - "tests/sql/scoped-club-sport-setup*"
+      - "tests/scopedClubSportSetup*"
+      - ".github/workflows/scoped-club-sport-setup.yml"
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: bash tests/scopedClubSportSetup.sh

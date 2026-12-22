@@ -16,10 +16,12 @@ import type { ErrebotTournamentParseResult } from "../domain/errebotParser";
 import { errebotImportService } from "../services/errebotImportService";
 import {
   tournamentAdminService,
+  createPlatformTournamentAdminService,
   type TournamentOptions,
   type TournamentSeasonOption,
 } from "../services/tournamentAdminService";
 import { ROUTES } from "@/shared/config";
+import { tournamentNavigationChanged } from "@/features/admin/config/useTournamentNavigation";
 import "./ErrebotTournamentImportFinalize.css";
 
 type Props = {
@@ -27,6 +29,8 @@ type Props = {
   parsed: ErrebotTournamentParseResult;
   onBack: () => void;
   onReset: () => void;
+  scopedClubId?: string;
+  scopedClubSlug?: string;
 };
 
 const formatDate = (value: string) =>
@@ -52,6 +56,8 @@ export function ErrebotTournamentImportFinalize({
   parsed,
   onBack,
   onReset,
+  scopedClubId,
+  scopedClubSlug,
 }: Props) {
   const dateRange = useMemo(
     () => getErrebotTournamentDateRange(parsed),
@@ -114,7 +120,11 @@ export function ErrebotTournamentImportFinalize({
 
   useEffect(() => {
     let active = true;
-    tournamentAdminService
+    const service =
+      scopedClubId !== undefined
+        ? createPlatformTournamentAdminService(scopedClubId)
+        : tournamentAdminService;
+    service
       .getOptions()
       .then((loaded) => {
         if (!active) return;
@@ -145,7 +155,7 @@ export function ErrebotTournamentImportFinalize({
     return () => {
       active = false;
     };
-  }, [dateRange.endsOn, dateRange.startsOn]);
+  }, [dateRange.endsOn, dateRange.startsOn, scopedClubId]);
 
   const toggleResource = (resourceId: string) => {
     setResourceIds((current) => {
@@ -193,8 +203,13 @@ export function ErrebotTournamentImportFinalize({
     try {
       if (externalTournament) {
         const { error: externalError } = await supabase.rpc(
-          "admin_import_external_errebot",
+          scopedClubId !== undefined
+            ? "platform_admin_import_external_errebot"
+            : "admin_import_external_errebot",
           {
+            ...(scopedClubId !== undefined
+              ? { target_club_id: scopedClubId }
+              : {}),
             payload: {
               file,
               name: name.trim(),
@@ -232,8 +247,10 @@ export function ErrebotTournamentImportFinalize({
             goalAverageMode,
           },
         }),
+        scopedClubId,
       );
       setResult(imported);
+      window.dispatchEvent(new Event(tournamentNavigationChanged));
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -254,7 +271,7 @@ export function ErrebotTournamentImportFinalize({
         </p>
         <p>
           Les parties sont enregistrées hors du calendrier et du mode TV de
-          Lourdes. Seuls les participants dont l’identité est déjà vérifiée
+          votre club. Seuls les participants dont l’identité est déjà vérifiée
           peuvent retrouver ce tournoi.
         </p>
         <button type="button" onClick={onReset}>
@@ -324,9 +341,15 @@ export function ErrebotTournamentImportFinalize({
           </button>
           <Link
             className="admin-tournament-import__primary errebot-import-finalize__link"
-            to={`${ROUTES.admin}/tournois/publication`}
+            to={
+              scopedClubSlug
+                ? `${ROUTES.adminTournaments}?club=${encodeURIComponent(scopedClubSlug)}`
+                : ROUTES.adminTournamentPublication
+            }
           >
-            Contrôler puis publier le planning
+            {scopedClubSlug
+              ? "Revenir aux tournois du club"
+              : "Contrôler puis publier le planning"}
           </Link>
         </div>
       </div>
@@ -437,7 +460,7 @@ export function ErrebotTournamentImportFinalize({
                 disabled={importing}
                 onChange={() => setExternalTournament(false)}
               />
-              Tournoi organisé au club de Lourdes
+              Tournoi organisé dans votre club
             </label>
             <label>
               <input
@@ -461,7 +484,7 @@ export function ErrebotTournamentImportFinalize({
                   />
                 </label>
                 <p role="status">
-                  Aucun terrain de Lourdes n’est nécessaire. Ce tournoi est
+                  Aucun terrain de votre club n’est nécessaire. Ce tournoi est
                   enregistré hors des réservations et du mode TV du club. Les
                   rappels du jour de match nécessitent encore une activation
                   séparée.
