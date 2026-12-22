@@ -120,9 +120,10 @@ export function ErrebotTournamentImportFinalize({
 
   useEffect(() => {
     let active = true;
-    const service = scopedClubId !== undefined
-      ? createPlatformTournamentAdminService(scopedClubId)
-      : tournamentAdminService;
+    const service =
+      scopedClubId !== undefined
+        ? createPlatformTournamentAdminService(scopedClubId)
+        : tournamentAdminService;
     service
       .getOptions()
       .then((loaded) => {
@@ -206,7 +207,9 @@ export function ErrebotTournamentImportFinalize({
             ? "platform_admin_import_external_errebot"
             : "admin_import_external_errebot",
           {
-            ...(scopedClubId !== undefined ? { target_club_id: scopedClubId } : {}),
+            ...(scopedClubId !== undefined
+              ? { target_club_id: scopedClubId }
+              : {}),
             payload: {
               file,
               name: name.trim(),
