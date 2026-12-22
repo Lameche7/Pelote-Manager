@@ -227,6 +227,8 @@ begin
     perform public.admin_unlock_tournament_planning(t2,unlock_expected,c);
     raise exception 'Player could unlock planning' using errcode='XX000';
   exception when insufficient_privilege then null; end;
+  insert into public.club_role_permissions(role_id,permission_key)
+  values ('10000000-0000-0000-0000-000000000002','tournaments.manage') on conflict do nothing;
   perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
   if public.admin_unlock_tournament_planning(t2,unlock_expected)<>3 then raise exception 'Local unlock returned an unexpected count'; end if;
   if (select status from public.tournaments where id=t2)<>'pools_validated'
