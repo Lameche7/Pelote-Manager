@@ -9,6 +9,14 @@ const rows = (value: unknown): Row[] =>
 export type TournamentSeriesQualification = {
   seriesId: string;
   finalsQualifierCount: number;
+  secondaryQualifierCount?: number;
+};
+
+export type TournamentQualificationSettings = {
+  principalCount: number;
+  secondaryCount: number;
+  poolTeamCount: number;
+  generated: boolean;
 };
 
 export type TournamentFinalStageShape = {
@@ -22,6 +30,15 @@ export type TournamentFinalStageShape = {
 
 export const tournamentQualificationAdminService = {
   async get(tournamentId: string): Promise<Map<string, number>> {
+    const settings = await this.getSettings(tournamentId);
+    return new Map(
+      [...settings].map(([id, value]) => [id, value.principalCount]),
+    );
+  },
+
+  async getSettings(
+    tournamentId: string,
+  ): Promise<Map<string, TournamentQualificationSettings>> {
     const { data, error } = await supabase.rpc(
       "admin_get_tournament_series_qualifiers",
       { target_id: tournamentId },
@@ -39,7 +56,12 @@ export const tournamentQualificationAdminService = {
     return new Map(
       rows(data).map((row) => [
         String(row.series_id ?? ""),
-        Number(row.finals_qualifier_count ?? 0),
+        {
+          principalCount: Number(row.finals_qualifier_count ?? 0),
+          secondaryCount: Number(row.secondary_qualifier_count ?? 0),
+          poolTeamCount: Number(row.pool_team_count ?? 0),
+          generated: Boolean(row.generated),
+        },
       ]),
     );
   },
@@ -82,6 +104,9 @@ export const tournamentQualificationAdminService = {
         payload: series.map((item) => ({
           series_id: item.seriesId,
           finals_qualifier_count: item.finalsQualifierCount,
+          ...(item.secondaryQualifierCount === undefined
+            ? {}
+            : { secondary_qualifier_count: item.secondaryQualifierCount }),
         })),
       },
     );

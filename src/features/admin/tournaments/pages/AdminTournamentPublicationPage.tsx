@@ -372,6 +372,20 @@ export function AdminTournamentPublicationPage() {
         )}
       </div>
 
+      {selectedSummary && (
+        <nav
+          className="admin-tournament-publication__selector"
+          aria-label="Préparer le tournoi"
+        >
+          <Link
+            className="admin-tournament-publication__calendar-link"
+            to={`${ROUTES.adminTournamentQualification}?tournoi=${encodeURIComponent(selectedId)}`}
+          >
+            Qualifications et phases finales
+          </Link>
+        </nav>
+      )}
+
       {loading && <div className="admin-card">Vérification du calendrier…</div>}
 
       {!loading && tournaments.length === 0 && (

@@ -29,6 +29,8 @@ export type TournamentGeneralRankingSeries = {
   id: string;
   name: string;
   qualifierCount: number;
+  principalQualifierCount?: number;
+  secondaryQualifierCount?: number;
   totalTeams: number;
   totalMatches: number;
   validatedMatches: number;
@@ -72,6 +74,10 @@ const mapGeneralRankings = (
       id: String(series.id ?? ""),
       name: String(series.name ?? "Série"),
       qualifierCount: Number(series.qualifier_count ?? 0),
+      principalQualifierCount: Number(
+        series.principal_qualifier_count ?? series.qualifier_count ?? 0,
+      ),
+      secondaryQualifierCount: Number(series.secondary_qualifier_count ?? 0),
       totalTeams: Number(series.total_teams ?? 0),
       totalMatches: Number(series.total_matches ?? 0),
       validatedMatches: Number(series.validated_matches ?? 0),

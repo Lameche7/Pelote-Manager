@@ -142,3 +142,21 @@ export const buildFinalStagePlan = (
     firstRoundMatches,
   };
 };
+
+/** A single ranking feeds two disjoint elimination brackets. */
+export function validateFinalStageSplit(
+  principalCount: number,
+  secondaryCount: number,
+  pooledTeamCount: number,
+  crossPools: boolean,
+): boolean {
+  return (
+    Number.isInteger(principalCount) &&
+    Number.isInteger(secondaryCount) &&
+    Number.isInteger(pooledTeamCount) &&
+    principalCount >= 2 &&
+    secondaryCount >= 2 &&
+    principalCount + secondaryCount <= pooledTeamCount &&
+    !crossPools
+  );
+}

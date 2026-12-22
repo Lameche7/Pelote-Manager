@@ -62,6 +62,7 @@ export type PublicTournamentResultPool = {
 
 export type PublicTournamentResultSeries = {
   id: string;
+  finalsParentSeriesId?: string | null;
   name: string;
   color: string;
   displayOrder: number;
@@ -180,6 +181,9 @@ const mapSeries = (series: Row): PublicTournamentResultSeries => {
 
   return {
     id,
+    finalsParentSeriesId: series.finals_parent_series_id
+      ? String(series.finals_parent_series_id)
+      : null,
     name: String(series.name ?? "Série"),
     color: String(series.color ?? "#2563EB"),
     displayOrder: Number(series.display_order ?? 0),

@@ -91,21 +91,27 @@ Version : 2.1
 Date : 2026-07-27
 
 ## ADR-008 — Calendar utilise Occupation
+
 Le Calendrier manipule des Occupations génériques et non les objets métier Réservation, Match ou Entraînement.
 
 ## ADR-009 — Huit domaines officiels
+
 La Domain Map fixe les huit domaines métier officiels.
 
 ## ADR-010 — Administration n'est pas un domaine métier
+
 L'administration est une interface et un ensemble de cas d'usage transverses soumis aux autorisations.
 
 ## ADR-011 — Personne distincte du compte
+
 Personne, compte utilisateur, adhésion et rôle de joueur ont des cycles de vie distincts.
 
 ## ADR-012 — Série activée explicitement
+
 Une série utilise un booléen ou état explicite et jamais `capacity = 0` comme activation.
 
 ## ADR-013 — Publication atomique du planning
+
 La publication crée toutes les Occupations du planning ou aucune.
 
 ## ADR-014 — Classements dérivés
@@ -113,12 +119,15 @@ La publication crée toutes les Occupations du planning ou aucune.
 Les résultats validés sont persistés ; les classements sont recalculables.
 
 ## ADR-015 — Une seule navigation applicative
+
 Une seule application et un seul shell sont adaptés selon les droits. Cette décision confirme ADR-005.
 
 ## ADR-016 — Domaine dans `src/domain`
+
 Le domaine pur est placé dans `src/domain`.
 
 ## ADR-017 — Routes dans les features
+
 Les écrans routables appartiennent à leurs features ; la composition du routeur reste centralisée dans `src/app`.
 
 ## ADR-018 — Les créneaux permanents matérialisent leurs occurrences dans le Calendrier
@@ -141,7 +150,6 @@ Le calcul avancé, le rattrapage des parties non placées et les contrôles des 
 
 Un administrateur autorisé peut déverrouiller un planning généré : les placements sont archivés dans l’audit puis retirés, les parties repassent à programmer et le tournoi revient aux poules validées. Les poules, les équipes, les disponibilités et leurs identifiants sont conservés. Une confirmation portant sur les placements officiels exacts est obligatoire ; les plannings publiés, joués ou notifiés sont exclus. Cette action permet de reprendre les corrections des équipes sans rouvrir les inscriptions.
 
-
 ### 2026-12-22 – Échéance de poules par série (programmation réelle)
 
 - `tournament_series.pool_ends_on_override` est nullable : sans exception, la date générale demeure applicable. L'organisateur peut anticiper ou prolonger une série jusqu'à la veille des finales (dans la période du tournoi). Aucun changement des dates d'inscription ni des disponibilités.
@@ -154,3 +162,10 @@ Un administrateur autorisé peut déverrouiller un planning généré : les plac
 - Les créneaux de poules exigent 24 heures complètes entre la fin et le début des rencontres d'un même joueur, même inscrit dans plusieurs équipes ou tournois du club. Tous les contrôles d'identité existants demeurent ; le nom/prénom normalisé constitue également une correspondance prudente quand le contact diffère.
 - Le workspace inclut les engagements déjà programmés dans les autres tournois ; le calcul, les échanges et les déplacements manuels excluent les créneaux incompatibles. Les intervalles absolus tiennent compte du changement d'heure.
 - Les écritures de placement sont sérialisées au niveau du club et contrôlées dans l'état final de la transaction ; la publication refuse un planning préexistant qui ne respecterait pas la règle. Les phases finales sont concernées lorsqu'elles entrent en conflit avec une rencontre de poules.
+
+## Tableaux principal et secondaire par série
+
+- La page Qualifications existante, accessible depuis Publication dès la préparation du planning, configure deux nombres de qualifiés facultatifs. Les deux tableaux utilisent le classement général officiel, sans modifier la série d'inscription ni les poules.
+- Le tableau secondaire possède une identité interne de série non ouverte aux inscriptions, reliée à sa série d'origine (un seul tableau secondaire). Son nom, sa couleur et sa date de fin de poules suivent le parent. Les mêmes fonctions de génération, de programmation, de publication, de résultats et de progression restent utilisées.
+- La génération attend tous les résultats validés de la série et refuse les égalités non départagées aux deux seuils. Les deux tableaux sont générés dans une seule transaction. Une fois générés, les paramètres de qualification ne peuvent plus changer.
+- Toutes les équipes peuvent être qualifiées (principal + secondaire = équipes de poules), ou une partie seulement. Aucun choix n'est appliqué automatiquement aux tournois existants.
