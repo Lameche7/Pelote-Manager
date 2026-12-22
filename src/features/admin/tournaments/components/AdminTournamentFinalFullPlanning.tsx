@@ -104,7 +104,10 @@ const buildNodes = (workspace: TournamentFinalFullPlanningWorkspace) =>
       crossPools: series.crossPools,
       seeds: series.seeds,
       actualMatches: actualMatchesForSeries(workspace, series.id),
-    }),
+    }).map((node) => ({
+      ...node,
+      poolEndsOnOverride: series.poolEndsOnOverride,
+    })),
   );
 
 const assignmentsFromWorkspace = (
@@ -759,6 +762,11 @@ export function AdminTournamentFinalFullPlanning({
       if (exceptionEnd <= exceptionStart) {
         throw new Error(
           "L'heure de fin doit être postérieure à l'heure de début.",
+        );
+      }
+      if (node.poolEndsOnOverride && exceptionDate <= node.poolEndsOnOverride) {
+        throw new Error(
+          "La phase finale doit commencer après la fin des poules de cette série.",
         );
       }
       if (

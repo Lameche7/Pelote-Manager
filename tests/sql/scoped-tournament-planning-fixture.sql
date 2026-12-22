@@ -57,3 +57,8 @@ alter table public.tournament_team_players add column if not exists nickname tex
 create table if not exists public.tournament_match_results (match_id uuid references public.tournament_matches(id));
 create table if not exists public.tournament_match_reminder_events (match_id uuid references public.tournament_matches(id));
 create table if not exists public.tournament_match_reminder_history (match_id uuid references public.tournament_matches(id));
+
+-- Minimal final bracket node projection for series deadline guards.
+create table if not exists public.tournament_final_planning_nodes (
+ tournament_id uuid, series_id uuid, resource_id uuid, play_date date, starts_at time, ends_at time
+);
