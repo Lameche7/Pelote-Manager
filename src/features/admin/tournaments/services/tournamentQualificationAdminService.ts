@@ -17,6 +17,7 @@ export type TournamentQualificationSettings = {
   secondaryCount: number;
   poolTeamCount: number;
   generated: boolean;
+  crossPools: boolean;
 };
 
 export type TournamentFinalStageShape = {
@@ -38,10 +39,16 @@ export const tournamentQualificationAdminService = {
 
   async getSettings(
     tournamentId: string,
+    scopedClubId?: string,
   ): Promise<Map<string, TournamentQualificationSettings>> {
     const { data, error } = await supabase.rpc(
-      "admin_get_tournament_series_qualifiers",
-      { target_id: tournamentId },
+      scopedClubId
+        ? "platform_admin_get_tournament_series_qualifiers"
+        : "admin_get_tournament_series_qualifiers",
+      {
+        target_id: tournamentId,
+        ...(scopedClubId ? { target_club_id: scopedClubId } : {}),
+      },
     );
 
     if (error) {
@@ -61,6 +68,7 @@ export const tournamentQualificationAdminService = {
           secondaryCount: Number(row.secondary_qualifier_count ?? 0),
           poolTeamCount: Number(row.pool_team_count ?? 0),
           generated: Boolean(row.generated),
+          crossPools: Boolean(row.cross_pools),
         },
       ]),
     );
@@ -96,11 +104,15 @@ export const tournamentQualificationAdminService = {
   async save(
     tournamentId: string,
     series: TournamentSeriesQualification[],
+    scopedClubId?: string,
   ): Promise<void> {
     const { error } = await supabase.rpc(
-      "admin_save_tournament_series_qualifiers",
+      scopedClubId
+        ? "platform_admin_save_tournament_series_qualifiers"
+        : "admin_save_tournament_series_qualifiers",
       {
         target_id: tournamentId,
+        ...(scopedClubId ? { target_club_id: scopedClubId } : {}),
         payload: series.map((item) => ({
           series_id: item.seriesId,
           finals_qualifier_count: item.finalsQualifierCount,

@@ -554,6 +554,24 @@ export function createPlatformTournamentAdminService(clubId: string) {
       if (error) fail(error, "Impossible de modifier le tournoi.");
     },
 
+    async setFinalsDates(
+      id: string,
+      startsOn: string,
+      endsOn: string,
+    ): Promise<void> {
+      const { error } = await supabase.rpc(
+        "platform_admin_set_tournament_finals_dates",
+        {
+          target_club_id: clubId,
+          target_tournament_id: id,
+          target_finals_starts_on: startsOn,
+          target_finals_ends_on: endsOn,
+        },
+      );
+      if (error)
+        fail(error, "Impossible d'enregistrer les dates des phases finales.");
+    },
+
     async saveConfiguration(
       id: string,
       value: {

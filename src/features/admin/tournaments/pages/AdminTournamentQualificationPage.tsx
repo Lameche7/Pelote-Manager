@@ -4,10 +4,10 @@ import {
   buildFinalStagePlan,
   validateFinalStageSplit,
 } from "@/features/tournaments/domain/finalStageEngine";
-import { tournamentFinalStageAdminService } from "@/features/admin/tournaments/services/tournamentFinalStageAdminService";
 import { AdminTournamentFinalStageControl } from "@/features/admin/tournaments/components/AdminTournamentFinalStageControl";
 import {
   tournamentAdminService,
+  createPlatformTournamentAdminService,
   type TournamentDetail,
   type TournamentSummary,
 } from "@/features/admin/tournaments/services/tournamentAdminService";
@@ -55,7 +55,16 @@ const sideLabel = (
       : `Vainqueur ${side.seedA}–${side.seedB}`;
 };
 
-export function AdminTournamentQualificationPage() {
+export function AdminTournamentQualificationPage({
+  scopedClubId,
+}: { scopedClubId?: string } = {}) {
+  const tournamentService = useMemo(
+    () =>
+      scopedClubId
+        ? createPlatformTournamentAdminService(scopedClubId)
+        : tournamentAdminService,
+    [scopedClubId],
+  );
   const [searchParams] = useSearchParams();
   const requestedTournamentId = searchParams.get("tournoi");
   const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
@@ -82,7 +91,7 @@ export function AdminTournamentQualificationPage() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    tournamentAdminService
+    tournamentService
       .list()
       .then((items) => {
         setTournaments(items);
@@ -103,7 +112,7 @@ export function AdminTournamentQualificationPage() {
         ),
       )
       .finally(() => setLoading(false));
-  }, [requestedTournamentId]);
+  }, [requestedTournamentId, tournamentService]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -122,16 +131,15 @@ export function AdminTournamentQualificationPage() {
     setLoading(true);
     setError("");
     Promise.all([
-      tournamentAdminService.get(selectedId),
-      tournamentQualificationAdminService.getSettings(selectedId),
-      tournamentFinalStageAdminService.getState(selectedId),
+      tournamentService.get(selectedId),
+      tournamentQualificationAdminService.getSettings(selectedId, scopedClubId),
     ])
-      .then(([loadedDetail, qualifiers, stage]) => {
+      .then(([loadedDetail, qualifiers]) => {
         if (!active) return;
         setDetail(loadedDetail);
         setCrossPoolsBySeries(
           Object.fromEntries(
-            stage.series.map((series) => [series.seriesId, series.crossPools]),
+            [...qualifiers].map(([id, value]) => [id, value.crossPools]),
           ),
         );
         setFinalsStartsOn(loadedDetail.finalsStartsOn ?? "");
@@ -175,7 +183,7 @@ export function AdminTournamentQualificationPage() {
     return () => {
       active = false;
     };
-  }, [selectedId]);
+  }, [selectedId, tournamentService, scopedClubId]);
 
   const activeSeries = useMemo(
     () => detail?.series.filter((series) => series.enabled) ?? [],
@@ -202,12 +210,12 @@ export function AdminTournamentQualificationPage() {
 
     setSavingDates(true);
     try {
-      await tournamentAdminService.setFinalsDates(
+      await tournamentService.setFinalsDates(
         detail.id,
         finalsStartsOn,
         finalsEndsOn,
       );
-      const refreshed = await tournamentAdminService.get(detail.id);
+      const refreshed = await tournamentService.get(detail.id);
       setDetail(refreshed);
       setFinalsStartsOn(refreshed.finalsStartsOn ?? "");
       setFinalsEndsOn(refreshed.finalsEndsOn ?? "");
@@ -281,9 +289,11 @@ export function AdminTournamentQualificationPage() {
               ]
             : [],
         ),
+        scopedClubId,
       );
       const refreshed = await tournamentQualificationAdminService.getSettings(
         detail.id,
+        scopedClubId,
       );
       setSettings(Object.fromEntries(refreshed));
       setStageRevision((current) => current + 1);
@@ -737,7 +747,15 @@ export function AdminTournamentQualificationPage() {
             )}
           </details>
 
-          {selectedId && (
+          {scopedClubId && (
+            <p className="qualification-alert">
+              La préparation des qualifications et des dates est accessible en
+              Super Admin. La génération, la programmation et la publication des
+              phases finales restent disponibles depuis le compte administrateur
+              du club.
+            </p>
+          )}
+          {selectedId && !scopedClubId && (
             <AdminTournamentFinalStageControl
               key={`${selectedId}:${stageRevision}`}
               tournamentId={selectedId}
