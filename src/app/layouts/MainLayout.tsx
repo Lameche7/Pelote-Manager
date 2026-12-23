@@ -29,6 +29,10 @@ type ClubLayoutStyle = CSSProperties & {
   "--club-neutral": string;
 };
 
+export type MainLayoutOutletContext = {
+  registrationClubName: string | null;
+};
+
 export function MainLayout() {
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const location = useLocation();
@@ -37,6 +41,9 @@ export function MainLayout() {
       ? clubBrandingService.unavailableFallback
       : clubBrandingService.fallback,
   );
+  const [resolvedBrandingSlug, setResolvedBrandingSlug] = useState<
+    string | null | undefined
+  >();
   const [adminAccess, setAdminAccess] = useState<{
     context: string;
     actor: string;
@@ -44,6 +51,10 @@ export function MainLayout() {
   } | null>(null);
   const clubSlug =
     new URLSearchParams(location.search).get("club")?.trim() || null;
+  const outletContext: MainLayoutOutletContext = {
+    registrationClubName:
+      resolvedBrandingSlug === clubSlug ? branding.name : null,
+  };
   const { mode: calendarMode } = usePublicCalendarMode(clubSlug);
   const withClubPreview = (path: string) =>
     clubSlug
@@ -62,13 +73,18 @@ export function MainLayout() {
       const safeFallback = clubSlug
         ? clubBrandingService.unavailableFallback
         : clubBrandingService.fallback;
+      setResolvedBrandingSlug(undefined);
       setBranding(safeFallback);
       void clubBrandingService
         .getPublicBranding(clubSlug)
         .then((value) => {
-          if (active) setBranding(value);
+          if (active) {
+            setBranding(value);
+            setResolvedBrandingSlug(clubSlug);
+          }
         })
         .catch(() => {
+          if (active) setResolvedBrandingSlug(undefined);
           if (active) setBranding(safeFallback);
         });
     };
@@ -270,7 +286,7 @@ export function MainLayout() {
       </header>
 
       <main className="app-main">
-        <Outlet />
+        <Outlet context={outletContext} />
       </main>
 
       <footer className="app-footer">

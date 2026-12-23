@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+} from "react-router-dom";
+import type { MainLayoutOutletContext } from "@/app/layouts/MainLayout";
+import { buildRegistrationClubCopy } from "@/features/auth/domain/registrationClubCopy";
 import {
   useRegisterMember,
   useVerifyMemberIdentity,
@@ -17,7 +25,7 @@ import {
   RequiredFieldMark,
   RequiredFieldsNotice,
 } from "@/shared/components/forms/RequiredField";
-import { CLUB_CONFIG, ROUTES } from "@/shared/config";
+import { ROUTES } from "@/shared/config";
 import { useAuth } from "@/shared/hooks/useAuth";
 import "./RegisterPage.css";
 
@@ -58,6 +66,10 @@ export function RegisterPage() {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const layout = useOutletContext<MainLayoutOutletContext | undefined>();
+  const registrationCopy = buildRegistrationClubCopy(
+    layout?.registrationClubName,
+  );
   const requestedClubSlug = new URLSearchParams(location.search).get("club");
   const clubQuery =
     requestedClubSlug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(requestedClubSlug)
@@ -242,19 +254,13 @@ export function RegisterPage() {
           <h2>Quelle est votre situation ?</h2>
           <button type="button" onClick={() => setJourney("member")}>
             <span>🪪</span>
-            <strong>Avec licence au {CLUB_CONFIG.name}</strong>
-            <small>
-              Je suis licencié(e) au {CLUB_CONFIG.name} et je rattache mon
-              compte avec mon numéro de licence.
-            </small>
+            <strong>{registrationCopy.memberTitle}</strong>
+            <small>{registrationCopy.memberDescription}</small>
           </button>
           <button type="button" onClick={() => setJourney("account")}>
             <span>👤</span>
-            <strong>Sans licence au {CLUB_CONFIG.name}</strong>
-            <small>
-              Je n’ai pas de licence enregistrée au {CLUB_CONFIG.name}. PILOTOKI
-              pourra aussi retrouver mes participations à des tournois.
-            </small>
+            <strong>{registrationCopy.accountTitle}</strong>
+            <small>{registrationCopy.accountDescription}</small>
           </button>
         </div>
       )}
@@ -399,7 +405,7 @@ export function RegisterPage() {
             Vérifiez le tournoi, la série et le partenaire avant de confirmer.
           </p>
           <p className="register-privacy-hint">
-            <Link to={`${ROUTES.privacy}#participations-importees`}>
+            <Link to={`${ROUTES.privacy}${clubQuery}#participations-importees`}>
               Pourquoi Pelote Manager connaît déjà mon inscription ?
             </Link>
           </p>
@@ -491,11 +497,17 @@ export function RegisterPage() {
       )}
       <p className="register-legal-note">
         En créant un compte, vous reconnaissez avoir pris connaissance des{` `}
-        <Link to={ROUTES.terms}>conditions d’utilisation</Link> et de la{` `}
-        <Link to={ROUTES.privacy}>politique de confidentialité</Link>.
+        <Link to={`${ROUTES.terms}${clubQuery}`}>
+          conditions d’utilisation
+        </Link>{" "}
+        et de la{` `}
+        <Link to={`${ROUTES.privacy}${clubQuery}`}>
+          politique de confidentialité
+        </Link>.
       </p>
       <p className="register-login">
-        Déjà un compte ? <Link to={ROUTES.login}>Se connecter</Link>
+        Déjà un compte ?{" "}
+        <Link to={`${ROUTES.login}${clubQuery}`}>Se connecter</Link>
       </p>
     </section>
   );
