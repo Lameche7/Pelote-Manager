@@ -503,7 +503,8 @@ export function RegisterPage() {
         et de la{` `}
         <Link to={`${ROUTES.privacy}${clubQuery}`}>
           politique de confidentialité
-        </Link>.
+        </Link>
+        .
       </p>
       <p className="register-login">
         Déjà un compte ?{" "}
