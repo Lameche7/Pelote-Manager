@@ -51,6 +51,8 @@ create function pilotoki_private.tournament_visible_to_current_actor(target_id u
 returns boolean language sql stable as $$ select exists(select 1 from public.tournaments t where t.id=target_id and (t.audience='external' or public.profile_club_member_id(auth.uid(),t.club_id) is not null)) $$;
 create function pilotoki_private.require_tournament_registration_access(target_tournament_id uuid)
 returns void language plpgsql as $$ begin
+  -- Mirror the production access-code guard: this lock requires a read-write RPC.
+  perform 1 from public.tournaments where id=target_tournament_id for share;
   if current_setting('fixture.access_denied',true)='yes' then raise exception 'Access code required' using errcode='42501'; end if;
 end $$;
 create function public.tournament_profile_is_linked_to_team(target_team_id uuid,target_profile_id uuid)
@@ -114,8 +116,15 @@ insert into public.tournament_matches values ('80000000-0000-4000-8000-000000000
 insert into public.tournament_match_planning values ('80000000-0000-4000-8000-000000000001','2027-01-15');
 
 \ir ../../supabase/migrations/20261210131500_tournament_registration_identity_display.sql
+\ir ../../supabase/migrations/20261223070813_fix_tournament_registration_busy_dates_volatility.sql
 
 do $$ begin
+  -- PostgREST opens a read-only transaction for STABLE RPCs, which cannot lock rows.
+  if (select provolatile from pg_proc where oid='public.tournament_registration_busy_dates_v2(uuid,uuid,uuid,text)'::regprocedure) <> 'v'
+  then raise exception 'Availability RPC must use a read-write transaction'; end if;
+  if has_function_privilege('anon','public.tournament_registration_busy_dates_v2(uuid,uuid,uuid,text)','execute')
+    or not has_function_privilege('authenticated','public.tournament_registration_busy_dates_v2(uuid,uuid,uuid,text)','execute')
+  then raise exception 'Availability RPC privileges changed'; end if;
   if has_function_privilege('anon','public.search_tournament_partner_candidates(uuid,text)','execute')
     or has_function_privilege('authenticated','pilotoki_private.tournament_partner_candidates(uuid)','execute')
     or has_function_privilege('anon','public.save_my_tournament_registration_v5(uuid,jsonb)','execute')
