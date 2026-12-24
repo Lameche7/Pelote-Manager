@@ -57,7 +57,7 @@ const staleReasonLabels: Record<string, string> = {
     "Un conflit est apparu au moment de synchroniser le planning et le calendrier.",
   team_overlap: "Une équipe concernée aurait deux parties qui se chevauchent.",
   shared_pool_swap_conflict:
-    "La permutation de poule ne respecte plus le repos minimal ou les contraintes des joueurs concernés.",
+    "La permutation de poule n’est plus valide ou des parties se chevauchent.",
   other_team_daily_load_increased:
     "Le déplacement augmenterait la charge quotidienne d’une autre équipe.",
   affected_team_unavailable:
