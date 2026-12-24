@@ -1,0 +1,48 @@
+name: Shared-pool reschedule swaps
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'tests/sql/shared-pool-reschedule-swaps.sql'
+      - '.github/workflows/shared-pool-reschedule-swaps.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shared-pool-swaps:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract the original application and request functions
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          sources = [
+            ('supabase/migrations/20261116090000_tournament_final_reschedule_deadlines.sql', 'admin_apply_tournament_reschedule_request'),
+            ('tests/sql/scoped-tournament-reschedule-writes.draft.sql', 'admin_apply_tournament_reschedule_request_for_club'),
+            ('supabase/migrations/20260901220000_fix_reschedule_request_id_ambiguity.sql', 'create_my_tournament_reschedule_request'),
+          ]
+          definitions = []
+          for file, name in sources:
+              text = pathlib.Path(file).read_text()
+              match = re.search(r'create or replace function public\.' + name + r'\s*\([\s\S]*?\bas\s+(\$\w*\$)[\s\S]*?\1;', text, re.I)
+              assert match, name
+              definitions.append(match.group())
+          pathlib.Path('/tmp/shared-pool-original-functions.sql').write_text('\n'.join(definitions))
+          PY
+      - name: Run isolated PostgreSQL regression checks
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d postgres -f tests/sql/shared-pool-reschedule-swaps.sql
