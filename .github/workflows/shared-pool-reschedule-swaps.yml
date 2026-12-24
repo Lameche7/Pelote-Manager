@@ -2,9 +2,9 @@ name: Shared-pool reschedule swaps
 on:
   pull_request:
     paths:
-      - 'supabase/migrations/**'
-      - 'tests/sql/shared-pool-reschedule-swaps.sql'
-      - '.github/workflows/shared-pool-reschedule-swaps.yml'
+      - "supabase/migrations/**"
+      - "tests/sql/shared-pool-reschedule-swaps.sql"
+      - ".github/workflows/shared-pool-reschedule-swaps.yml"
   workflow_dispatch:
 permissions:
   contents: read
