@@ -31,9 +31,9 @@ create function pilotoki_private.tournament_pool_planning_slots(uuid)
 returns table(phase text,play_date date,starts_at time,ends_at time) language sql stable as $$select 'pools'::text,current_date,time '20:00',time '21:00' where false$$;
 create function public.tournament_generated_slots(uuid)
 returns table(phase text,play_date date,starts_at time,ends_at time) language sql stable as $$select * from pilotoki_private.tournament_pool_planning_slots($1) where false$$;
-create function public.has_club_permission(uuid,text) returns boolean language sql stable as $select true$;
-create function public.can_administer_club(uuid,text) returns boolean language sql stable as $select true$;
-create function pilotoki_private.has_active_platform_lease(uuid,uuid) returns boolean language sql stable as $select false$;
+create function public.has_club_permission(uuid,text) returns boolean language sql stable as $$select true$$;
+create function public.can_administer_club(uuid,text) returns boolean language sql stable as $$select true$$;
+create function pilotoki_private.has_active_platform_lease(uuid,uuid) returns boolean language sql stable as $$select false$$;
 create table public.tournament_reschedule_requests(
   id uuid primary key default gen_random_uuid(),tournament_id uuid,match_id uuid,
   requester_team_id uuid,requested_by uuid,proposal_kind text,swap_match_id uuid,
