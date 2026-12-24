@@ -179,3 +179,144 @@ begin
     then raise exception 'Scoped swap did not restore the two placements'; end if;
 end
 $test$;
+
+
+-- Keep the previous regression suite, then exercise the new policy in the same fixture.
+create or replace function pilotoki_private.operational_player_rest_conflict(target_match_id uuid)
+returns boolean language sql stable set search_path='' as $$
+  with current_match as (
+    select m.id,m.phase,m.team_a_id,m.team_b_id,t.club_id,p.play_date,
+      (p.play_date+p.starts_at) at time zone r.timezone as starts_at,
+      (p.play_date+p.ends_at) at time zone r.timezone as ends_at,
+      pilotoki_private.operational_planning_team_keys(t.club_id,m.team_a_id)
+        ||pilotoki_private.operational_planning_team_keys(t.club_id,m.team_b_id) keys
+    from public.tournament_matches m join public.tournaments t on t.id=m.tournament_id
+    join public.tournament_match_planning p on p.match_id=m.id
+    join public.reservable_resources r on r.id=p.resource_id
+    where m.id=target_match_id and t.status not in ('cancelled','archived')
+  )
+  select exists (
+    select 1 from current_match c
+    join public.tournaments t on t.club_id=c.club_id and t.status not in ('cancelled','archived')
+    join public.tournament_match_planning p on p.tournament_id=t.id and p.play_date between c.play_date-2 and c.play_date+2
+    join public.tournament_matches m on m.id=p.match_id and m.id<>c.id
+    join public.reservable_resources r on r.id=p.resource_id
+    where (c.phase='pools' or m.phase='pools')
+      and ((p.play_date+p.starts_at) at time zone r.timezone)<c.ends_at+interval '24 hours'
+      and ((p.play_date+p.ends_at) at time zone r.timezone)>c.starts_at-interval '24 hours'
+      and (m.team_a_id in (c.team_a_id,c.team_b_id) or m.team_b_id in (c.team_a_id,c.team_b_id)
+        or c.keys && (pilotoki_private.operational_planning_team_keys(c.club_id,m.team_a_id)
+          ||pilotoki_private.operational_planning_team_keys(c.club_id,m.team_b_id)))
+  )
+$$;
+
+create or replace function pilotoki_private.guard_operational_player_rest_publication()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('pilotoki:club-planning:'||new.club_id::text,0));
+  if exists (
+    select 1 from public.tournament_matches m where m.tournament_id=new.id and m.phase='pools'
+      and pilotoki_private.operational_player_rest_conflict(m.id)
+  ) then raise exception 'Tournament player needs 24 hours of rest' using errcode='23514'; end if;
+  return new;
+end;
+$$;
+create trigger tournament_operational_player_rest_publication_guard
+before update of status on public.tournaments for each row
+when (new.status='planning_published' and old.status is distinct from new.status)
+execute function pilotoki_private.guard_operational_player_rest_publication();
+
+
+\ir ../../supabase/migrations/20261224143000_voluntary_reschedule_rhythm.sql
+create constraint trigger tournament_operational_player_rest_guard
+after insert or update on public.tournament_match_planning
+deferrable initially deferred for each row execute function pilotoki_private.guard_operational_player_rest();
+
+create or replace function pilotoki_private.tournament_pool_planning_slots(uuid)
+returns table(phase text,play_date date,starts_at time,ends_at time) language sql stable as $$
+select 'pools'::text,d,time '20:00',time '21:00' from (values(current_date+60)) dates(d)
+$$;
+create or replace function public.tournament_generated_slots(uuid)
+returns table(phase text,play_date date,starts_at time,ends_at time) language sql stable as $fixture$
+select 'pools'::text,d,time '20:00',time '21:00' from (values(current_date+30),(current_date+44),(current_date+50),(current_date+60)) dates(d)
+$fixture$;
+insert into public.fixture_teams values
+ (fi('f'),'Team F',array['f'],null), (fi('g'),'Team G',array['g'],null);
+insert into public.tournament_matches(id,tournament_id,series_id,pool_id,team_a_id,team_b_id,phase) values
+ (fi('m4'),fi('t'),fi('s'),fi('pool'),fi('b'),fi('f'),'pools'),
+ (fi('m5'),fi('t'),fi('s'),fi('pool'),fi('b'),fi('g'),'pools');
+insert into public.events values(fi('m4'),'published'),(fi('m5'),'published');
+insert into public.tournament_match_events values(fi('m4'),fi('m4')),(fi('m5'),fi('m5'));
+insert into public.tournament_match_planning(match_id,tournament_id,resource_id,play_date,starts_at,ends_at,source) values
+ (fi('m4'),fi('t'),fi('r'),current_date+44,'18:00','19:00','manual'),
+ (fi('m5'),fi('t'),fi('r'),current_date+60,'18:00','19:00','manual');
+insert into public.tournament_team_availability_slots values
+ (fi('a'),current_date+30,'21:00','22:00'),
+ (fi('b'),current_date+30,'21:00','22:00'),
+ (fi('a'),current_date+60,'20:00','21:00'),
+ (fi('b'),current_date+60,'20:00','21:00');
+
+do $rhythm$
+declare options jsonb; req uuid; result jsonb;
+begin
+  set constraints tournament_operational_player_rest_guard immediate;
+  -- Same day, back-to-back fixtures sharing team A.
+  update public.tournament_match_planning set play_date=current_date+30, starts_at='21:00',ends_at='22:00'
+    where match_id=fi('m2');
+  options := public.get_my_tournament_reschedule_options_engine(fi('m1'),fi('a'));
+  if not exists(select 1 from jsonb_array_elements(options->'swaps') v where v->>'swap_match_id'=fi('m2')::text)
+    then raise exception 'Back-to-back same-pool swap refused'; end if;
+  update public.tournament_match_planning set play_date=current_date+44, starts_at='20:00',ends_at='21:00'
+    where match_id=fi('m2');
+  -- B already plays that day in the same tournament, and has another tournament
+  -- appointment less than 24h earlier. Both are voluntary scheduling choices.
+  insert into public.tournament_match_planning(match_id,tournament_id,resource_id,play_date,starts_at,ends_at,source)
+    values(fi('external'),fi('t2'),fi('r2'),current_date+43,'20:00','21:00','manual');
+  options := public.get_my_tournament_reschedule_options_engine(fi('m1'),fi('a'));
+  if options#>>'{policy,other_teams_same_day_load_protected}' is distinct from 'false'
+    or not exists(select 1 from jsonb_array_elements(options->'swaps') v where v->>'swap_match_id'=fi('m2')::text)
+    or not exists(select 1 from jsonb_array_elements(options->'free_slots') v where v->>'play_date'=(current_date+60)::text)
+    then raise exception 'Voluntary same-day or short-rest proposal missing'; end if;
+  -- A real overlap across tournaments still blocks both suggestion and application.
+  req := public.create_my_tournament_reschedule_request(fi('m1'),fi('a'),jsonb_build_object('kind','swap','swap_match_id',fi('m2')));
+  update public.tournament_reschedule_approvals set decision='approved' where request_id=req;
+  update public.tournament_reschedule_requests set status='approved' where id=req;
+  update public.tournament_match_planning set play_date=current_date+44 where match_id=fi('external');
+  options := public.get_my_tournament_reschedule_options_engine(fi('m1'),fi('a'));
+  if exists(select 1 from jsonb_array_elements(options->'swaps') v where v->>'swap_match_id'=fi('m2')::text)
+    then raise exception 'Simultaneous cross-tournament match proposed'; end if;
+  result:=public.admin_apply_tournament_reschedule_request(req);
+  if result->>'reason' is distinct from 'shared_pool_swap_conflict' then raise exception 'Unscoped simultaneous swap not rejected: %',result; end if;
+  update public.tournament_reschedule_requests set status='approved' where id=req;
+  result:=public.admin_apply_tournament_reschedule_request_for_club(fi('club'),req);
+  if result->>'reason' is distinct from 'shared_pool_swap_conflict' then raise exception 'Scoped simultaneous swap not rejected: %',result; end if;
+  update public.tournament_match_planning set starts_at='21:00',ends_at='22:00' where match_id=fi('external');
+  update public.tournament_reschedule_requests set status='approved' where id=req;
+  result:=public.admin_apply_tournament_reschedule_request(req);
+  if result->>'status' is distinct from 'applied' then raise exception 'Same-day swap with other-team extra match failed: %',result; end if;
+  -- Actual guard now allows sequential matches but still rejects overlap.
+  begin
+    update public.tournament_match_planning set starts_at='20:30',ends_at='21:30' where match_id=fi('external');
+    raise exception 'Published concurrent player fixture was accepted';
+  exception when check_violation then null; end;
+  -- Free-slot report adds another fixture to B's day; scoped application must accept.
+  req := public.create_my_tournament_reschedule_request(fi('m1'),fi('a'),jsonb_build_object(
+    'kind','free_slot','resource_id',fi('r'),'play_date',current_date+60,'starts_at','20:00','ends_at','21:00'));
+  update public.tournament_reschedule_approvals set decision='approved' where request_id=req;
+  update public.tournament_reschedule_requests set status='approved' where id=req;
+  result:=public.admin_apply_tournament_reschedule_request_for_club(fi('club'),req);
+  if result->>'status' is distinct from 'applied' then raise exception 'Voluntary free-slot move failed: %',result; end if;
+  -- Newly constructed schedules still enforce the rest rule.
+  update public.tournaments set status='planning_generated' where id=fi('t2');
+  begin
+    update public.tournament_match_planning set play_date=current_date+59,starts_at='20:00',ends_at='21:00' where match_id=fi('external');
+    raise exception 'Construction accepted less than 24 hours of rest';
+  exception when check_violation then null; end;
+  -- The original publication guard must still reject an invalid drafted schedule.
+  update public.tournaments set status='planning_generated' where id=fi('t');
+  begin
+    update public.tournaments set status='planning_published' where id=fi('t');
+    raise exception 'Invalid draft publication accepted';
+  exception when check_violation then null; end;
+end
+$rhythm$;
