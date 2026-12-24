@@ -237,9 +237,9 @@ returns table(phase text,play_date date,starts_at time,ends_at time) language sq
 select 'pools'::text,d,time '20:00',time '21:00' from (values(current_date+60)) dates(d)
 $$;
 create or replace function public.tournament_generated_slots(uuid)
-returns table(phase text,play_date date,starts_at time,ends_at time) language sql stable as $
+returns table(phase text,play_date date,starts_at time,ends_at time) language sql stable as $fixture$
 select 'pools'::text,d,time '20:00',time '21:00' from (values(current_date+30),(current_date+44),(current_date+50),(current_date+60)) dates(d)
-$;
+$fixture$;
 insert into public.fixture_teams values
  (fi('f'),'Team F',array['f'],null), (fi('g'),'Team G',array['g'],null);
 insert into public.tournament_matches(id,tournament_id,series_id,pool_id,team_a_id,team_b_id,phase) values
