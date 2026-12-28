@@ -39,7 +39,7 @@ create table public.tournament_final_planning_nodes(
   tournament_id uuid, series_id uuid, round_number int, display_order int,
   round text, source text, play_date date, starts_at time, resource_id uuid
 );
-create function public.tournament_final_plan_is_confirmed_manual(uuid) returns boolean language sql as $select false$;
+create function public.tournament_final_plan_is_confirmed_manual(uuid) returns boolean language sql as $$select false$$;
 create table public.tournament_match_events(match_id uuid, event_id uuid);
 create table public.events(id uuid, publication_status text);
 create table public.tournament_match_results(match_id uuid,status text);
