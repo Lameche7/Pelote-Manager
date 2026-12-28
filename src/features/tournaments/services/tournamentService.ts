@@ -101,6 +101,8 @@ const mapSummary = (row: Row): PublicTournamentSummary => ({
 });
 
 const knownErrors: Record<string, string> = {
+  "Tournament finals availability is locked":
+    "Les disponibilités de phase finale ne sont plus modifiables après publication.",
   "Authentication required": "Connectez-vous pour inscrire une équipe.",
   "Profile required": "Votre profil doit être créé avant l’inscription.",
   "Tournament not found": "Ce tournoi est introuvable.",
@@ -354,6 +356,8 @@ export const tournamentService = {
       seriesName: String(row.series_name ?? "Série"),
       teamLabel: String(row.team_label ?? "Équipe"),
       availabilitySlots: mapAvailabilitySlots(row.availability_slots),
+      locked: row.locked === true,
+      minimumReached: row.minimum_reached === true,
       playerMemberIds: Array.isArray(row.player_member_ids)
         ? row.player_member_ids.map(String)
         : [],

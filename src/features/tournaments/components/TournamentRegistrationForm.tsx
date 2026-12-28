@@ -98,7 +98,16 @@ const buildDraft = (
       "",
     comments: registration?.comments ?? "",
     availabilityRules: [],
-    availabilitySlots: registration?.availabilitySlots ?? [],
+    availabilitySlots: tournament.availableSlots.filter(
+      (slot) =>
+        (slot.phase ?? "pools") === "pools" &&
+        registration?.availabilitySlots.some(
+          (saved) =>
+            saved.date === slot.date &&
+            saved.startsAt === slot.startsAt &&
+            saved.endsAt === slot.endsAt,
+        ),
+    ),
   };
 };
 
@@ -283,8 +292,6 @@ export function TournamentRegistrationForm({
     draft?.availabilitySlots.filter(
       (slot) => (slot.phase ?? "pools") === "pools",
     ) ?? [];
-  const finalsAvailabilitySlots =
-    draft?.availabilitySlots.filter((slot) => slot.phase === "finals") ?? [];
   const weekendAvailabilityCount = poolAvailabilitySlots.filter((slot) =>
     isWeekendDate(slot.date),
   ).length;
@@ -293,12 +300,7 @@ export function TournamentRegistrationForm({
     poolAvailabilitySlots.length >= tournament.minimumAvailabilitySlots &&
     weekendAvailabilityCount >= tournament.minimumWeekendAvailabilitySlots,
   );
-  const finalsMinimumReached =
-    tournament.availableFinalsSlotCount === 0 ||
-    finalsAvailabilitySlots.length >= tournament.minimumFinalsAvailabilitySlots;
-  const availabilityMinimumReached = Boolean(
-    draft && poolMinimumReached && finalsMinimumReached,
-  );
+  const availabilityMinimumReached = poolMinimumReached;
 
   const selectPartner = (member: TournamentPartnerSuggestion) => {
     if (!draft) return;
@@ -385,12 +387,6 @@ export function TournamentRegistrationForm({
     if (!poolMinimumReached) {
       onError(
         `Pour la phase de poules, vous devez cocher au moins ${tournament.minimumAvailabilitySlots} créneaux dont ${tournament.minimumWeekendAvailabilitySlots} le week-end.`,
-      );
-      return;
-    }
-    if (!finalsMinimumReached) {
-      onError(
-        `Pour la phase finale, vous devez cocher au moins ${tournament.minimumFinalsAvailabilitySlots} créneaux.`,
       );
       return;
     }
@@ -847,7 +843,12 @@ export function TournamentRegistrationForm({
       </div>
 
       <TournamentAvailabilityGrid
-        tournament={tournament}
+        tournament={{
+          ...tournament,
+          availableSlots: tournament.availableSlots.filter(
+            (slot) => (slot.phase ?? "pools") === "pools",
+          ),
+        }}
         value={draft.availabilitySlots}
         disabled={saving || checkingBusyDates || busyDatesError}
         busyDates={busyDates}
@@ -855,6 +856,12 @@ export function TournamentRegistrationForm({
           setDraft({ ...draft, availabilitySlots })
         }
       />
+      {tournament.availableFinalsSlotCount > 0 && (
+        <p>
+          Vous pourrez renseigner vos disponibilités de phase finale après votre
+          inscription, depuis Mon espace → Mes tournois.
+        </p>
+      )}
 
       <label>
         Commentaire pour l’organisateur

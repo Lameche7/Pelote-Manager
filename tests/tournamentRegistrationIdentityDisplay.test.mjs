@@ -62,7 +62,7 @@ test("Final-stage editing keeps the original fixed minimum and unique slot valid
     finals,
     /selectedCount >= tournament.minimumFinalsAvailabilitySlots/,
   );
-  assert.match(finals, /!minimumReached/);
+  assert.match(finals, /Enregistrer mon brouillon/);
   assert.match(finals, /new Set\(/);
   assert.match(finalsMigration, /count\(distinct row\(/);
   assert.match(finalsMigration, /'planning_published','in_progress'/);

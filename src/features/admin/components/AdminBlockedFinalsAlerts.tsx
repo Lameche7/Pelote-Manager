@@ -20,6 +20,7 @@ type FinalAlert = {
 
 const issueLabels: Record<string, string> = {
   no_slot: "Aucun créneau réservé",
+  finals_availability_incomplete: "Disponibilités de phase finale incomplètes",
   past_slot: "Créneau dépassé",
   incompatible_availability: "Disponibilités incompatibles avec le créneau",
   occupied: "Créneau occupé ou déjà préaffecté",

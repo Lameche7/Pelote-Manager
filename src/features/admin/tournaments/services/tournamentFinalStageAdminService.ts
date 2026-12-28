@@ -13,6 +13,8 @@ const rows = (value: unknown): Row[] =>
   Array.isArray(value) ? (value as Row[]) : [];
 
 const knownErrors: Record<string, string> = {
+  "Tournament finals availability incomplete":
+    "Les disponibilités de phase finale des équipes ne sont pas complètes.",
   Forbidden: "Vous n’avez pas le droit de gérer cette phase finale.",
   "Tournoi introuvable dans ce club": "Tournoi introuvable dans ce club.",
   "Série introuvable": "La série sélectionnée n’est plus disponible.",
@@ -224,7 +226,7 @@ export type TournamentFinalFullPlanningWorkspace = {
   weeklyOccupiedSlotIds: string[];
   /** Existing manual assignments that do not belong to generated slots. */
   exceptionalSlotIds: string[];
-  availability: TeamPlanningAvailability[];
+  availability: (TeamPlanningAvailability & { minimumReached: boolean })[];
   nodes: TournamentFinalFullPlanningNodeRow[];
 };
 
@@ -427,6 +429,7 @@ const mapFullPlanningWorkspace = (
     })),
     availability: rows(root.availability).map((team) => ({
       teamId: String(team.team_id ?? ""),
+      minimumReached: team.minimum_reached !== false,
       slots: rows(team.slots).map((slot) => ({
         date: String(slot.date ?? ""),
         startsAt: String(slot.starts_at ?? ""),

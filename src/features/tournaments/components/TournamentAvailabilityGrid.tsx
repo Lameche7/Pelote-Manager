@@ -265,7 +265,7 @@ export function TournamentAvailabilityGrid({
               ? "Disponibilités datées de l’équipe"
               : finalsOnly
                 ? "Créneaux disponibles — phase finale"
-                : "Créneaux disponibles — poules & phase finale"}
+                : "Créneaux disponibles — poules"}
             {!admin && (
               <>
                 {" "}

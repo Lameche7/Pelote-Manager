@@ -117,7 +117,15 @@ const availabilitySummary = (
 ) => {
   const pool = `Poules ${team.poolAvailabilitySlotCount}/${data.tournament.availablePoolSlotCount}`;
   if (data.tournament.availableFinalsSlotCount === 0) return pool;
-  return `${pool} · Finale ${team.finalsAvailabilitySlotCount}/${data.tournament.availableFinalsSlotCount}`;
+  const minimum = data.tournament.minimumFinalsAvailabilitySlots;
+  const count = team.finalsAvailabilitySlotCount;
+  const status =
+    count >= minimum
+      ? "validées"
+      : count === 0
+        ? "non renseignées"
+        : "incomplètes";
+  return `${pool} · Finale ${count}/${minimum} min. (${status})`;
 };
 
 const seriesAnchor = (seriesId: string) => `tournament-series-${seriesId}`;
@@ -957,6 +965,35 @@ export function AdminTournamentTeamsPage({
                   </button>
                 )}
               </header>
+
+              {data.tournament.availableFinalsSlotCount > 0 && (
+                <p>
+                  Disponibilités finales (minimum{" "}
+                  {data.tournament.minimumFinalsAvailabilitySlots}) :{" "}
+                  {data.teams.filter(
+                    (team) =>
+                      ["pending", "accepted"].includes(team.status) &&
+                      team.finalsAvailabilitySlotCount >=
+                        data.tournament.minimumFinalsAvailabilitySlots,
+                  ).length}{" "}
+                  validées ·{" "}
+                  {data.teams.filter(
+                    (team) =>
+                      ["pending", "accepted"].includes(team.status) &&
+                      team.finalsAvailabilitySlotCount > 0 &&
+                      team.finalsAvailabilitySlotCount <
+                        data.tournament.minimumFinalsAvailabilitySlots,
+                  ).length}{" "}
+                  incomplètes ·{" "}
+                  {data.teams.filter(
+                    (team) =>
+                      ["pending", "accepted"].includes(team.status) &&
+                      team.finalsAvailabilitySlotCount === 0 &&
+                      data.tournament.minimumFinalsAvailabilitySlots > 0,
+                  ).length}{" "}
+                  non renseignées
+                </p>
+              )}
 
               <div className="admin-tournament-teams__filters">
                 <label>
