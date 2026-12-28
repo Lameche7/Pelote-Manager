@@ -125,7 +125,7 @@ const availabilitySummary = (
       : count === 0
         ? "non renseignées"
         : "incomplètes";
-  return `${pool} · Finale ${count}/${minimum} min. (${status})`;
+  return `${pool} · Finale ${team.finalsAvailabilitySlotCount}/${minimum} min. (${status})`;
 };
 
 const seriesAnchor = (seriesId: string) => `tournament-series-${seriesId}`;
@@ -970,27 +970,33 @@ export function AdminTournamentTeamsPage({
                 <p>
                   Disponibilités finales (minimum{" "}
                   {data.tournament.minimumFinalsAvailabilitySlots}) :{" "}
-                  {data.teams.filter(
-                    (team) =>
-                      ["pending", "accepted"].includes(team.status) &&
-                      team.finalsAvailabilitySlotCount >=
-                        data.tournament.minimumFinalsAvailabilitySlots,
-                  ).length}{" "}
+                  {
+                    data.teams.filter(
+                      (team) =>
+                        ["pending", "accepted"].includes(team.status) &&
+                        team.finalsAvailabilitySlotCount >=
+                          data.tournament.minimumFinalsAvailabilitySlots,
+                    ).length
+                  }{" "}
                   validées ·{" "}
-                  {data.teams.filter(
-                    (team) =>
-                      ["pending", "accepted"].includes(team.status) &&
-                      team.finalsAvailabilitySlotCount > 0 &&
-                      team.finalsAvailabilitySlotCount <
-                        data.tournament.minimumFinalsAvailabilitySlots,
-                  ).length}{" "}
+                  {
+                    data.teams.filter(
+                      (team) =>
+                        ["pending", "accepted"].includes(team.status) &&
+                        team.finalsAvailabilitySlotCount > 0 &&
+                        team.finalsAvailabilitySlotCount <
+                          data.tournament.minimumFinalsAvailabilitySlots,
+                    ).length
+                  }{" "}
                   incomplètes ·{" "}
-                  {data.teams.filter(
-                    (team) =>
-                      ["pending", "accepted"].includes(team.status) &&
-                      team.finalsAvailabilitySlotCount === 0 &&
-                      data.tournament.minimumFinalsAvailabilitySlots > 0,
-                  ).length}{" "}
+                  {
+                    data.teams.filter(
+                      (team) =>
+                        ["pending", "accepted"].includes(team.status) &&
+                        team.finalsAvailabilitySlotCount === 0 &&
+                        data.tournament.minimumFinalsAvailabilitySlots > 0,
+                    ).length
+                  }{" "}
                   non renseignées
                 </p>
               )}

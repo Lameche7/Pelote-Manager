@@ -12,7 +12,8 @@ create table public.tournaments(
   id uuid primary key, club_id uuid, status public.tournament_status,
   minimum_availability_slots int, minimum_weekend_availability_slots int,
   minimum_finals_availability_slots int, finals_starts_on date, finals_ends_on date,
-  registration_fee_cents int default 0, updated_by uuid, updated_at timestamptz
+  registration_fee_cents int default 0, updated_by uuid, updated_at timestamptz,
+  finals_auto_advance_enabled boolean default true
 );
 create table public.tournament_series(id uuid primary key, name text, display_order int);
 create table public.tournament_teams(
@@ -29,7 +30,16 @@ create table public.tournament_audit_log(
   tournament_id uuid, action text, before_status public.tournament_status,
   after_status public.tournament_status, payload jsonb, created_by uuid
 );
-create table public.tournament_matches(id uuid, tournament_id uuid, series_id uuid, phase text);
+create table public.tournament_matches(
+  id uuid, tournament_id uuid, series_id uuid, phase text, team_a_id uuid, team_b_id uuid,
+  final_round_number int, display_order int, final_round text
+);
+create table public.tournament_match_planning(match_id uuid, source text);
+create table public.tournament_final_planning_nodes(
+  tournament_id uuid, series_id uuid, round_number int, display_order int,
+  round text, source text, play_date date, starts_at time, resource_id uuid
+);
+create function public.tournament_final_plan_is_confirmed_manual(uuid) returns boolean language sql as $select false$;
 create table public.tournament_match_events(match_id uuid, event_id uuid);
 create table public.events(id uuid, publication_status text);
 create table public.tournament_match_results(match_id uuid,status text);
@@ -136,7 +146,7 @@ select public.fi('old'),tournament_id,play_date,starts_at,ends_at from public.fi
 do $$
 declare t uuid := public.fi('t'); n uuid := public.fi('new'); old uuid := public.fi('old');
 begin
-  perform public.save_my_tournament_registration_v4(t,public.fixture_payload('new','s2',public.fixture_selection('2030-01-05','2030-01-07')));
+  perform public.save_my_tournament_registration_v5(t,public.fixture_payload('new','s2',public.fixture_selection('2030-01-05','2030-01-07')));
   if (select count(*) from public.tournament_team_availability_slots where team_id=n)<>2 or public.tournament_team_finals_availability_is_valid(n) then
     raise exception 'New team must retain pool slots only and not be finals-ready';
   end if;
@@ -162,6 +172,11 @@ begin
   delete from public.fixture_busy;
 
   perform public.update_my_tournament_team_finals_availability(t,n,public.fixture_selection('2030-02-05'));
+  insert into public.tournament_matches(id,tournament_id,series_id,phase,team_a_id,team_b_id,final_round_number,display_order,final_round)
+  values(public.fi('draftmatch'),t,public.fi('s2'),'finals',n,old,1,1,'quarterfinal');
+  if public.auto_assign_ready_tournament_final_slots(t,public.fi('s2'))<>0 then
+    raise exception 'Incomplete availability must not feed automatic placement';
+  end if;
   if public.tournament_team_finals_availability_is_valid(n)
     or not exists(select 1 from jsonb_array_elements(public.get_my_tournament_finals_availabilities(t)) j where (j->>'team_id')::uuid=n and j->>'minimum_reached'='false' and j->>'locked'='false') then
     raise exception 'Partial draft not exposed as incomplete';
@@ -198,7 +213,7 @@ begin
   perform set_config('fixture.uid',public.fi('player')::text,true);
   perform public.admin_update_tournament_with_finals_minimum(t,'{"minimum_finals_availability_slots":3}'::jsonb);
   if public.tournament_team_finals_availability_is_valid(n) then raise exception 'Minimum not updated'; end if;
-  insert into public.tournament_matches values(public.fi('match'),t,public.fi('s1'),'finals');
+  insert into public.tournament_matches(id,tournament_id,series_id,phase) values(public.fi('match'),t,public.fi('s1'),'finals');
   insert into public.events values(public.fi('event'),'published');
   insert into public.tournament_match_events values(public.fi('match'),public.fi('event'));
   begin
@@ -207,6 +222,15 @@ begin
   exception when sqlstate 'P0001' then
     if sqlerrm<>'Tournament finals availability is locked' then raise; end if;
   end;
+  update public.tournament_teams set submitted_by=public.fi('legacy-player') where id=old;
+  perform set_config('fixture.uid',public.fi('legacy-player')::text,true);
+  begin
+    perform public.update_my_tournament_finals_availability(t,public.fixture_selection('2030-02-05'));
+    raise exception 'Expected legacy publication lock';
+  exception when sqlstate 'P0001' then
+    if sqlerrm<>'Tournament finals availability is locked' then raise; end if;
+  end;
+  perform set_config('fixture.uid',public.fi('player')::text,true);
   perform public.update_my_tournament_team_finals_availability(t,n,public.fixture_selection('2030-02-05','2030-02-06','2030-02-07'));
   if not public.tournament_team_finals_availability_is_valid(n) then raise exception 'Other series not editable'; end if;
   if (select count(*) from public.tournament_team_availability_slots where team_id=n and play_date < '2030-02-01')<>2 then raise exception 'Pool slots lost during finals edit'; end if;

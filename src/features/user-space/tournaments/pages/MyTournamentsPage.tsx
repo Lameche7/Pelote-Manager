@@ -721,11 +721,11 @@ function TournamentCard({
       )}
 
       {["pending", "accepted"].includes(tournament.team.status) && (
-          <MyFinalsAvailabilityToggle
-            tournamentId={tournament.id}
-            teamId={tournament.team.id}
-          />
-        )}
+        <MyFinalsAvailabilityToggle
+          tournamentId={tournament.id}
+          teamId={tournament.team.id}
+        />
+      )}
       <footer className="my-tournaments__actions">
         <Link to={`${ROUTES.tournaments}/${tournament.id}`}>
           {tournament.team.canManageRegistration
