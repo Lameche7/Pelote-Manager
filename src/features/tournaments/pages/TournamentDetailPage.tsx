@@ -368,14 +368,16 @@ export function TournamentDetailPage() {
                 {tournament.canRegister ? (
                   <span>
                     Vous pouvez revenir ici et modifier votre équipe ou vos
-                    disponibilités autant de fois que nécessaire jusqu’à la
-                    clôture des inscriptions le{" "}
-                    {formatDateTime(tournament.registrationClosesAt)}.
+                    disponibilités de poules jusqu’à la clôture des inscriptions
+                    le {formatDateTime(tournament.registrationClosesAt)}. Les
+                    disponibilités de phase finale sont accessibles dans Mon
+                    espace → Mes tournois.
                   </span>
                 ) : (
                   <span>
                     Les inscriptions sont clôturées : vos disponibilités de
-                    phase finale restent modifiables dans le panneau dédié.
+                    phase finale sont accessibles jusqu’à la publication des
+                    finales de votre série.
                   </span>
                 )}
               </div>

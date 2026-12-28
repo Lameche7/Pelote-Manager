@@ -692,7 +692,10 @@ export function AdminTournamentFinalFullPlanning({
           ...occupiedSlotIds,
           ...reservedFinalSlots,
         ],
-        availability: workspace.availability,
+        availability: workspace.availability.map((team) => ({
+          ...team,
+          slots: team.minimumReached ? team.slots : [],
+        })),
         existingAssignments: existing,
         fixedNodeIds,
         minimumRestMinutes: workspace.tournament.minimumRestMinutes,

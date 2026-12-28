@@ -143,6 +143,8 @@ export type MyTournamentFinalsAvailability = {
   teamLabel: string;
   availabilitySlots: TournamentAvailabilitySlot[];
   playerMemberIds: string[];
+  locked: boolean;
+  minimumReached: boolean;
 };
 
 export type MyTournamentRegistrationDraft = {

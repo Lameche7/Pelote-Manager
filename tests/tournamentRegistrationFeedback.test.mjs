@@ -35,8 +35,9 @@ test("une inscription enregistrée reste visiblement confirmée et modifiable av
   assert.match(detailPage, /Votre équipe est bien inscrite au tournoi/);
   assert.match(
     detailPage,
-    /modifier votre équipe ou vos[\s\S]*disponibilités autant de fois que nécessaire/,
+    /modifier votre équipe ou vos[\s\S]*disponibilités de poules jusqu’à la clôture des inscriptions/,
   );
+  assert.match(detailPage, /Mon[\s\S]*espace → Mes tournois/);
   assert.match(detailPage, /registrationClosesAt/);
   assert.match(detailPage, /window\.location\.hash !== "#inscription"/);
   assert.match(detailPage, /scrollIntoView/);

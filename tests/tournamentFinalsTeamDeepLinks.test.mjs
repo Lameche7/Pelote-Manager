@@ -12,7 +12,7 @@ test("liens des finales par équipe", async () => {
       "../src/features/tournaments/components/TournamentFinalsAvailabilityEditor.tsx",
     ),
   ]);
-  assert.match(space, /disponibilites-finales-\$\{tournament\.team\.id\}/);
+  assert.match(space, /teamId=\{tournament\.team\.id\}/);
   assert.match(detail, /hash\.startsWith\("#disponibilites-finales-"\)/);
   assert.match(detail, /linkedFinals\.some/);
   assert.match(detail, /document\.getElementById\(targetId\)/);

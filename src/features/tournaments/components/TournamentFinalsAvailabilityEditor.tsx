@@ -53,10 +53,19 @@ export function TournamentFinalsAvailabilityEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const editable =
+    !registration.locked &&
+    !["completed", "archived", "cancelled"].includes(tournament.status);
 
   useEffect(() => setSelected(initial), [initial]);
 
   useEffect(() => {
+    if (!editable) {
+      setBusyDates([]);
+      setBusyOrigins([]);
+      setLoadingBusy(false);
+      return;
+    }
     let active = true;
     setLoadingBusy(true);
     setConflictsLoaded(false);
@@ -87,7 +96,7 @@ export function TournamentFinalsAvailabilityEditor({
     return () => {
       active = false;
     };
-  }, [tournament.id, registration.teamId]);
+  }, [tournament.id, registration.teamId, editable]);
 
   const blockedDays = useMemo(
     () => new Set(busyDates.map((row) => row.date)),
@@ -133,20 +142,14 @@ export function TournamentFinalsAvailabilityEditor({
   ).size;
   const minimumReached =
     selectedCount >= tournament.minimumFinalsAvailabilitySlots;
-  const editable = !["completed", "archived", "cancelled"].includes(
-    tournament.status,
-  );
+  const unchanged =
+    selectedCount === initial.length &&
+    selected.every((slot) => initial.some((saved) => key(saved) === key(slot)));
 
   async function save() {
     setError("");
     setSuccess("");
     if (loadingBusy || !conflictsLoaded || !editable) return;
-    if (!minimumReached) {
-      setError(
-        `Veuillez sélectionner au moins ${tournament.minimumFinalsAvailabilitySlots} créneaux de phase finale.`,
-      );
-      return;
-    }
     if (selected.some((slot) => blockedDays.has(slot.date))) {
       setError(
         "Une date déjà programmée dans un autre tournoi doit rester décochée.",
@@ -162,7 +165,9 @@ export function TournamentFinalsAvailabilityEditor({
       );
       await onSaved();
       setSuccess(
-        "Vos disponibilités pour la phase finale ont été enregistrées.",
+        minimumReached
+          ? "Vos disponibilités de phase finale sont validées."
+          : "Votre brouillon est enregistré. Vous pourrez le compléter plus tard.",
       );
     } catch (cause) {
       setError(
@@ -173,7 +178,8 @@ export function TournamentFinalsAvailabilityEditor({
     }
   }
 
-  if (!finalSlots.length) return null;
+  if (!finalSlots.length)
+    return <p>Aucun créneau de phase finale n’est encore configuré.</p>;
   return (
     <section
       className="public-tournament-panel"
@@ -184,9 +190,10 @@ export function TournamentFinalsAvailabilityEditor({
         <strong>Équipe :</strong> {registration.teamLabel}
       </p>
       <p>
-        Vous pouvez modifier vos disponibilités pendant les phases finales. Les
-        créneaux des poules, les parties déjà programmées, votre équipe et vos
-        résultats ne sont pas modifiés automatiquement.
+        Renseignez vos disponibilités progressivement, jusqu’à la publication
+        des phases finales de votre série. Le minimum demandé par l’organisateur
+        reste nécessaire pour valider la grille. Vos parties programmées ne sont
+        pas modifiées automatiquement.
       </p>
       <p role="status">
         <strong>
@@ -194,13 +201,15 @@ export function TournamentFinalsAvailabilityEditor({
           minimum
         </strong>
         {minimumReached
-          ? " — Minimum atteint."
+          ? unchanged && registration.minimumReached
+            ? " — Disponibilités validées."
+            : " — Minimum atteint, à enregistrer."
           : ` — Encore ${tournament.minimumFinalsAvailabilitySlots - selectedCount} créneau(x) à sélectionner.`}
       </p>
       {!editable && (
         <p>
-          Ce tournoi est terminé ou annulé. Les disponibilités sont en lecture
-          seule.
+          Les disponibilités sont en lecture seule : les phases finales de votre
+          série sont publiées ou le tournoi est terminé.
         </p>
       )}
       {previouslySelectedBlocked && (
@@ -229,22 +238,20 @@ export function TournamentFinalsAvailabilityEditor({
           {success}
         </p>
       )}
-      <button
-        className="button button--primary"
-        type="button"
-        disabled={
-          saving ||
-          loadingBusy ||
-          !conflictsLoaded ||
-          !minimumReached ||
-          !editable
-        }
-        onClick={() => void save()}
-      >
-        {saving
-          ? "Enregistrement…"
-          : "Enregistrer mes disponibilités de phase finale"}
-      </button>
+      {editable && (
+        <button
+          className="button button--primary"
+          type="button"
+          disabled={saving || loadingBusy || !conflictsLoaded}
+          onClick={() => void save()}
+        >
+          {saving
+            ? "Enregistrement…"
+            : minimumReached
+              ? "Enregistrer et valider mes disponibilités"
+              : "Enregistrer mon brouillon"}
+        </button>
+      )}
     </section>
   );
 }
