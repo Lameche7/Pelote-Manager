@@ -9,6 +9,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { PushActivationNudge } from "@/features/notifications/components/PushActivationNudge";
 import { ReservationSplitPaymentFields } from "@/features/reservations/components/ReservationSplitPaymentFields";
 import { CalendarFinalsAdminPanel } from "@/features/reservations/components/CalendarFinalsAdminPanel";
+import { CalendarPermanentSlotRelease } from "@/features/reservations/components/CalendarPermanentSlotRelease";
 import {
   formatPrice,
   getBookingErrorMessage,
@@ -862,15 +863,7 @@ export function ReservationsPage() {
     }
   };
 
-  useEffect(() => {
-    let active = true;
-    setAdminAccess(null);
-    if (!isAuthenticated) return;
-    void adminAccessService.getOptionalAccess()
-      .then((access) => { if (active) setAdminAccess(access); })
-      .catch(() => { if (active) setAdminAccess(null); });
-    return () => { active = false; };
-  }, [isAuthenticated]);
+
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [championshipContext, setChampionshipContext] =
@@ -881,6 +874,16 @@ export function ReservationsPage() {
   const selectedResource = resources.find(
     (resource) => resource.id === resourceId,
   );
+  useEffect(() => {
+    let active = true;
+    setAdminAccess(null);
+    if (!isAuthenticated || !selectedResource?.clubId) return;
+    void adminAccessService.getOptionalAccess(selectedResource.clubId)
+      .then((access) => { if (active) setAdminAccess(access); })
+      .catch(() => { if (active) setAdminAccess(null); });
+    return () => { active = false; };
+  }, [isAuthenticated, selectedResource?.clubId]);
+
   const adminPermissions = adminAccess?.clubId === selectedResource?.clubId
     ? (adminAccess?.permissions ?? [])
     : [];
@@ -1300,6 +1303,18 @@ export function ReservationsPage() {
               <div className="reservation-slot-actions reservation-slot-actions--admin">
                 <h3>Actions administrateur</h3>
                 <div className="reservation-slot-actions__list">
+                  {canAdminReservations && inspectedSlot.occupationType === "permanent_slot" && (
+                    <CalendarPermanentSlotRelease
+                      key={`${inspectedSlot.resourceId}-${inspectedSlot.startsAt}`}
+                      slot={inspectedSlot}
+                      calendarSlots={slots}
+                      timezone={selectedResource?.timezone ?? "Europe/Paris"}
+                      onReleased={async () => {
+                        setInspectedSlot((current) => current === inspectedSlot ? null : current);
+                        await loadSlots();
+                      }}
+                    />
+                  )}
                   {canAdminTournaments && hasActiveTournament && inspectedSlot.occupationType === "reservation" && (
                     <Link className="reservation-slot-actions__button" to={`${ROUTES.adminTournamentReschedules}?resource=${encodeURIComponent(inspectedSlot.resourceId)}&startsAt=${encodeURIComponent(inspectedSlot.startsAt)}&endsAt=${encodeURIComponent(inspectedSlot.endsAt)}#parties-a-programmer`}>Programmer une partie de tournoi</Link>
                   )}

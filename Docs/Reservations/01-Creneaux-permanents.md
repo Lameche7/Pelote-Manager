@@ -156,3 +156,8 @@ Lorsqu'une occurrence passe réellement à l'état `released`, PILOTOKI publie i
 - si l'occurrence est reprise par son gestionnaire puis libérée à nouveau, une nouvelle notification est publiée, car le créneau redevient réellement disponible.
 
 Cette diffusion réutilise `club_communications` et `communication_deliveries` afin de bénéficier du centre de notifications et du Web Push existants.
+
+
+### Libération exceptionnelle depuis le calendrier
+
+Un administrateur disposant du droit `reservations.manage` sur le club du terrain peut ouvrir une occurrence future dans le calendrier et choisir « Libérer ce créneau pour cette date ». Si plusieurs créneaux portent le même intitulé sur ce terrain et cette journée, il peut aussi les libérer ensemble après confirmation. La RPC `admin_release_calendar_permanent_slots` ne modifie que les occurrences choisies, sans désactiver la récurrence ni appliquer le délai de gestion des titulaires. Les notifications habituelles de libération et le journal d'audit sont conservés.
