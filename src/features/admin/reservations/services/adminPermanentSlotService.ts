@@ -1,4 +1,5 @@
 import { reservationCalendarService } from "@/features/reservations/services/reservationCalendarService";
+import type { CalendarSlot } from "@/features/reservations/domain/calendar";
 import { supabase } from "@/infrastructure/supabase/client";
 import { getSupabaseErrorMessage } from "@/infrastructure/supabase/errorMessages";
 
@@ -134,6 +135,29 @@ export const adminPermanentSlotService = {
         ),
       );
     }
+  },
+
+  async releaseCalendarOccurrences(
+    slot: CalendarSlot,
+    occurrences: CalendarSlot[],
+  ): Promise<number> {
+    const { data, error } = await supabase.rpc(
+      "admin_release_calendar_permanent_slots",
+      {
+        target_resource_id: slot.resourceId,
+        target_label: slot.bookedByName,
+        target_slots: occurrences.map((occurrence) => ({
+          starts_at: occurrence.startsAt,
+          ends_at: occurrence.endsAt,
+        })),
+      },
+    );
+    if (error) {
+      throw new Error(
+        getSupabaseErrorMessage(error, "Impossible de libérer ces créneaux."),
+      );
+    }
+    return Number(data);
   },
 
   async deactivateSlot(permanentSlotId: string): Promise<void> {

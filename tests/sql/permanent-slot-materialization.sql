@@ -140,3 +140,146 @@ begin
   end;
   raise notice 'Permanent slot regression checks passed';
 end $test$;
+
+
+-- Admin calendar releases use the real occurrence model, not deactivation.
+\ir ../../supabase/migrations/20261229120000_admin_calendar_permanent_slot_release.sql
+
+create table public.fixture_release_notices(occurrence_id uuid primary key);
+create function public.fixture_release_notice() returns trigger language plpgsql as $$
+begin
+  if old.status is distinct from new.status and new.status='released' then
+    insert into public.fixture_release_notices values(new.id);
+  end if;
+  return new;
+end;
+$$;
+create trigger fixture_release_notice after update of status on public.permanent_slot_occurrences
+for each row execute function public.fixture_release_notice();
+
+insert into public.profiles(id,display_name) values ('00000000-0000-0000-0000-000000000012','Titulaire');
+create function public.release_fixture_range(d date, start_time time) returns jsonb language sql stable as $$
+  select jsonb_build_object('starts_at',(d+start_time) at time zone 'Europe/Paris',
+    'ends_at',(d+start_time+interval '1 hour') at time zone 'Europe/Paris')
+$$;
+
+do $test$
+declare
+  day date := current_date + (8 - extract(isodow from current_date)::integer);
+  terrain uuid := '00000000-0000-0000-0000-000000000021';
+  terrain_b uuid := '00000000-0000-0000-0000-000000000022';
+  actor uuid := '00000000-0000-0000-0000-000000000011';
+  holder uuid := '00000000-0000-0000-0000-000000000012';
+  first_slot uuid;
+  second_slot uuid;
+  third_slot uuid;
+  first_occurrence uuid;
+  first_range jsonb := public.release_fixture_range(day,time '13:30');
+  second_range jsonb := public.release_fixture_range(day,time '14:30');
+  third_range jsonb := public.release_fixture_range(day,time '15:30');
+  other_range jsonb := public.release_fixture_range(day,time '16:30');
+  template_before jsonb;
+  booked_id uuid;
+begin
+  perform set_config('test.user_id',actor::text,true);
+  first_slot := public.admin_create_permanent_slot(terrain,'École',1::smallint,time '13:30',time '14:30',day,day+14,1,holder);
+  second_slot := public.admin_create_permanent_slot(terrain,'École',1::smallint,time '14:30',time '15:30',day,day+14,1,holder);
+  third_slot := public.admin_create_permanent_slot(terrain,'École',1::smallint,time '15:30',time '16:30',day,day+14,1,holder);
+  select to_jsonb(s) into template_before from public.permanent_slots s where s.id=first_slot;
+  select id into first_occurrence from public.permanent_slot_occurrences where permanent_slot_id=first_slot and occurrence_date=day;
+  insert into public.calendar_occupations(resource_id,occupation_type,title,starts_at,ends_at)
+  values(terrain,'reservation','Ordinary booking',(day+time '16:30') at time zone 'Europe/Paris',(day+time '17:30') at time zone 'Europe/Paris')
+  returning id into booked_id;
+
+  -- Manager is not an administrator and cannot bypass the management window.
+  perform set_config('test.user_id',holder::text,true);
+  begin
+    perform public.admin_release_calendar_permanent_slots(terrain,'École',jsonb_build_array(first_range));
+    raise exception 'non-admin release succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.set_my_permanent_slot_occurrence_status(first_occurrence,'released');
+    raise exception 'holder window bypassed';
+  exception when sqlstate 'P0001' then
+    if sqlerrm not like 'La gestion de ce créneau ouvrira%' then raise; end if;
+  end;
+  perform set_config('test.user_id',actor::text,true);
+  begin
+    perform public.admin_release_calendar_permanent_slots(terrain_b,'École',jsonb_build_array(first_range));
+    raise exception 'cross-club release succeeded';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.admin_release_calendar_permanent_slots(terrain,'École',jsonb_build_array(first_range,first_range));
+    raise exception 'double release accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.admin_release_calendar_permanent_slots(terrain,'École',jsonb_build_array(first_range,public.release_fixture_range(day+7,time '13:30')));
+    raise exception 'multi-date release accepted';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.admin_release_calendar_permanent_slots(terrain,'École',jsonb_build_array(first_range,other_range));
+    raise exception 'ordinary reservation release accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm not like 'Ce créneau permanent n’est plus disponible%' then raise; end if;
+  end;
+  if exists(select 1 from public.permanent_slot_occurrences where permanent_slot_id in (first_slot,second_slot,third_slot) and status<>'scheduled')
+    or exists(select 1 from public.fixture_release_notices) then
+    raise exception 'failed batch caused partial release or notification';
+  end if;
+  begin
+    perform public.admin_release_calendar_permanent_slots(terrain,'Wrong label',jsonb_build_array(first_range));
+    raise exception 'stale calendar label accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm not like 'Ce créneau permanent n’est plus disponible%' then raise; end if;
+  end;
+
+  if public.admin_release_calendar_permanent_slots(terrain,'École',jsonb_build_array(first_range))<>1 then
+    raise exception 'single release failed';
+  end if;
+  if (select to_jsonb(s) from public.permanent_slots s where s.id=first_slot) is distinct from template_before then
+    raise exception 'weekly template modified';
+  end if;
+  if not exists(
+    select 1 from public.permanent_slot_occurrences o join public.calendar_occupations c on c.id=o.occupation_id
+    where o.id=first_occurrence and o.status='released' and o.released_by=actor and c.cancelled_at is not null
+  ) then raise exception 'selected date not released'; end if;
+  if not exists(select 1 from public.permanent_slot_occurrences where permanent_slot_id=second_slot and occurrence_date=day and status='scheduled') then
+    raise exception 'adjacent reservation unexpectedly released';
+  end if;
+  if public.admin_release_calendar_permanent_slots(terrain,'École',jsonb_build_array(second_range,third_range))<>2 then
+    raise exception 'same-day batch failed';
+  end if;
+  if (select count(*) from public.fixture_release_notices)<>3
+    or (select count(*) from public.permanent_slot_audit_log where action='occurrence_released_by_admin' and actor_id=actor)<>3 then
+    raise exception 'audit / release notifications missing or duplicated';
+  end if;
+  if (select count(*) from public.permanent_slot_occurrences o join public.calendar_occupations c on c.id=o.occupation_id
+      where o.permanent_slot_id in (first_slot,second_slot,third_slot) and o.occurrence_date>day
+        and o.status='scheduled' and c.cancelled_at is null)<>6 then
+    raise exception 'future occurrences changed';
+  end if;
+  if not exists(select 1 from public.calendar_occupations where id=booked_id and cancelled_at is null) then
+    raise exception 'ordinary reservation changed';
+  end if;
+  insert into public.calendar_occupations(resource_id,occupation_type,title,starts_at,ends_at)
+  values(terrain,'reservation','Rebooked',(day+time '13:30') at time zone 'Europe/Paris',(day+time '14:30') at time zone 'Europe/Paris');
+  begin
+    perform public.admin_release_calendar_permanent_slots(terrain,'École',jsonb_build_array(first_range));
+    raise exception 'duplicate stale release accepted';
+  exception when sqlstate 'P0001' then
+    if sqlerrm not like 'Ce créneau permanent n’est plus disponible%' then raise; end if;
+  end;
+  if not exists(select 1 from public.calendar_occupations where title='Rebooked' and cancelled_at is null)
+    or (select count(*) from public.fixture_release_notices)<>3 then
+    raise exception 'rebooked slot or notices altered';
+  end if;
+  perform public.admin_update_permanent_slot(first_slot,terrain,'École',1::smallint,time '13:30',time '14:30',day,day+21,1,holder);
+  if not exists(select 1 from public.permanent_slot_occurrences where id=first_occurrence and status='released') then
+    raise exception 'saving weekly template reactivated liberated date';
+  end if;
+  raise notice 'Calendar permanent occurrence release checks passed';
+end $test$;
