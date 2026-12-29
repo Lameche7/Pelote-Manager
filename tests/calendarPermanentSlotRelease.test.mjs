@@ -14,13 +14,19 @@ test("le calendrier propose une libération datée uniquement aux admins réserv
       "../src/features/admin/reservations/services/adminPermanentSlotService.ts",
     ),
   ]);
-  assert.match(page, /canAdminReservations && inspectedSlot\.occupationType === "permanent_slot"/);
+  assert.match(
+    page,
+    /canAdminReservations && inspectedSlot\.occupationType === "permanent_slot"/,
+  );
   assert.match(page, /getOptionalAccess\(selectedResource\.clubId\)/);
   assert.match(panel, /Libérer ce créneau pour cette date/);
   assert.match(panel, /onClick=\{\(\) => void release\(\[slot\]\)\}/);
   assert.match(panel, /candidate\.bookedByName === slot\.bookedByName/);
   assert.match(panel, /candidate\.resourceId === slot\.resourceId/);
-  assert.match(panel, /dateFormatter\.format\(new Date\(candidate\.startsAt\)\) === date/);
+  assert.match(
+    panel,
+    /dateFormatter\.format\(new Date\(candidate\.startsAt\)\) === date/,
+  );
   assert.match(panel, /window\.confirm/);
   assert.doesNotMatch(panel, /deactivateSlot/);
   assert.match(service, /"admin_release_calendar_permanent_slots"/);
