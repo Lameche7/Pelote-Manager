@@ -131,6 +131,11 @@ export type LicenceRenewalCandidate = {
   licenceNumber: string;
 };
 
+export type LicenceMemberWithoutRequest = LicenceRenewalCandidate & {
+  isActive: boolean;
+  registered: boolean;
+};
+
 export type ManualLicencePaymentMethod =
   "cash" | "cheque" | "transfer" | "other";
 
@@ -494,6 +499,14 @@ export const licenceService = {
             target_club_id: scopedClubId,
           })
         : await rpc("admin_list_licence_requests"),
+    ),
+
+  listMembersWithoutRequest: async (clubId: string, seasonId: string) =>
+    value<LicenceMemberWithoutRequest[]>(
+      await rpc("admin_list_members_without_licence_request", {
+        target_club_id: clubId,
+        target_season_id: seasonId,
+      }),
     ),
 
   searchRenewalCandidates: async (
