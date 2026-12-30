@@ -117,7 +117,7 @@ update public.profiles set first_name='Élodie',last_name='Test' where id='20000
 update public.licence_requests set profile_id='20000000-0000-0000-0000-000000000006'
  where id='60000000-0000-0000-0000-000000000002';
 \ir ../../supabase/migrations/20261230142542_add_licence_reader_name_search.sql
-\ir licence-reader-preview.draft.sql
+\ir ../../supabase/migrations/20261230143953_add_licence_reader_admin_preview.sql
 
 -- Model the existing platform lease guard without granting a club role.
 create table pilotoki_private.fixture_preview_leases(profile_id uuid,club_id uuid);
