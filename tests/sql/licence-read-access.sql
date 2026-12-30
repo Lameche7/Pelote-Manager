@@ -102,11 +102,11 @@ create extension unaccent with schema extensions;
 alter table public.profiles add column display_name text;
 alter table public.licence_requests add column profile_id uuid;
 create function public.profile_club_member_id(profile_id uuid, club_id uuid)
-returns uuid language sql stable as $
+returns uuid language sql stable as $$
  select case when profile_id='20000000-0000-0000-0000-000000000002'::uuid
    and club_id='10000000-0000-0000-0000-000000000001'::uuid
    then '50000000-0000-0000-0000-000000000001'::uuid end
-$;
+$$;
 insert into auth.users values
  ('20000000-0000-0000-0000-000000000005','outside@example.test',now()),
  ('20000000-0000-0000-0000-000000000006','new@example.test',now());
