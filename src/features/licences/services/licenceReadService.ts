@@ -64,6 +64,20 @@ export const licenceReadService = {
     if (error) throw new Error(error.message);
     return array<LicenceReadClub>(data);
   },
+  async previewList(
+    clubId: string,
+    seasonId: string,
+  ): Promise<LicenceFollowupRow[]> {
+    const { data, error } = await supabase.rpc(
+      "admin_preview_licence_read_list",
+      {
+        target_club_id: clubId,
+        target_season_id: seasonId,
+      },
+    );
+    if (error) throw new Error(error.message);
+    return array<LicenceFollowupRow>(data);
+  },
   async followupList(
     clubId: string,
     seasonId: string,
