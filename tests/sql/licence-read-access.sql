@@ -117,6 +117,15 @@ update public.profiles set first_name='Élodie',last_name='Test' where id='20000
 update public.licence_requests set profile_id='20000000-0000-0000-0000-000000000006'
  where id='60000000-0000-0000-0000-000000000002';
 \ir ../../supabase/migrations/20261230142542_add_licence_reader_name_search.sql
+\ir ../../supabase/migrations/20261230143953_add_licence_reader_admin_preview.sql
+
+-- Model the existing platform lease guard without granting a club role.
+create table pilotoki_private.fixture_preview_leases(profile_id uuid,club_id uuid);
+create or replace function pilotoki_private.platform_licences_allowed(uuid)
+returns boolean language sql stable as $$
+ select exists (select 1 from pilotoki_private.fixture_preview_leases l
+ where l.profile_id=auth.uid() and l.club_id=$1)
+$$;
 
 set role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
@@ -158,6 +167,31 @@ begin
    perform public.admin_search_licence_readers('10000000-0000-0000-0000-000000000002','test');
    raise exception 'Cross-club search accepted';
  exception when insufficient_privilege then null; end;
+ -- Preview works before any reader is enabled and does not create access.
+ if public.my_licence_read_access()<>'[]'::jsonb then raise exception 'Unexpected reader access'; end if;
+ if jsonb_array_length(public.admin_list_licence_readers(c))<>0 then raise exception 'Unexpected grant'; end if;
+ perform set_config('test.licence_preview_rows',
+   public.admin_preview_licence_read_list(c,'40000000-0000-0000-0000-000000000001')::text,false);
+ if jsonb_array_length(current_setting('test.licence_preview_rows')::jsonb)<>9 then raise exception 'Empty admin preview'; end if;
+ if public.my_licence_read_access()<>'[]'::jsonb or jsonb_array_length(public.admin_list_licence_readers(c))<>0 then
+   raise exception 'Preview created reader permission';
+ end if;
+ begin
+   perform public.my_licence_read_list(c,'40000000-0000-0000-0000-000000000001');
+   raise exception 'Preview widened delegated endpoint';
+ exception when insufficient_privilege then null; end;
+ begin
+   perform public.admin_preview_licence_read_list(c,'40000000-0000-0000-0000-000000000002');
+   raise exception 'Preview accepted cross-club season';
+ exception when insufficient_privilege then null; end;
+ begin
+   perform public.admin_preview_licence_read_list('10000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000002');
+   raise exception 'Preview accepted unrelated club';
+ exception when insufficient_privilege then null; end;
+ begin
+   perform licence_read_private.followup_rows(c,'40000000-0000-0000-0000-000000000001');
+   raise exception 'Private projection callable directly';
+ exception when insufficient_privilege then null; end;
  perform public.admin_set_licence_reader(c,p,true);
  if jsonb_array_length(public.admin_list_licence_readers(c))<>1 then
    raise exception 'Grant not visible to admin';
@@ -175,6 +209,10 @@ begin
    perform public.admin_list_licence_readers('10000000-0000-0000-0000-000000000001');
    raise exception 'Non administrator can manage';
  exception when insufficient_privilege then null; end;
+ begin
+   perform public.admin_preview_licence_read_list('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001');
+   raise exception 'Non admin can preview';
+ exception when insufficient_privilege then null; end;
 end $$;
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
@@ -189,6 +227,11 @@ begin
    raise exception 'Reader can search accounts';
  exception when insufficient_privilege then null; end;
  d:=public.my_licence_read_list(c,s);
+ if d<>current_setting('test.licence_preview_rows')::jsonb then raise exception 'Preview differs from reader view'; end if;
+ begin
+   perform public.admin_preview_licence_read_list(c,s);
+   raise exception 'Reader can use admin-only preview';
+ exception when insufficient_privilege then null; end;
  if jsonb_array_length(d)<>9 then raise exception 'Cohort invalid: %',d; end if;
  if not d @> '[{"lastName":"Dossier 1","paid":true,"documentStatus":"received","registered":true},
    {"lastName":"Dossier 2","paid":true,"documentStatus":"missing","type":"first_application"},
@@ -228,10 +271,42 @@ begin
 end $$;
 
 reset role;
+insert into pilotoki_private.fixture_preview_leases values
+ ('20000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001');
+set role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',false);
+do $$
+begin
+ if public.admin_preview_licence_read_list('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001')<>current_setting('test.licence_preview_rows')::jsonb then
+   raise exception 'Platform lease preview differs';
+ end if;
+ if public.my_licence_read_access()<>'[]'::jsonb then raise exception 'Platform preview granted reader access'; end if;
+ begin
+   perform public.admin_preview_licence_read_list('10000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000002');
+   raise exception 'Platform lease crossed club boundary';
+ exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+delete from pilotoki_private.fixture_preview_leases;
+set role authenticated;
+do $$
+begin
+ begin
+   perform public.admin_preview_licence_read_list('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001');
+   raise exception 'Expired platform lease accepted';
+ exception when insufficient_privilege then null; end;
+end $$;
+reset role;
 update pilotoki_private.club_module_profiles set modules='{"licences":false}' where club_id='10000000-0000-0000-0000-000000000001';
 set role authenticated;
 do $$
 begin
+ perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
+ begin
+   perform public.admin_preview_licence_read_list('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001');
+   raise exception 'Disabled module preview accepted';
+ exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',false);
  if public.my_licence_read_access()<>'[]'::jsonb then raise exception 'Disabled module leaked'; end if;
  begin
    perform public.my_licence_read_list('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001');
@@ -259,6 +334,10 @@ begin
  begin
    perform public.my_licence_read_access();
    raise exception 'Anonymous calls accepted';
+ exception when insufficient_privilege then null; end;
+ begin
+   perform public.admin_preview_licence_read_list('10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001');
+   raise exception 'Anonymous preview accepted';
  exception when insufficient_privilege then null; end;
 end $$;
 reset role;
