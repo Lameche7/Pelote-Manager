@@ -129,7 +129,9 @@ export function LicenceReadAccessPanel({ clubId }: { clubId: string }) {
                   </button>
                 ))}
                 {matches.length === 25 && (
-                  <small>Précisez votre recherche pour voir d'autres comptes.</small>
+                  <small>
+                    Précisez votre recherche pour voir d'autres comptes.
+                  </small>
                 )}
               </div>
             ))}
