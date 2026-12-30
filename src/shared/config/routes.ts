@@ -18,6 +18,7 @@ export const ROUTES = {
   myMissions: "/mon-espace/missions",
   myStatistics: "/mon-espace/statistiques",
   myLicence: "/mon-espace/licence",
+  myLicenceRead: "/mon-espace/suivi-licences",
   myProfile: "/mon-espace/profil",
   myNotifications: "/mon-espace/notifications",
   reservationPaymentReturn: "/reservations/paiement",
