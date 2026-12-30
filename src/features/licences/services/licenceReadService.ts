@@ -12,12 +12,15 @@ export type LicenceReadClub = {
   seasons: { id: string; name: string }[];
 };
 
-export type PaidLicenceRow = {
+export type LicenceFollowupRow = {
   firstName: string;
   lastName: string;
   licenceNumber: string | null;
-  type: "renewal" | "first_application";
-  documentStatus: "received" | "missing" | "rejected";
+  type: "renewal" | "first_application" | "unknown";
+  started: boolean;
+  paid: boolean;
+  documentStatus: "received" | "missing" | "rejected" | "not_recorded";
+  registered: boolean;
 };
 
 function array<T>(data: unknown): T[] {
@@ -61,12 +64,15 @@ export const licenceReadService = {
     if (error) throw new Error(error.message);
     return array<LicenceReadClub>(data);
   },
-  async paidList(clubId: string, seasonId: string): Promise<PaidLicenceRow[]> {
-    const { data, error } = await supabase.rpc("my_paid_licence_read_list", {
+  async followupList(
+    clubId: string,
+    seasonId: string,
+  ): Promise<LicenceFollowupRow[]> {
+    const { data, error } = await supabase.rpc("my_licence_read_list", {
       target_club_id: clubId,
       target_season_id: seasonId,
     });
     if (error) throw new Error(error.message);
-    return array<PaidLicenceRow>(data);
+    return array<LicenceFollowupRow>(data);
   },
 };
