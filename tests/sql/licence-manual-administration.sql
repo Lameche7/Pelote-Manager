@@ -354,3 +354,74 @@ begin
   if (select count(*) from public.payments where licence_request_id=current_setting('test.expiry_'||kind)::uuid)<>1 or not exists(select 1 from public.payments where licence_request_id=current_setting('test.expiry_'||kind)::uuid and status=case when kind='authorized' then 'authorized'::public.payment_status when kind='paid' then 'paid'::public.payment_status else 'pending'::public.payment_status end) then raise exception 'protected payment changed: %',kind; end if;
  end loop;
 end $$;
+
+-- Unlinked existing members cannot start and pay for a duplicate first licence.
+\ir ../../supabase/migrations/20261230180308_licence_existing_member_first_application_guard.sql
+update public.licence_campaigns set application_form_path='templates/test/application-form.pdf';
+insert into public.club_members(club_id,licence_number,last_name,first_name,birth_date,gender,licence_number_normalized,last_name_normalized,first_name_normalized,email,is_active)
+values
+ ('00000000-0000-0000-0000-000000000010','MATCH1','Existing','Member','1990-02-01','male','match1','existing','member','existing@example.test',true),
+ ('00000000-0000-0000-0000-000000000010','MATCH2','Historic','Member','1980-02-01','male','match2','historic','member','old@example.test',false),
+ ('00000000-0000-0000-0000-000000000020','MATCH3','Other','Club','1990-02-01','male','match3','other','club','other@example.test',true);
+insert into public.profiles(id,email,first_name,last_name) values
+ ('00000000-0000-0000-0000-000000000101','existing@example.test','Member','Existing'),
+ ('00000000-0000-0000-0000-000000000102','different@example.test','Member','Existing'),
+ ('00000000-0000-0000-0000-000000000103','old@example.test','Member','Historic'),
+ ('00000000-0000-0000-0000-000000000104','new@example.test','New','Applicant'),
+ ('00000000-0000-0000-0000-000000000105','other@example.test','Club','Other'),
+ ('00000000-0000-0000-0000-000000000106','homonym@example.test','Member','Existing');
+set role authenticated;
+do $$
+declare a uuid:='00000000-0000-0000-0000-000000000010'; b uuid:='00000000-0000-0000-0000-000000000020'; actor uuid; r uuid; msg text; birth text; club uuid; last_value text; first_value text;
+begin
+ -- Exact normalized names and birth date protect even a different account email.
+ foreach actor in array array['00000000-0000-0000-0000-000000000101'::uuid,'00000000-0000-0000-0000-000000000102'::uuid,'00000000-0000-0000-0000-000000000103'::uuid] loop
+  perform set_config('request.jwt.claim.sub',actor::text,false);
+  begin
+   perform public.start_my_licence_request_for_club(a,jsonb_build_object('firstName','MEMBER','lastName',case when actor::text like '%103' then 'HISTORIC' else 'EXISTING' end,'birthDate',case when actor::text like '%103' then '1980-02-01' else '1990-02-01' end,'gender','male'));
+   raise exception 'duplicate first application allowed' using errcode='22023';
+  exception when raise_exception then
+   get stacked diagnostics msg=message_text;
+   if msg not like '%Rattacher ma licence%' then raise exception 'unexpected error: %',msg using errcode='22023'; end if;
+  end;
+  if exists(select 1 from public.licence_requests where profile_id=actor) then raise exception 'blocked application persisted'; end if;
+ end loop;
+ -- Genuine new applicant, same identity at a different club, and homonym with
+ -- a different birth date: the first application remains available.
+ foreach actor in array array['00000000-0000-0000-0000-000000000104'::uuid,'00000000-0000-0000-0000-000000000105'::uuid,'00000000-0000-0000-0000-000000000106'::uuid] loop
+  perform set_config('request.jwt.claim.sub',actor::text,false);
+  first_value:=case when actor::text like '%104' then 'New' when actor::text like '%105' then 'Club' else 'Member' end;
+  last_value:=case when actor::text like '%104' then 'Applicant' when actor::text like '%105' then 'Other' else 'Existing' end;
+  birth:=case when actor::text like '%106' then '1991-02-01' else '1990-02-01' end;
+  r:=public.start_my_licence_request_for_club(a,jsonb_build_object('firstName',first_value,'lastName',last_value,'birthDate',birth,'gender','male'));
+  if not exists(select 1 from public.licence_requests where id=r and profile_id=actor and request_type='first_application' and club_member_id is null) then raise exception 'genuine first application blocked'; end if;
+  if r<>public.start_my_licence_request_for_club(a,'{}') then raise exception 'first application retry changed dossier'; end if;
+ end loop;
+ -- A matching identity in B is blocked in B as well (guard is club-scoped, not club-specific).
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000105',false);
+ begin
+  perform public.start_my_licence_request_for_club(b,'{"firstName":"Club","lastName":"Other","birthDate":"1990-02-01","gender":"male"}');
+  raise exception 'club B duplicate allowed' using errcode='22023';
+ exception when raise_exception then
+  get stacked diagnostics msg=message_text;
+  if msg not like '%Rattacher ma licence%' then raise exception 'unexpected error: %',msg using errcode='22023'; end if;
+ end;
+end $$;
+reset role;
+-- No account is automatically linked just from submitted personal details.
+do $$ begin
+ if exists(select 1 from public.profiles where id::text like '00000000-0000-0000-0000-00000000010%' and (member_id is not null or sport_player_id is not null)) then raise exception 'identity check granted account link'; end if;
+ if has_function_privilege('anon','public.start_my_licence_request_for_club(uuid,jsonb)','execute') then raise exception 'anonymous start permission'; end if;
+end $$;
+-- Once the existing verified account-link workflow has resolved the identity,
+-- the same applicant starts a renewal of the original member record.
+update public.profiles set member_id=(select id from public.club_members where licence_number='MATCH1') where id='00000000-0000-0000-0000-000000000101';
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000101',false);
+set role authenticated;
+do $$ declare r uuid;
+begin
+ r:=public.start_my_licence_request_for_club('00000000-0000-0000-0000-000000000010','{}');
+ if not exists(select 1 from public.licence_requests where id=r and request_type='renewal' and club_member_id is not null) then raise exception 'legitimate renewal blocked'; end if;
+ if r<>public.start_my_licence_request_for_club('00000000-0000-0000-0000-000000000010','{}') then raise exception 'renewal retry duplicated dossier'; end if;
+end $$;
+reset role;
