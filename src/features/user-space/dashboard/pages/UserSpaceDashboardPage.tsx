@@ -106,7 +106,7 @@ const missionCard: DashboardCard = {
 
 const licenceReadCard: DashboardCard = {
   title: "Suivi des licences",
-  description: "Consulter les listes des licences payées du club.",
+  description: "Consulter l’avancement des licences du club.",
   icon: BadgeCheck,
   to: ROUTES.myLicenceRead,
 };
