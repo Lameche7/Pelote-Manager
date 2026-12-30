@@ -352,3 +352,21 @@
   align-items: center;
   gap: 0.4rem;
 }
+
+.admin-licences__panel--reader-preview {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.admin-licences__panel--reader-preview > p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted, #65717c);
+}
+
+@media (max-width: 760px) {
+  .admin-licences__panel--reader-preview {
+    border: 0;
+    padding: 0;
+  }
+}
