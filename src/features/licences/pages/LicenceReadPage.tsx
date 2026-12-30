@@ -5,6 +5,7 @@ import { UserSpaceShell } from "@/features/user-space/components/UserSpaceShell"
 import {
   licenceReadService,
   type LicenceFollowupRow,
+  type LicenceReadClub,
 } from "../services/licenceReadService";
 import { useLicenceReadAccess } from "../services/useLicenceReadAccess";
 import "./LicenceReadPage.css";
@@ -147,9 +148,19 @@ function LicenceTable({ rows }: { rows: LicenceFollowupRow[] }) {
   );
 }
 
-export function LicenceReadPage() {
+export function LicenceReadView({
+  access,
+  loading = false,
+  error = false,
+  preview = false,
+}: {
+  access: LicenceReadClub[];
+  loading?: boolean;
+  error?: boolean;
+  preview?: boolean;
+}) {
   const { user } = useAuth();
-  const { access, canReadLicences, loading, error } = useLicenceReadAccess();
+  const canReadLicences = access.length > 0;
   const [selectedClub, setSelectedClub] = useState("");
   const [selectedSeason, setSelectedSeason] = useState("");
   const [search, setSearch] = useState("");
@@ -160,10 +171,17 @@ export function LicenceReadPage() {
     club?.seasons[0];
   const enabled = Boolean(user?.id && canReadLicences && club && season);
   const list = useQuery({
-    queryKey: ["licence-read-list", user?.id, club?.clubId, season?.id],
+    queryKey: [
+      preview ? "licence-read-preview-list" : "licence-read-list",
+      user?.id,
+      club?.clubId,
+      season?.id,
+    ],
     queryFn: () => {
       if (!club || !season) throw new Error("Saison non sélectionnée.");
-      return licenceReadService.followupList(club.clubId, season.id);
+      return preview
+        ? licenceReadService.previewList(club.clubId, season.id)
+        : licenceReadService.followupList(club.clubId, season.id);
     },
     enabled,
     retry: false,
@@ -183,102 +201,109 @@ export function LicenceReadPage() {
   );
 
   return (
-    <UserSpaceShell>
-      <section className="licence-read">
-        <h1>Suivi des licences</h1>
-        {loading ? (
-          <p role="status">Vérification de l'accès…</p>
-        ) : error || !canReadLicences ? (
-          <p role="alert">Vous n'avez pas accès au suivi des licences.</p>
-        ) : (
-          <>
-            <p>
-              Lecture seule : licenciés de la saison précédente, licences
-              enregistrées et nouvelles demandes de la saison sélectionnée. Le
-              justificatif est le certificat médical ou, pour une première
-              licence, le formulaire FFPB.
-            </p>
-            <div className="licence-read__filters">
-              <label>
-                Club
-                <select
-                  value={club?.clubId ?? ""}
-                  onChange={(event) => {
-                    setSelectedClub(event.target.value);
-                    setSelectedSeason("");
-                    setSearch("");
-                    setFilter("all");
-                  }}
-                >
-                  {access.map((item) => (
-                    <option key={item.clubId} value={item.clubId}>
-                      {item.clubName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Saison
-                <select
-                  value={season?.id ?? ""}
-                  onChange={(event) => {
-                    setSelectedSeason(event.target.value);
-                    setFilter("all");
-                  }}
-                >
-                  {club?.seasons.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Rechercher
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Nom, prénom, licence"
-                />
-              </label>
-              <button
-                type="button"
-                className="secondary"
-                disabled={!enabled || list.isFetching}
-                onClick={() => void list.refetch()}
+    <section className="licence-read">
+      <h1>Suivi des licences</h1>
+      {loading ? (
+        <p role="status">Vérification de l'accès…</p>
+      ) : error || !canReadLicences ? (
+        <p role="alert">Vous n'avez pas accès au suivi des licences.</p>
+      ) : (
+        <>
+          <p>
+            Lecture seule : licenciés de la saison précédente, licences
+            enregistrées et nouvelles demandes de la saison sélectionnée. Le
+            justificatif est le certificat médical ou, pour une première
+            licence, le formulaire FFPB.
+          </p>
+          <div className="licence-read__filters">
+            <label>
+              Club
+              <select
+                value={club?.clubId ?? ""}
+                onChange={(event) => {
+                  setSelectedClub(event.target.value);
+                  setSelectedSeason("");
+                  setSearch("");
+                  setFilter("all");
+                }}
               >
-                Actualiser
-              </button>
-            </div>
-            {!season ? (
-              <p>Aucune campagne de licences pour ce club.</p>
-            ) : list.isFetching || list.isPending ? (
-              <p role="status">Chargement des dossiers…</p>
-            ) : list.isError ? (
-              <p role="alert">Liste indisponible ou accès retiré.</p>
-            ) : (
-              <section className="licence-read__panel">
-                <div className="licence-read__quick-filters">
-                  {filters.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-pressed={filter === item.id}
-                      className={filter === item.id ? "active" : "secondary"}
-                      onClick={() => setFilter(item.id)}
-                    >
-                      {item.label} ({rows.filter(item.matches).length})
-                    </button>
-                  ))}
-                </div>
-                <p role="status">{visible.length} ligne(s) affichée(s)</p>
-                <LicenceTable rows={visible} />
-              </section>
-            )}
-          </>
-        )}
-      </section>
+                {access.map((item) => (
+                  <option key={item.clubId} value={item.clubId}>
+                    {item.clubName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Saison
+              <select
+                value={season?.id ?? ""}
+                onChange={(event) => {
+                  setSelectedSeason(event.target.value);
+                  setFilter("all");
+                }}
+              >
+                {club?.seasons.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Rechercher
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Nom, prénom, licence"
+              />
+            </label>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!enabled || list.isFetching}
+              onClick={() => void list.refetch()}
+            >
+              Actualiser
+            </button>
+          </div>
+          {!season ? (
+            <p>Aucune campagne de licences pour ce club.</p>
+          ) : list.isFetching || list.isPending ? (
+            <p role="status">Chargement des dossiers…</p>
+          ) : list.isError ? (
+            <p role="alert">Liste indisponible ou accès retiré.</p>
+          ) : (
+            <section className="licence-read__panel">
+              <div className="licence-read__quick-filters">
+                {filters.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={filter === item.id}
+                    className={filter === item.id ? "active" : "secondary"}
+                    onClick={() => setFilter(item.id)}
+                  >
+                    {item.label} ({rows.filter(item.matches).length})
+                  </button>
+                ))}
+              </div>
+              <p role="status">{visible.length} ligne(s) affichée(s)</p>
+              <LicenceTable rows={visible} />
+            </section>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function LicenceReadPage() {
+  const { access, loading, error } = useLicenceReadAccess();
+  return (
+    <UserSpaceShell>
+      <LicenceReadView access={access} loading={loading} error={error} />
     </UserSpaceShell>
   );
 }
