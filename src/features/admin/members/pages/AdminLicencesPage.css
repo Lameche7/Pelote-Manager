@@ -370,3 +370,24 @@
     padding: 0;
   }
 }
+
+.admin-licences__quick-actions {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  scroll-margin-top: 1rem;
+}
+
+.admin-licences__quick-action h3,
+.admin-licences__quick-action p {
+  margin: 0;
+}
+
+.admin-licences__quick-action .admin-licences__form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.admin-licences__toolbar small {
+  display: block;
+  font-size: 0.8rem;
+}

@@ -33,6 +33,8 @@ import {
   type AdminLicenceCampaignSummary,
   type AdminLicenceRequest,
   type AdminLicenceSettings,
+  type LicenceRenewalCandidate,
+  type ManualLicencePaymentMethod,
 } from "@/features/licences/services/licenceService";
 import {
   RequiredFieldMark,
@@ -62,6 +64,16 @@ type ReviewDetailsDraft = {
   value: string;
 };
 
+const manualMethods: Record<ManualLicencePaymentMethod, string> = {
+  cash: "Espèces",
+  cheque: "Chèque",
+  transfer: "Virement",
+  other: "Autre",
+};
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 const euro = (cents: number) =>
   new Intl.NumberFormat("fr-FR", {
     style: "currency",
@@ -125,6 +137,15 @@ export function AdminLicencesPage({
   const [documentRequestId, setDocumentRequestId] = useState<string | null>(
     null,
   );
+  const [createOpen, setCreateOpen] = useState(false);
+  const [candidateSearch, setCandidateSearch] = useState("");
+  const [candidates, setCandidates] = useState<
+    LicenceRenewalCandidate[] | null
+  >(null);
+  const [paymentDraft, setPaymentDraft] = useState<{
+    requestId: string;
+    action: "record" | "cancel";
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -212,6 +233,20 @@ export function AdminLicencesPage({
   const seasonRequests = requests.filter(
     (request) => request.seasonId === requestsSeasonId,
   );
+  const paymentRequest = seasonRequests.find(
+    (request) => request.id === paymentDraft?.requestId,
+  );
+  const documentRequest = seasonRequests.find(
+    (request) => request.id === documentRequestId,
+  );
+  const quickActionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!loading && (paymentDraft || documentRequestId))
+      quickActionRef.current?.scrollIntoView({
+        block: "start",
+        behavior: "smooth",
+      });
+  }, [loading, paymentDraft, documentRequestId]);
   const activeRequests = seasonRequests.filter(
     (request) => request.status !== "cancelled",
   );
@@ -296,6 +331,105 @@ export function AdminLicencesPage({
         .length,
     })),
   ];
+
+  const findCandidates = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (
+      !access ||
+      !requestCampaign ||
+      busy ||
+      candidateSearch.trim().length < 2
+    )
+      return;
+    setBusy(true);
+    setError("");
+    setCandidates(null);
+    try {
+      setCandidates(
+        await licenceService.searchRenewalCandidates(
+          access.clubId,
+          requestsSeasonId,
+          candidateSearch.trim(),
+        ),
+      );
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Recherche impossible.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createRenewal = async (member: LicenceRenewalCandidate) => {
+    if (!access || !requestCampaign || busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const id = await licenceService.createAdminRenewal(
+        access.clubId,
+        requestsSeasonId,
+        member.id,
+      );
+      setCreateOpen(false);
+      setCandidateSearch("");
+      setCandidates(null);
+      setRequestFilter("all");
+      setSearch(member.licenceNumber);
+      setPaymentDraft({ requestId: id, action: "record" });
+      setMessage(
+        "Dossier créé. Vous pouvez enregistrer le règlement et le document.",
+      );
+      await load();
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Impossible de créer le dossier.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveManualPayment = async (
+    event: FormEvent<HTMLFormElement>,
+    request: AdminLicenceRequest,
+  ) => {
+    event.preventDefault();
+    if (!access || busy || paymentDraft?.requestId !== request.id) return;
+    const form = new FormData(event.currentTarget);
+    const action = paymentDraft.action;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await licenceService.setManualPayment(
+        access.clubId,
+        request.id,
+        action,
+        action === "record" ? String(form.get("method")) : null,
+        action === "record" ? String(form.get("paidOn")) : null,
+        String(form.get("note") ?? "").trim(),
+      );
+      setPaymentDraft(null);
+      setMessage(
+        action === "record"
+          ? "Règlement hors application enregistré."
+          : "Saisie annulée. Aucun remboursement n’a été effectué.",
+      );
+      await load();
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Impossible de modifier le règlement.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const exportLicences = async (kind: LicenceExportKind) => {
     if (
@@ -603,6 +737,11 @@ export function AdminLicencesPage({
                 onChange={(event) => {
                   setRequestsSeasonId(event.target.value);
                   setRequestFilter("all");
+                  setCreateOpen(false);
+                  setCandidates(null);
+                  setCandidateSearch("");
+                  setPaymentDraft(null);
+                  setDocumentRequestId(null);
                 }}
               >
                 {settings.seasons.map((season) => (
@@ -717,7 +856,7 @@ export function AdminLicencesPage({
                   <dd>{euro(expectedCents)}</dd>
                 </div>
                 <div>
-                  <dt>Réglé (paiements réels)</dt>
+                  <dt>Réglé (en ligne et hors application)</dt>
                   <dd>{euro(summary.receivedCents)}</dd>
                 </div>
                 <div>
@@ -990,7 +1129,211 @@ export function AdminLicencesPage({
               />
             </label>
             <span role="status">{visibleRequests.length} dossier(s)</span>
+            <button
+              type="button"
+              disabled={busy || !requestCampaign}
+              onClick={() => {
+                setCreateOpen(!createOpen);
+                setCandidates(null);
+                setCandidateSearch("");
+              }}
+            >
+              {createOpen ? "Fermer" : "Créer un dossier"}
+            </button>
           </div>
+          {createOpen && requestCampaign && (
+            <section className="admin-licences__panel">
+              <h2>Créer un dossier de renouvellement</h2>
+              <p>
+                Pour un licencié du club sans dossier, même sans compte
+                Pilotoki.
+              </p>
+              <form
+                className="admin-licences__toolbar"
+                onSubmit={(event) => void findCandidates(event)}
+              >
+                <label>
+                  Rechercher par nom, prénom ou numéro de licence
+                  <input
+                    type="search"
+                    value={candidateSearch}
+                    minLength={2}
+                    required
+                    disabled={busy}
+                    onChange={(event) => {
+                      setCandidateSearch(event.target.value);
+                      setCandidates(null);
+                    }}
+                    placeholder="Ex. Dupont"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={busy || candidateSearch.trim().length < 2}
+                >
+                  Rechercher
+                </button>
+              </form>
+              {candidates?.length === 0 && (
+                <p>Aucun licencié sans dossier ne correspond.</p>
+              )}
+              {candidates && candidates.length > 0 && (
+                <div className="admin-licences__panel">
+                  {candidates.map((member) => (
+                    <div key={member.id} className="admin-licences__toolbar">
+                      <div>
+                        <strong>
+                          {member.lastName} {member.firstName}
+                        </strong>
+                        <small>
+                          Licence {member.licenceNumber} ·{" "}
+                          {euro(requestCampaign.renewalPriceCents)}
+                        </small>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void createRenewal(member)}
+                      >
+                        Créer le dossier
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+          {(paymentRequest || documentRequest) && (
+            <div className="admin-licences__quick-actions" ref={quickActionRef}>
+              {paymentDraft && paymentRequest && inProgress(paymentRequest) && (
+                <form
+                  key={paymentRequest.id + paymentDraft.action}
+                  className="admin-licences__panel admin-licences__quick-action"
+                  onSubmit={(event) =>
+                    void saveManualPayment(event, paymentRequest)
+                  }
+                >
+                  <h3>
+                    {paymentDraft.action === "record"
+                      ? "Enregistrer un règlement hors application"
+                      : "Annuler la saisie du règlement"}
+                  </h3>
+                  <p>
+                    <strong>
+                      {paymentRequest.lastName} {paymentRequest.firstName}
+                    </strong>
+                  </p>
+                  {paymentDraft.action === "record" ? (
+                    <>
+                      <p>
+                        Montant intégral reçu :{" "}
+                        <strong>{euro(paymentRequest.amountCents)}</strong>.
+                        Aucun débit ne sera déclenché.
+                      </p>
+                      <div className="admin-licences__form-grid">
+                        <label>
+                          Mode de règlement
+                          <select name="method" required defaultValue="">
+                            <option value="" disabled>
+                              Choisir
+                            </option>
+                            {Object.entries(manualMethods).map(
+                              ([key, label]) => (
+                                <option key={key} value={key}>
+                                  {label}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                        <label>
+                          Date de règlement
+                          <input
+                            type="date"
+                            name="paidOn"
+                            defaultValue={localToday()}
+                            max={localToday()}
+                            required
+                          />
+                        </label>
+                      </div>
+                      <label className="admin-licences__switch">
+                        <input type="checkbox" required />
+                        Je confirme avoir reçu l'intégralité du règlement.
+                      </label>
+                    </>
+                  ) : (
+                    <p>
+                      Cette action corrige le suivi administratif uniquement,
+                      sans remboursement.
+                    </p>
+                  )}
+                  <label>
+                    {paymentDraft.action === "record"
+                      ? "Note (facultative)"
+                      : "Motif de l’annulation"}
+                    <textarea
+                      name="note"
+                      rows={2}
+                      maxLength={500}
+                      required={paymentDraft.action === "cancel"}
+                    />
+                  </label>
+                  <footer>
+                    <button type="submit" disabled={busy}>
+                      {paymentDraft.action === "record"
+                        ? "Confirmer le règlement"
+                        : "Confirmer l’annulation"}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => setPaymentDraft(null)}
+                    >
+                      Fermer
+                    </button>
+                  </footer>
+                </form>
+              )}
+              {documentRequest && inProgress(documentRequest) && (
+                <form
+                  key={documentRequest.id}
+                  className="admin-licences__panel admin-licences__quick-action"
+                  onSubmit={(event) =>
+                    void uploadDocument(event, documentRequest)
+                  }
+                >
+                  <h3>
+                    Document · {documentRequest.lastName}{" "}
+                    {documentRequest.firstName}
+                  </h3>
+                  <label>
+                    Choisir un justificatif (PDF ou image)
+                    <input
+                      name="document"
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png,image/webp"
+                      required
+                    />
+                  </label>
+                  <footer>
+                    <button type="submit" disabled={busy}>
+                      Enregistrer le document
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => setDocumentRequestId(null)}
+                    >
+                      Annuler
+                    </button>
+                  </footer>
+                </form>
+              )}
+            </div>
+          )}
           <div className="admin-licences__table-scroll">
             <table className="admin-licences__table">
               <thead>
@@ -1069,14 +1412,22 @@ export function AdminLicencesPage({
                           }
                         >
                           {request.paymentStatus === "paid"
-                            ? "Payé"
+                            ? request.paymentProvider === "manual"
+                              ? "Payé hors appli"
+                              : "Payé"
                             : request.paymentStatus === "refunded"
                               ? "Remboursé"
                               : request.status === "cancelled"
                                 ? "Annulé"
                                 : "À régler"}
                         </span>
-                        <small>{euro(request.amountCents)}</small>
+                        <small>
+                          {euro(request.amountCents)}
+                          {request.paymentStatus === "paid" &&
+                          request.manualPaymentMethod
+                            ? ` · ${manualMethods[request.manualPaymentMethod]}`
+                            : ""}
+                        </small>
                       </td>
                       <td>
                         <strong>{statusLabel(request)}</strong>
@@ -1105,13 +1456,49 @@ export function AdminLicencesPage({
                               type="button"
                               className="secondary"
                               disabled={busy}
-                              onClick={() => setDocumentRequestId(request.id)}
+                              onClick={() => {
+                                setPaymentDraft(null);
+                                setDocumentRequestId(request.id);
+                              }}
                             >
                               {request.documentPath
                                 ? "Remplacer le document"
                                 : "Ajouter un document"}
                             </button>
                           )}
+                          {inProgress(request) &&
+                            request.paymentStatus !== "paid" && (
+                              <button
+                                type="button"
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() =>
+                                  setPaymentDraft({
+                                    requestId: request.id,
+                                    action: "record",
+                                  })
+                                }
+                              >
+                                Règlement hors appli
+                              </button>
+                            )}
+                          {inProgress(request) &&
+                            request.paymentStatus === "paid" &&
+                            request.paymentProvider === "manual" && (
+                              <button
+                                type="button"
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() =>
+                                  setPaymentDraft({
+                                    requestId: request.id,
+                                    action: "cancel",
+                                  })
+                                }
+                              >
+                                Annuler la saisie
+                              </button>
+                            )}
                           {request.status === "ready_for_review" && (
                             <>
                               <button
@@ -1164,42 +1551,9 @@ export function AdminLicencesPage({
                         </div>
                       </td>
                     </tr>
-                    {(documentRequestId === request.id ||
-                      reviewDetails?.requestId === request.id) && (
+                    {reviewDetails?.requestId === request.id && (
                       <tr>
                         <td colSpan={6}>
-                          {documentRequestId === request.id && (
-                            <form
-                              className="admin-licences__panel"
-                              onSubmit={(event) =>
-                                void uploadDocument(event, request)
-                              }
-                            >
-                              <label>
-                                Document du licencié
-                                <input
-                                  name="document"
-                                  type="file"
-                                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                                  required
-                                />
-                              </label>
-                              <footer>
-                                <button type="submit" disabled={busy}>
-                                  Enregistrer le document
-                                </button>
-                                <button
-                                  type="button"
-                                  className="secondary"
-                                  disabled={busy}
-                                  onClick={() => setDocumentRequestId(null)}
-                                >
-                                  Annuler
-                                </button>
-                              </footer>
-                            </form>
-                          )}
-
                           {reviewDetails?.requestId === request.id && (
                             <form
                               className="admin-licences__panel"

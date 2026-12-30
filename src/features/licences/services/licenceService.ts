@@ -124,12 +124,22 @@ export type AdminLicenceCampaignSummary = {
   remainingCents: number;
 };
 
+export type LicenceRenewalCandidate = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  licenceNumber: string;
+};
+
+export type ManualLicencePaymentMethod =
+  "cash" | "cheque" | "transfer" | "other";
+
 export type AdminLicenceRequest = {
   id: string;
   campaignId: string;
   seasonId: string;
   seasonName: string;
-  profileId: string;
+  profileId: string | null;
   memberId: string | null;
   type: LicenceRequestType;
   status: LicenceRequestStatus;
@@ -147,6 +157,8 @@ export type AdminLicenceRequest = {
   rejectionReason: string | null;
   createdAt: string;
   paymentStatus: string | null;
+  paymentProvider?: string | null;
+  manualPaymentMethod?: ManualLicencePaymentMethod | null;
   paidAt: string | null;
 };
 
@@ -234,12 +246,15 @@ export const licenceService = {
     }));
   },
 
-  getMyPortal: async (clubId: string) =>
-    value<LicencePortal>(
-      await rpc("get_my_licence_portal_for_club", {
-        target_club_id: clubId,
-      }),
-    ),
+  getMyPortal: async (clubId: string) => {
+    const claim = await rpc("claim_my_licence_renewal", {
+      target_club_id: clubId,
+    });
+    if (claim.error) throw new Error(claim.error.message);
+    return value<LicencePortal>(
+      await rpc("get_my_licence_portal_for_club", { target_club_id: clubId }),
+    );
+  },
 
   getPaymentMode: async (paymentId: string): Promise<LicencePaymentMode> => {
     const mode = value<string>(
@@ -481,22 +496,87 @@ export const licenceService = {
         : await rpc("admin_list_licence_requests"),
     ),
 
+  searchRenewalCandidates: async (
+    clubId: string,
+    seasonId: string,
+    search: string,
+  ) =>
+    value<LicenceRenewalCandidate[]>(
+      await rpc("admin_search_licence_renewal_candidates", {
+        target_club_id: clubId,
+        target_season_id: seasonId,
+        search_text: search,
+      }),
+    ),
+
+  createAdminRenewal: async (
+    clubId: string,
+    seasonId: string,
+    memberId: string,
+  ) =>
+    value<string>(
+      await rpc("admin_create_licence_renewal", {
+        target_club_id: clubId,
+        target_season_id: seasonId,
+        target_member_id: memberId,
+      }),
+    ),
+
+  setManualPayment: async (
+    clubId: string,
+    requestId: string,
+    action: "record" | "cancel",
+    method: string | null,
+    paidOn: string | null,
+    note: string,
+  ) => {
+    const result = await rpc("admin_set_licence_manual_payment", {
+      target_club_id: clubId,
+      target_request_id: requestId,
+      target_action: action,
+      target_method: method,
+      target_paid_on: paidOn,
+      target_note: note,
+    });
+    if (result.error) throw new Error(result.error.message);
+  },
+
   uploadAdminDocument: async (
     request: AdminLicenceRequest,
     file: File,
     scopedClubId?: string,
   ) => {
+    const extensionTypes: Record<string, string> = {
+      pdf: "application/pdf",
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      png: "image/png",
+      webp: "image/webp",
+    };
+    const reported = file.type.toLowerCase();
+    const mimeType =
+      reported === "image/jpg"
+        ? "image/jpeg"
+        : !reported || reported === "application/octet-stream"
+          ? extensionTypes[file.name.split(".").pop()?.toLowerCase() ?? ""]
+          : reported;
     if (
       !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(
-        file.type,
+        mimeType,
       )
     ) {
       throw new Error("Choisissez un PDF ou une image JPEG, PNG ou WebP.");
     }
-    const path = `requests/${request.profileId}/${request.id}/admin-${crypto.randomUUID()}`;
+    if (!file.name.trim() || file.size === 0 || file.size > 10 * 1024 * 1024)
+      throw new Error(
+        "Le document doit être non vide et ne pas dépasser 10 Mo.",
+      );
+    const ownerId = request.profileId ?? request.memberId;
+    if (!ownerId) throw new Error("Identité du dossier introuvable.");
+    const path = `requests/${ownerId}/${request.id}/admin-${crypto.randomUUID()}`;
     const { error } = await supabase.storage
       .from("licence-documents")
-      .upload(path, file, { upsert: false, contentType: file.type });
+      .upload(path, file, { upsert: false, contentType: mimeType });
     if (error) throw new Error(error.message);
     const result = await rpc(
       scopedClubId
@@ -507,7 +587,7 @@ export const licenceService = {
         target_request_id: request.id,
         target_path: path,
         original_name: file.name,
-        mime_type: file.type,
+        mime_type: mimeType,
       },
     );
     if (result.error) throw new Error(result.error.message);
