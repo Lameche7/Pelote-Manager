@@ -305,3 +305,52 @@ do $$ begin
  if has_function_privilege('anon','public.admin_list_members_without_licence_request(uuid,uuid)','execute') then raise exception 'anonymous roster exposed'; end if;
  if (select count(*) from public.licence_requests)<>3 then raise exception 'roster read changed dossiers'; end if;
 end $$;
+
+-- Expired HelloAsso attempts must not prevent a verified manual receipt.
+\ir ../../supabase/migrations/20261230175111_licence_manual_expired_helloasso.sql
+do $$
+declare a uuid:='00000000-0000-0000-0000-000000000010'; sa uuid:='00000000-0000-0000-0000-000000000011'; c uuid:='00000000-0000-0000-0000-000000000013'; kind text; m uuid; r uuid; p uuid;
+begin
+ foreach kind in array array['expired','active','authorized','stripe','order','event','paymentid','paidtime','refundedtime','paid'] loop
+  insert into public.club_members(club_id,licence_number,last_name,first_name,birth_date,gender,licence_number_normalized,last_name_normalized,first_name_normalized)
+   values(a,'expiry-'||kind,'Expiry',kind,'1990-01-01','male','expiry-'||kind,'expiry',kind) returning id into m;
+  insert into public.licence_requests(campaign_id,club_id,club_season_id,club_member_id,request_type,amount_cents,status,first_name,last_name,email)
+   values(c,a,sa,m,'renewal',6200,'pending_documents',kind,'Expiry','') returning id into r;
+  insert into public.payments(licence_request_id,provider,status,payment_context,amount_cents,expires_at,provider_checkout_intent_id,provider_order_id,provider_payment_id,paid_at,refunded_at)
+   values(r,case when kind='stripe' then 'stripe'::public.payment_provider else 'helloasso'::public.payment_provider end,
+    case when kind='authorized' then 'authorized'::public.payment_status when kind='paid' then 'paid'::public.payment_status else 'pending'::public.payment_status end,
+    'licence',6200,case when kind='active' then now()+interval '20 minutes' else now()-interval '7 days' end,
+    'checkout-'||kind,case when kind='order' then 'order-1' end,case when kind='paymentid' then 'payment-1' end,
+    case when kind in ('paidtime','paid') then now()-interval '7 days' end,case when kind='refundedtime' then now()-interval '7 days' end) returning id into p;
+  if kind='event' then
+    insert into public.payment_events(payment_id,provider_event_key,event_type,payload) values(p,'event-1','Order','{}');
+  end if;
+  perform set_config('test.expiry_'||kind,r::text,false);
+ end loop;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+set role authenticated;
+do $$
+declare a uuid:='00000000-0000-0000-0000-000000000010'; kind text; r uuid:=current_setting('test.expiry_expired')::uuid;
+begin
+ perform public.admin_set_licence_manual_payment(a,r,'record','cheque',current_date,null);
+ perform public.admin_set_licence_manual_payment(a,r,'record','cheque',current_date,null);
+ if not exists(select 1 from public.licence_requests where id=r and status='pending_documents') then raise exception 'incorrect request state'; end if;
+ foreach kind in array array['active','authorized','stripe','order','event','paymentid','paidtime','refundedtime','paid'] loop
+  begin
+   perform public.admin_set_licence_manual_payment(a,current_setting('test.expiry_'||kind)::uuid,'record','cheque',current_date,null);
+   raise exception 'unsafe manual receipt accepted: %',kind using errcode='22023';
+  exception when raise_exception then null;
+  end;
+ end loop;
+end $$;
+reset role;
+do $$
+declare r uuid:=current_setting('test.expiry_expired')::uuid; kind text;
+begin
+ if not exists(select 1 from public.payments where licence_request_id=r and provider='helloasso' and status='expired' and provider_checkout_intent_id='checkout-expired' and metadata->>'manual_expired_by'='00000000-0000-0000-0000-000000000001') then raise exception 'expired attempt not preserved with audit'; end if;
+ if (select count(*) from public.payments where licence_request_id=r and provider='manual' and status='paid' and amount_cents=6200)<>1 then raise exception 'manual receipt missing or duplicate'; end if;
+ foreach kind in array array['active','authorized','stripe','order','event','paymentid','paidtime','refundedtime','paid'] loop
+  if (select count(*) from public.payments where licence_request_id=current_setting('test.expiry_'||kind)::uuid)<>1 or not exists(select 1 from public.payments where licence_request_id=current_setting('test.expiry_'||kind)::uuid and status=case when kind='authorized' then 'authorized'::public.payment_status when kind='paid' then 'paid'::public.payment_status else 'pending'::public.payment_status end) then raise exception 'protected payment changed: %',kind; end if;
+ end loop;
+end $$;
