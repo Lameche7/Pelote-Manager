@@ -1,0 +1,265 @@
+\set ON_ERROR_STOP on
+create role anon;
+create role authenticated;
+create role service_role bypassrls;
+create schema auth;
+create schema storage;
+create schema pilotoki_private;
+create schema licence_read_private;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+grant usage on schema auth,storage to authenticated;
+create type public.licence_request_status as enum ('pending_documents','pending_payment','ready_for_review','document_rejected','approved','licensed','cancelled');
+create type public.licence_request_type as enum ('renewal','first_application');
+create type public.payment_provider as enum ('helloasso','stripe');
+create type public.payment_status as enum ('pending','authorized','paid','failed','cancelled','refunded','expired');
+create type user_role as enum ('visitor');
+create type membership_status as enum ('pending');
+create table public.clubs(id uuid primary key,name text);
+create table public.club_seasons(id uuid primary key,club_id uuid,name text,starts_on date,ends_on date,is_active boolean);
+create table public.club_members(id uuid not null default gen_random_uuid(),
+ licence_number text not null,
+ last_name text not null,
+ first_name text not null,
+ birth_date date not null,
+ email text,
+ phone text,
+ gender text not null,
+ is_active boolean not null default true,
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ club_id uuid not null,
+ licence_number_normalized text not null,
+ last_name_normalized text not null,
+ first_name_normalized text not null,
+ sport_player_id uuid, primary key(id));
+create table public.profiles(id uuid not null,
+ email text not null,
+ first_name text,
+ last_name text,
+ display_name text,
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ role user_role not null default 'visitor'::user_role,
+ membership_status membership_status not null default 'pending'::membership_status,
+ membership_valid_until date,
+ membership_validated_at timestamptz,
+ membership_validated_by uuid,
+ member_id uuid,
+ sport_player_id uuid, primary key(id));
+create table public.club_member_seasons(id uuid not null default gen_random_uuid(),
+ club_member_id uuid not null,
+ club_id uuid not null,
+ club_season_id uuid not null,
+ ranking text,
+ category text not null,
+ is_licensed boolean not null default true,
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ created_by uuid,
+ updated_by uuid, primary key(id), unique(club_member_id,club_season_id));
+create table public.licence_campaigns(id uuid not null default gen_random_uuid(),
+ club_id uuid not null,
+ club_season_id uuid not null,
+ is_open boolean not null default false,
+ opens_at timestamptz,
+ closes_at timestamptz,
+ renewal_price_cents integer not null default 0,
+ first_application_price_cents integer not null default 0,
+ application_form_path text,
+ instructions text,
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ created_by uuid,
+ updated_by uuid,
+ payment_mode text not null, primary key(id), unique(club_id,club_season_id));
+create table public.licence_requests(id uuid not null default gen_random_uuid(),
+ campaign_id uuid not null,
+ club_id uuid not null,
+ club_season_id uuid not null,
+ profile_id uuid not null,
+ club_member_id uuid,
+ request_type licence_request_type not null,
+ status licence_request_status not null default 'pending_documents'::licence_request_status,
+ amount_cents integer not null,
+ first_name text not null,
+ last_name text not null,
+ birth_date date,
+ gender text,
+ email text not null,
+ phone text,
+ document_path text,
+ document_original_name text,
+ document_mime_type text,
+ document_uploaded_at timestamptz,
+ rejection_reason text,
+ reviewed_at timestamptz,
+ reviewed_by uuid,
+ licensed_at timestamptz,
+ licensed_by uuid,
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(), primary key(id), unique(campaign_id,profile_id));
+create table public.payments(id uuid not null default gen_random_uuid(),
+ reservation_id uuid,
+ provider payment_provider not null default 'helloasso'::payment_provider,
+ status payment_status not null default 'pending'::payment_status,
+ amount_cents integer not null,
+ currency text not null default 'EUR'::text,
+ provider_checkout_intent_id text,
+ provider_order_id text,
+ provider_payment_id text,
+ redirect_url text,
+ metadata jsonb not null default '{}'::jsonb,
+ failure_reason text,
+ paid_at timestamptz,
+ refunded_at timestamptz,
+ expires_at timestamptz not null default (now() + '00:45:00'::interval),
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ payer_profile_id uuid,
+ licence_request_id uuid,
+ payment_context text not null default 'reservation'::text, primary key(id));
+create unique index payment_open on public.payments(licence_request_id) where status in ('pending','authorized');
+create unique index payment_paid on public.payments(licence_request_id) where status='paid';
+create table public.payment_events(payment_id uuid,provider public.payment_provider default 'helloasso',provider_event_key text,event_type text,payload jsonb,processed_at timestamptz,unique(provider,provider_event_key));
+create table storage.objects(bucket_id text,name text,owner_id text,metadata jsonb);
+create table pilotoki_private.club_module_profiles(club_id uuid primary key,modules jsonb);
+create function pilotoki_private.shared_club_module_enabled(uuid,text) returns boolean language sql stable as $$ select true $$;
+create function pilotoki_private.platform_licences_allowed(uuid) returns boolean language sql stable as $$ select auth.uid()='00000000-0000-0000-0000-000000000009' and $1='00000000-0000-0000-0000-000000000010' $$;
+create function public.has_club_permission(uuid,text) returns boolean language sql stable as $$ select auth.uid()='00000000-0000-0000-0000-000000000001' and $1='00000000-0000-0000-0000-000000000010' and $2='members.manage' $$;
+create function public.normalize_member_identity(text) returns text language sql immutable as $$ select lower($1) $$;
+create function pilotoki_private.licence_payment_methods_for_club(uuid) returns jsonb language sql stable as $$ select '["stripe","helloasso"]'::jsonb $$;
+CREATE OR REPLACE FUNCTION public.profile_club_member_id(target_profile_id uuid, target_club_id uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select member.id
+  from public.profiles as profile
+  join public.club_members as member
+    on member.club_id = target_club_id
+   and member.is_active
+   and (
+     (profile.sport_player_id is not null and member.sport_player_id = profile.sport_player_id)
+     or member.id = profile.member_id
+   )
+  where profile.id = target_profile_id
+  order by
+    case when profile.sport_player_id is not null
+      and member.sport_player_id = profile.sport_player_id then 0 else 1 end,
+    member.updated_at desc,
+    member.id
+  limit 1;
+$function$
+;
+alter table public.licence_requests enable row level security;
+create policy request_read on public.licence_requests for select to authenticated using (profile_id=auth.uid() or public.has_club_permission(club_id,'members.manage'));
+grant select on public.licence_requests to authenticated;
+alter table storage.objects enable row level security;
+grant select,insert on storage.objects to authenticated;
+create policy local_admin_read on storage.objects for select to authenticated using (exists(select 1 from public.licence_requests r where r.document_path=name and public.has_club_permission(r.club_id,'members.manage')));
+\ir licence-manual-provider.draft.sql
+\ir licence-manual-operations.draft.sql
+create policy platform_insert on storage.objects for insert to authenticated with check (public.platform_can_access_licence_object(name,'insert'));
+CREATE OR REPLACE FUNCTION public.admin_attach_licence_document(target_request_id uuid, target_path text, original_name text, mime_type text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare resolved_club_id uuid;
+begin
+  select r.club_id into resolved_club_id from public.licence_requests r where r.id=target_request_id;
+  if auth.uid() is null or resolved_club_id is null or not coalesce(public.has_club_permission(resolved_club_id,'members.manage'),false) then
+    raise exception 'Forbidden' using errcode='42501';
+  end if;
+  perform pilotoki_private.attach_licence_document_for_club(resolved_club_id, target_request_id, target_path, original_name, mime_type);
+end $function$
+;
+create function public.test_summary(uuid) returns jsonb language sql security definer as $$ select pilotoki_private.licence_campaign_summary_for_club($1) $$;
+create function public.test_reader(uuid,uuid) returns jsonb language sql security definer as $$ select licence_read_private.followup_rows($1,$2) $$;
+insert into public.clubs values ('00000000-0000-0000-0000-000000000010','A'),('00000000-0000-0000-0000-000000000020','B');
+insert into public.club_seasons values ('00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000010','A','2026-09-01','2027-08-31',true),('00000000-0000-0000-0000-000000000021','00000000-0000-0000-0000-000000000020','B','2026-09-01','2027-08-31',true);
+insert into public.licence_campaigns(id,club_id,club_season_id,is_open,renewal_price_cents,first_application_price_cents,payment_mode) values
+ ('00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011',true,6200,6200,'stripe'),
+ ('00000000-0000-0000-0000-000000000023','00000000-0000-0000-0000-000000000020','00000000-0000-0000-0000-000000000021',true,6200,6200,'stripe');
+insert into public.profiles(id,email) values ('00000000-0000-0000-0000-000000000001','admin@example.test'),('00000000-0000-0000-0000-000000000009','lease@example.test'),('00000000-0000-0000-0000-000000000002','reader@example.test');
+insert into public.club_members(id,club_id,licence_number,last_name,first_name,birth_date,gender,licence_number_normalized,last_name_normalized,first_name_normalized)
+ values ('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000010','A12','Test','Sans compte','1990-01-01','male','a12','test','sans compte'),
+ ('00000000-0000-0000-0000-000000000014','00000000-0000-0000-0000-000000000010','A14','Test','En ligne','1990-01-01','female','a14','test','en ligne'),
+ ('00000000-0000-0000-0000-000000000022','00000000-0000-0000-0000-000000000020','B22','Test','Autre club','1990-01-01','female','b22','test','autre club');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+set role authenticated;
+do $$
+declare a uuid:='00000000-0000-0000-0000-000000000010'; b uuid:='00000000-0000-0000-0000-000000000020'; sa uuid:='00000000-0000-0000-0000-000000000011'; m uuid:='00000000-0000-0000-0000-000000000012'; foreign_m uuid:='00000000-0000-0000-0000-000000000022'; r uuid; path text;
+begin
+ if jsonb_array_length(public.admin_search_licence_renewal_candidates(a,sa,'test'))<>2 then raise exception 'incorrect search'; end if;
+ begin perform public.admin_create_licence_renewal(a,sa,foreign_m); raise exception 'foreign member accepted'; exception when no_data_found then null; end;
+ r:=public.admin_create_licence_renewal(a,sa,m);
+ if r<>public.admin_create_licence_renewal(a,sa,m) then raise exception 'duplicate dossier'; end if;
+ if not exists(select 1 from public.licence_requests where id=r and profile_id is null and admin_created_by=auth.uid()) then raise exception 'fake account or no audit'; end if;
+ perform public.admin_set_licence_manual_payment(a,r,'record','cheque',current_date,null);
+ perform public.admin_set_licence_manual_payment(a,r,'record','cheque',current_date,null);
+ if (public.test_summary(a)->0->>'receivedCents')::int<>6200 then raise exception 'bad summary'; end if;
+ if (public.test_reader(a,sa)->0->>'paid')::boolean is distinct from true then raise exception 'manual not in reader'; end if;
+ path:=format('requests/%s/%s/admin-11111111-1111-4111-8111-111111111111',m,r);
+ insert into storage.objects values ('licence-documents',path,auth.uid()::text,'{"mimetype":"application/pdf"}');
+ perform public.admin_attach_licence_document(r,path,'certificate.pdf','application/pdf');
+ if not exists(select 1 from public.licence_requests where id=r and status='ready_for_review') then raise exception 'not ready'; end if;
+ perform public.admin_set_licence_manual_payment(a,r,'cancel',null,null,'Correction');
+ if not exists(select 1 from public.licence_requests where id=r and status='pending_payment') then raise exception 'bad cancellation'; end if;
+ if (public.test_summary(a)->0->>'receivedCents')::int<>0 then raise exception 'cancelled amount counted'; end if;
+ perform public.admin_set_licence_manual_payment(a,r,'record','transfer',current_date,'Reçu');
+ if not exists(select 1 from public.licence_requests where id=r and status='ready_for_review') then raise exception 'payment after document failed'; end if;
+ perform set_config('test.request',r::text,false);
+end $$;
+reset role;
+do $$ begin
+ if (select count(*) from public.payments where status='paid' and provider='manual')<>1 then raise exception 'duplicate paid'; end if;
+ if exists(select 1 from public.payments where provider='manual' and (provider_checkout_intent_id is not null or provider_payment_id is not null)) then raise exception 'fake provider ID'; end if;
+end $$;
+-- A later account linked to exactly the member claims the original dossier.
+insert into public.profiles(id,email,member_id) values ('00000000-0000-0000-0000-000000000003','player@example.test','00000000-0000-0000-0000-000000000012');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
+set role authenticated;
+do $$ declare r uuid:=current_setting('test.request')::uuid; a uuid:='00000000-0000-0000-0000-000000000010';
+begin
+ if public.claim_my_licence_renewal(a)<>r or public.start_my_licence_request_for_club(a,'{}')<>r then raise exception 'claim or start duplicate'; end if;
+ if (select count(*) from storage.objects where name like '%'||r::text||'%')<>1 then raise exception 'claimed player cannot access document'; end if;
+ begin perform public.admin_set_licence_manual_payment(a,r,'cancel',null,null,'test'); raise exception 'player modified payment'; exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+do $$ declare r uuid:=current_setting('test.request')::uuid; a uuid:='00000000-0000-0000-0000-000000000010'; sa uuid:='00000000-0000-0000-0000-000000000011'; m uuid:='00000000-0000-0000-0000-000000000012';
+begin
+ if public.claim_my_licence_renewal(a) is not null then raise exception 'reader claimed another dossier'; end if;
+ begin perform public.admin_search_licence_renewal_candidates(a,sa,'test'); raise exception 'reader searches'; exception when insufficient_privilege then null; end;
+ begin perform public.admin_create_licence_renewal(a,sa,m); raise exception 'reader creates'; exception when insufficient_privilege then null; end;
+ begin perform public.admin_set_licence_manual_payment(a,r,'record','cash',current_date,null); raise exception 'reader modifies'; exception when insufficient_privilege then null; end;
+ if exists(select 1 from storage.objects) then raise exception 'reader sees document'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000009',false);
+do $$ declare a uuid:='00000000-0000-0000-0000-000000000010'; b uuid:='00000000-0000-0000-0000-000000000020'; sa uuid:='00000000-0000-0000-0000-000000000011'; m uuid:='00000000-0000-0000-0000-000000000014'; r uuid;
+begin
+ r:=public.admin_create_licence_renewal(a,sa,m);
+ if not public.platform_can_access_licence_object(format('requests/%s/%s/admin-11111111-1111-4111-8111-111111111111',m,r),'insert') then raise exception 'lease upload denied'; end if;
+ begin perform public.admin_set_licence_manual_payment(b,r,'record','cash',current_date,null); raise exception 'foreign club'; exception when insufficient_privilege then null; end;
+ perform set_config('test.online',r::text,false);
+end $$;
+reset role;
+insert into public.payments(licence_request_id,provider,status,payment_context,amount_cents) values(current_setting('test.online')::uuid,'stripe','pending','licence',6200);
+set role authenticated;
+do $$ begin
+ begin perform public.admin_set_licence_manual_payment('00000000-0000-0000-0000-000000000010',current_setting('test.online')::uuid,'record','cash',current_date,null); raise exception 'active online payment accepted' using errcode='22023'; exception when raise_exception then null; end;
+end $$;
+reset role;
+update public.payments set status='paid',paid_at=now(),provider_checkout_intent_id='cs_live_test' where licence_request_id=current_setting('test.online')::uuid;
+set role authenticated;
+do $$ begin
+ begin perform public.admin_set_licence_manual_payment('00000000-0000-0000-0000-000000000010',current_setting('test.online')::uuid,'record','cash',current_date,null); raise exception 'existing online payment accepted' using errcode='22023'; exception when raise_exception then null; end;
+ begin perform public.admin_set_licence_manual_payment('00000000-0000-0000-0000-000000000010',current_setting('test.online')::uuid,'cancel',null,null,'test'); raise exception 'online payment cancelled'; exception when invalid_parameter_value then null; end;
+end $$;
+reset role;
+do $$ begin
+ if (select count(*) from public.payments where provider='stripe' and status='paid')<>1 then raise exception 'real payment modified'; end if;
+ if has_function_privilege('anon','public.admin_set_licence_manual_payment(uuid,uuid,text,text,date,text)','execute') then raise exception 'anon execute granted'; end if;
+end $$;
