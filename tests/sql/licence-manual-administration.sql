@@ -356,7 +356,7 @@ begin
 end $$;
 
 -- Unlinked existing members cannot start and pay for a duplicate first licence.
-\ir licence-manual-identity-guard.draft.sql
+\ir ../../supabase/migrations/20261230180308_licence_existing_member_first_application_guard.sql
 update public.licence_campaigns set application_form_path='templates/test/application-form.pdf';
 insert into public.club_members(club_id,licence_number,last_name,first_name,birth_date,gender,licence_number_normalized,last_name_normalized,first_name_normalized,email,is_active)
 values
