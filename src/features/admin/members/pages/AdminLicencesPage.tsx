@@ -765,7 +765,7 @@ export function AdminLicencesPage({
         <p role="status">Chargement…</p>
       ) : tab === "preview" ? (
         canManageReaders && access && settings?.clubId === access.clubId ? (
-          <section className="admin-licences__panel">
+          <section className="admin-licences__panel admin-licences__panel--reader-preview">
             <p>
               Aperçu de la vue du lecteur, sans attribution de droit
               supplémentaire.
