@@ -113,10 +113,7 @@ export function LicenceReadAccessPanel({ clubId }: { clubId: string }) {
           <h3>Utilisateurs habilités ({readers.data.length})</h3>
           {readers.data.length === 0 && <p>Aucun utilisateur habilité.</p>}
           {readers.data.map((reader) => (
-            <article
-              key={reader.profileId}
-              className="admin-licences__request"
-            >
+            <article key={reader.profileId} className="admin-licences__request">
               <header>
                 <div>
                   <strong>{reader.name || reader.email}</strong>
