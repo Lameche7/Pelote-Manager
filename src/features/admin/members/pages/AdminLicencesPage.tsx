@@ -543,7 +543,7 @@ export function AdminLicencesPage({
             className={tab === "settings" ? "active" : "secondary"}
             onClick={() => setTab("settings")}
           >
-            <Settings aria-hidden="true" /> Paramètres
+            <Settings aria-hidden="true" /> Configurer la campagne
           </button>
         </nav>
       </header>
