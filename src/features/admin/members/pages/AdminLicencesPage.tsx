@@ -10,6 +10,7 @@ import {
   BadgeCheck,
   CalendarPlus,
   Download,
+  Eye,
   FileCheck2,
   FileWarning,
   Settings,
@@ -18,6 +19,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
 import { ADMIN_PERMISSIONS } from "@/features/admin/config/adminPermissions";
 import { LicenceReadAccessPanel } from "@/features/licences/components/LicenceReadAccessPanel";
+import { LicenceReadView } from "@/features/licences/pages/LicenceReadPage";
 import {
   buildLicencePrintHtml,
   type LicenceExportKind,
@@ -39,7 +41,7 @@ import {
 import { ROUTES } from "@/shared/config";
 import "./AdminLicencesPage.css";
 
-type Tab = "requests" | "settings" | "access";
+type Tab = "requests" | "settings" | "access" | "preview";
 type RequestFilter =
   | "all"
   | "in_progress"
@@ -555,6 +557,14 @@ export function AdminLicencesPage({
           </button>
           {canManageReaders && (
             <button
+              className={tab === "preview" ? "active" : "secondary"}
+              onClick={() => setTab("preview")}
+            >
+              <Eye aria-hidden="true" /> Aperçu lecteur
+            </button>
+          )}
+          {canManageReaders && (
+            <button
               className={tab === "access" ? "active" : "secondary"}
               onClick={() => setTab("access")}
             >
@@ -753,6 +763,38 @@ export function AdminLicencesPage({
 
       {loading ? (
         <p role="status">Chargement…</p>
+      ) : tab === "preview" ? (
+        canManageReaders && access && settings?.clubId === access.clubId ? (
+          <section className="admin-licences__panel">
+            <p>
+              Aperçu de la vue du lecteur, sans attribution de droit
+              supplémentaire.
+            </p>
+            <LicenceReadView
+              key={access.clubId}
+              preview
+              access={[
+                {
+                  clubId: access.clubId,
+                  clubName: access.clubName,
+                  seasons: settings.seasons
+                    .filter((season) =>
+                      settings.campaigns.some(
+                        (item) => item.seasonId === season.id,
+                      ),
+                    )
+                    .sort(
+                      (a, b) =>
+                        b.startsOn.localeCompare(a.startsOn) ||
+                        a.id.localeCompare(b.id),
+                    ),
+                },
+              ]}
+            />
+          </section>
+        ) : (
+          <p role="alert">Aperçu non autorisé ou indisponible.</p>
+        )
       ) : tab === "access" ? (
         canManageReaders && access ? (
           <LicenceReadAccessPanel key={access.clubId} clubId={access.clubId} />
