@@ -116,7 +116,7 @@ insert into public.profiles(id,first_name,last_name) values
 update public.profiles set first_name='Élodie',last_name='Test' where id='20000000-0000-0000-0000-000000000002';
 update public.licence_requests set profile_id='20000000-0000-0000-0000-000000000006'
  where id='60000000-0000-0000-0000-000000000002';
-\ir licence-reader-search.draft.sql
+\ir ../../supabase/migrations/20261230142542_add_licence_reader_name_search.sql
 
 set role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
