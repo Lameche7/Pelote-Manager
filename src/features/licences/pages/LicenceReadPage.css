@@ -47,3 +47,32 @@
   border-bottom: 1px solid rgba(127, 127, 127, 0.2);
   overflow-wrap: anywhere;
 }
+
+.licence-read__quick-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.licence-read__state {
+  display: inline-block;
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.licence-read__state--ok {
+  background: #dff4e3;
+  color: #1b592f;
+}
+
+.licence-read__state--warning {
+  background: #fff0cf;
+  color: #804b0d;
+}
+
+.licence-read__state--neutral {
+  background: #e8ebee;
+  color: #384653;
+}
