@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useAdminAccess } from "@/features/admin/access/AdminAccessProvider";
+import { ADMIN_PERMISSIONS } from "@/features/admin/config/adminPermissions";
+import { LicenceReadAccessPanel } from "@/features/licences/components/LicenceReadAccessPanel";
 import {
   buildLicencePrintHtml,
   type LicenceExportKind,
@@ -37,7 +39,7 @@ import {
 import { ROUTES } from "@/shared/config";
 import "./AdminLicencesPage.css";
 
-type Tab = "requests" | "settings";
+type Tab = "requests" | "settings" | "access";
 type RequestFilter =
   | "all"
   | "in_progress"
@@ -92,6 +94,12 @@ export function AdminLicencesPage({
   const { access: localAccess } = useAdminAccess();
   const access = scopedClub ?? localAccess;
   const scopedClubId = scopedClub?.clubId;
+  const canManageReaders =
+    Boolean(scopedClubId) ||
+    Boolean(
+      localAccess?.permissions.includes(ADMIN_PERMISSIONS.members) &&
+      localAccess.permissions.includes(ADMIN_PERMISSIONS.settings),
+    );
   const location = useLocation();
   const clubQuery = new URLSearchParams(location.search).get("club");
   const seasonPath =
@@ -545,6 +553,14 @@ export function AdminLicencesPage({
           >
             <Settings aria-hidden="true" /> Configurer la campagne
           </button>
+          {canManageReaders && (
+            <button
+              className={tab === "access" ? "active" : "secondary"}
+              onClick={() => setTab("access")}
+            >
+              Gérer les accès
+            </button>
+          )}
         </nav>
       </header>
 
@@ -737,6 +753,12 @@ export function AdminLicencesPage({
 
       {loading ? (
         <p role="status">Chargement…</p>
+      ) : tab === "access" ? (
+        canManageReaders && access ? (
+          <LicenceReadAccessPanel key={access.clubId} clubId={access.clubId} />
+        ) : (
+          <p role="alert">Gestion des accès non autorisée.</p>
+        )
       ) : tab === "settings" ? (
         <form
           className="admin-licences__panel"

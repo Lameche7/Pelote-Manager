@@ -21,6 +21,7 @@ import { UserSpaceShell } from "@/features/user-space/components/UserSpaceShell"
 import { getGreeting } from "@/features/user-space/domain/userSpace";
 import { ROUTES } from "@/shared/config";
 import { useVolunteerAccess } from "@/features/volunteers/useVolunteerAccess";
+import { useLicenceReadAccess } from "@/features/licences/services/useLicenceReadAccess";
 import { useAuth } from "@/shared/hooks/useAuth";
 import "./UserSpaceDashboardPage.css";
 
@@ -103,6 +104,13 @@ const missionCard: DashboardCard = {
   to: ROUTES.myMissions,
 };
 
+const licenceReadCard: DashboardCard = {
+  title: "Suivi des licences",
+  description: "Consulter l’avancement des licences du club.",
+  icon: BadgeCheck,
+  to: ROUTES.myLicenceRead,
+};
+
 function Card({ card }: { card: DashboardCard }) {
   const Icon = card.icon;
   const content = (
@@ -142,6 +150,7 @@ function Card({ card }: { card: DashboardCard }) {
 export function UserSpaceDashboardPage() {
   const { profile } = useAuth();
   const { canAccess } = useVolunteerAccess();
+  const { canReadLicences } = useLicenceReadAccess();
   const [hasPermanentSlots, setHasPermanentSlots] = useState(false);
   const [birthday, setBirthday] = useState(false);
   const [birthdayDismissed, setBirthdayDismissed] = useState(false);
@@ -220,7 +229,11 @@ export function UserSpaceDashboardPage() {
           </aside>
         )}
         <div className="user-dashboard__grid">
-          {(canAccess ? [...cards, missionCard] : cards).map((card) => (
+          {[
+            ...cards,
+            ...(canAccess ? [missionCard] : []),
+            ...(canReadLicences ? [licenceReadCard] : []),
+          ].map((card) => (
             <Card key={card.title} card={card} />
           ))}
         </div>
