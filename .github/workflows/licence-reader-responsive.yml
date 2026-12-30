@@ -1,0 +1,38 @@
+name: Licence reader responsive layout
+
+on:
+  pull_request:
+    paths:
+      - "src/features/licences/pages/LicenceReadPage.*"
+      - "src/features/admin/members/pages/AdminLicencesPage.*"
+      - "src/features/user-space/components/UserSpaceShell.css"
+      - "src/index.css"
+      - "tests/browser/licence-read-responsive.mjs"
+      - ".github/workflows/licence-reader-responsive.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  responsive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Préparer le navigateur de test
+        run: |
+          npm install --prefix "$RUNNER_TEMP/licence-browser" --no-save playwright@1.62.1
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/licence-browser/node_modules/playwright" >> "$GITHUB_ENV"
+          if command -v google-chrome >/dev/null 2>&1; then
+            echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            "$RUNNER_TEMP/licence-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+      - name: Vérifier les fiches et le tableau sur dix tailles
+        run: node tests/browser/licence-read-responsive.mjs
