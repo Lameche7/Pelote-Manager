@@ -96,6 +96,27 @@ insert into public.payments values
  ('60000000-0000-0000-0000-000000000001','licence','paid','helloasso',null,'{}','checkout-duplicate');
 
 \ir ../../supabase/migrations/20261230111031_add_licence_read_followup.sql
+-- Extra account-picker fixture, independent of production accounts.
+create schema extensions;
+create extension unaccent with schema extensions;
+alter table public.profiles add column display_name text;
+alter table public.licence_requests add column profile_id uuid;
+create function public.profile_club_member_id(profile_id uuid, club_id uuid)
+returns uuid language sql stable as $
+ select case when profile_id='20000000-0000-0000-0000-000000000002'::uuid
+   and club_id='10000000-0000-0000-0000-000000000001'::uuid
+   then '50000000-0000-0000-0000-000000000001'::uuid end
+$;
+insert into auth.users values
+ ('20000000-0000-0000-0000-000000000005','outside@example.test',now()),
+ ('20000000-0000-0000-0000-000000000006','new@example.test',now());
+insert into public.profiles(id,first_name,last_name) values
+ ('20000000-0000-0000-0000-000000000005','Externe','Autre club'),
+ ('20000000-0000-0000-0000-000000000006','Nouvelle','Demande');
+update public.profiles set first_name='Élodie',last_name='Test' where id='20000000-0000-0000-0000-000000000002';
+update public.licence_requests set profile_id='20000000-0000-0000-0000-000000000006'
+ where id='60000000-0000-0000-0000-000000000002';
+\ir licence-reader-search.draft.sql
 
 set role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
@@ -112,6 +133,31 @@ begin
  if public.admin_find_licence_reader(c,'reader') is not null then
    raise exception 'Partial search leaked identity';
  end if;
+ if not public.admin_search_licence_readers(c,'elodie') @> jsonb_build_array(jsonb_build_object('profileId',p)) then
+   raise exception 'Accent-insensitive account search failed';
+ end if;
+ if not public.admin_search_licence_readers(c,'test elodie') @> jsonb_build_array(jsonb_build_object('profileId',p)) then
+   raise exception 'Reversed name search failed';
+ end if;
+ if not public.admin_search_licence_readers(c,'Dossier 1') @> jsonb_build_array(jsonb_build_object('profileId',p)) then
+   raise exception 'Club member name search failed';
+ end if;
+ if not public.admin_search_licence_readers(c,'nouvelle') @> '[{"profileId":"20000000-0000-0000-0000-000000000006"}]' then
+   raise exception 'First applicant missing';
+ end if;
+ if public.admin_search_licence_readers(c,'externe')<>'[]'::jsonb then raise exception 'External names leaked'; end if;
+ if public.admin_search_licence_readers(c,'out@')<>'[]'::jsonb then raise exception 'Partial external email leaked'; end if;
+ if not public.admin_search_licence_readers(c,'outside@example.test') @> '[{"profileId":"20000000-0000-0000-0000-000000000005"}]' then
+   raise exception 'External exact email fallback broken';
+ end if;
+ if public.admin_search_licence_readers(c,'unconfirmed@example.test')<>'[]'::jsonb then
+   raise exception 'Unconfirmed account found';
+ end if;
+ if public.admin_search_licence_readers(c,'')<>'[]'::jsonb then raise exception 'Empty search exposed accounts'; end if;
+ begin
+   perform public.admin_search_licence_readers('10000000-0000-0000-0000-000000000002','test');
+   raise exception 'Cross-club search accepted';
+ exception when insufficient_privilege then null; end;
  perform public.admin_set_licence_reader(c,p,true);
  if jsonb_array_length(public.admin_list_licence_readers(c))<>1 then
    raise exception 'Grant not visible to admin';
@@ -138,6 +184,10 @@ declare c uuid:='10000000-0000-0000-0000-000000000001';
         d jsonb;
 begin
  if jsonb_array_length(public.my_licence_read_access())<>1 then raise exception 'Access missing'; end if;
+ begin
+   perform public.admin_search_licence_readers(c,'test');
+   raise exception 'Reader can search accounts';
+ exception when insufficient_privilege then null; end;
  d:=public.my_licence_read_list(c,s);
  if jsonb_array_length(d)<>9 then raise exception 'Cohort invalid: %',d; end if;
  if not d @> '[{"lastName":"Dossier 1","paid":true,"documentStatus":"received","registered":true},
