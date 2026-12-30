@@ -2,9 +2,9 @@ name: Licence manual administration SQL
 on:
   pull_request:
     paths:
-      - 'supabase/migrations/**'
-      - 'tests/sql/licence-manual*'
-      - '.github/workflows/licence-manual-administration.yml'
+      - "supabase/migrations/**"
+      - "tests/sql/licence-manual*"
+      - ".github/workflows/licence-manual-administration.yml"
   workflow_dispatch:
 jobs:
   sql:
