@@ -307,7 +307,7 @@ do $$ begin
 end $$;
 
 -- Expired HelloAsso attempts must not prevent a verified manual receipt.
-\ir licence-manual-expiry.draft.sql
+\ir ../../supabase/migrations/20261230175111_licence_manual_expired_helloasso.sql
 do $$
 declare a uuid:='00000000-0000-0000-0000-000000000010'; sa uuid:='00000000-0000-0000-0000-000000000011'; c uuid:='00000000-0000-0000-0000-000000000013'; kind text; m uuid; r uuid; p uuid;
 begin
