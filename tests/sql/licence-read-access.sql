@@ -95,7 +95,7 @@ from public.licence_requests;
 insert into public.payments values
  ('60000000-0000-0000-0000-000000000001','licence','paid','helloasso',null,'{}','checkout-duplicate');
 
-\ir licence-read-access.draft.sql
+\ir ../../supabase/migrations/20261230111031_add_licence_read_followup.sql
 
 set role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',false);
