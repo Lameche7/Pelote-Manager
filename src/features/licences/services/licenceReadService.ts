@@ -1,0 +1,72 @@
+import { supabase } from "@/infrastructure/supabase/client";
+
+export type LicenceReader = {
+  profileId: string;
+  name: string;
+  email: string;
+};
+
+export type LicenceReadClub = {
+  clubId: string;
+  clubName: string;
+  seasons: { id: string; name: string }[];
+};
+
+export type PaidLicenceRow = {
+  firstName: string;
+  lastName: string;
+  licenceNumber: string | null;
+  type: "renewal" | "first_application";
+  documentStatus: "received" | "missing" | "rejected";
+};
+
+function array<T>(data: unknown): T[] {
+  if (!Array.isArray(data)) throw new Error("Liste indisponible.");
+  return data as T[];
+}
+
+export const licenceReadService = {
+  async listReaders(clubId: string): Promise<LicenceReader[]> {
+    const { data, error } = await supabase.rpc("admin_list_licence_readers", {
+      target_club_id: clubId,
+    });
+    if (error) throw new Error(error.message);
+    return array<LicenceReader>(data);
+  },
+  async findReader(
+    clubId: string,
+    email: string,
+  ): Promise<LicenceReader | null> {
+    const { data, error } = await supabase.rpc("admin_find_licence_reader", {
+      target_club_id: clubId,
+      target_email: email.trim(),
+    });
+    if (error) throw new Error(error.message);
+    return data as LicenceReader | null;
+  },
+  async setReader(
+    clubId: string,
+    profileId: string,
+    enabled: boolean,
+  ): Promise<void> {
+    const { error } = await supabase.rpc("admin_set_licence_reader", {
+      target_club_id: clubId,
+      target_profile_id: profileId,
+      enabled,
+    });
+    if (error) throw new Error(error.message);
+  },
+  async myAccess(): Promise<LicenceReadClub[]> {
+    const { data, error } = await supabase.rpc("my_licence_read_access");
+    if (error) throw new Error(error.message);
+    return array<LicenceReadClub>(data);
+  },
+  async paidList(clubId: string, seasonId: string): Promise<PaidLicenceRow[]> {
+    const { data, error } = await supabase.rpc("my_paid_licence_read_list", {
+      target_club_id: clubId,
+      target_season_id: seasonId,
+    });
+    if (error) throw new Error(error.message);
+    return array<PaidLicenceRow>(data);
+  },
+};
