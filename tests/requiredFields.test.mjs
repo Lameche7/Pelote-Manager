@@ -111,6 +111,9 @@ test("signale les champs obligatoires dans l'administration des licences", () =>
   );
   assert.match(adminLicences, /required=\{templateRequired\}/);
   assert.match(adminLicences, /Motif du refus <RequiredFieldMark \/>/);
-  assert.match(adminLicences, /Numéro de licence FFPB <RequiredFieldMark \/>/);
+  assert.match(
+    adminLicences,
+    /Numéro de licence FFPB(?:\s|\{" "\})+<RequiredFieldMark \/>/,
+  );
   assert.doesNotMatch(adminLicences, /window\.prompt/);
 });
