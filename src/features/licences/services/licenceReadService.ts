@@ -36,16 +36,16 @@ export const licenceReadService = {
     if (error) throw new Error(error.message);
     return array<LicenceReader>(data);
   },
-  async findReader(
+  async searchReaders(
     clubId: string,
-    email: string,
-  ): Promise<LicenceReader | null> {
-    const { data, error } = await supabase.rpc("admin_find_licence_reader", {
+    search: string,
+  ): Promise<LicenceReader[]> {
+    const { data, error } = await supabase.rpc("admin_search_licence_readers", {
       target_club_id: clubId,
-      target_email: email.trim(),
+      search_text: search.trim(),
     });
     if (error) throw new Error(error.message);
-    return data as LicenceReader | null;
+    return array<LicenceReader>(data);
   },
   async setReader(
     clubId: string,

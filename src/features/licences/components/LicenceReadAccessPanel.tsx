@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/shared/hooks/useAuth";
 import {
@@ -8,7 +8,8 @@ import {
 
 export function LicenceReadAccessPanel({ clubId }: { clubId: string }) {
   const { user } = useAuth();
-  const [email, setEmail] = useState("");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [candidate, setCandidate] = useState<LicenceReader | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -23,22 +24,29 @@ export function LicenceReadAccessPanel({ clubId }: { clubId: string }) {
     refetchOnWindowFocus: "always",
   });
 
-  async function findReader(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setCandidate(null);
-    setNotice("");
-    setError("");
-    try {
-      const result = await licenceReadService.findReader(clubId, email);
-      setCandidate(result);
-      if (!result) setNotice("Aucun compte confirmé avec cette adresse.");
-    } catch {
-      setError("Impossible de rechercher ce compte.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setDebouncedSearch(search.trim()),
+      250,
+    );
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const searchReady =
+    debouncedSearch.length >= 2 && debouncedSearch === search.trim();
+  const lookup = useQuery({
+    queryKey: ["licence-reader-search", user?.id, clubId, debouncedSearch],
+    queryFn: () => licenceReadService.searchReaders(clubId, debouncedSearch),
+    enabled: Boolean(user?.id && searchReady && readers.isSuccess),
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const matches =
+    searchReady && !lookup.isError && !lookup.isFetching
+      ? (lookup.data ?? [])
+      : [];
 
   async function changeAccess(reader: LicenceReader, enabled: boolean) {
     if (
@@ -52,7 +60,7 @@ export function LicenceReadAccessPanel({ clubId }: { clubId: string }) {
     try {
       await licenceReadService.setReader(clubId, reader.profileId, enabled);
       setCandidate(null);
-      setEmail("");
+      setSearch("");
       setNotice(enabled ? "Accès de consultation accordé." : "Accès retiré.");
       await readers.refetch();
     } catch {
@@ -76,22 +84,57 @@ export function LicenceReadAccessPanel({ clubId }: { clubId: string }) {
         <p role="alert">Gestion des accès indisponible ou non autorisée.</p>
       ) : (
         <>
-          <form onSubmit={(event) => void findReader(event)}>
-            <label>
-              Adresse e-mail exacte du compte Pilotoki
-              <input
-                type="email"
-                value={email}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                  setCandidate(null);
-                }}
-                disabled={busy}
-                required
-              />
-            </label>
-            <button disabled={busy}>Rechercher</button>
-          </form>
+          <label>
+            Rechercher un utilisateur
+            <input
+              type="search"
+              placeholder="Nom ou prénom"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setCandidate(null);
+                setNotice("");
+                setError("");
+              }}
+              disabled={busy}
+            />
+          </label>
+          <small>
+            Les comptes liés au club sont recherchés par nom ou prénom. Pour un
+            compte extérieur au club, vous pouvez saisir son e-mail exact.
+          </small>
+          {search.trim().length >= 2 &&
+            (!searchReady || lookup.isFetching ? (
+              <p role="status">Recherche…</p>
+            ) : lookup.isError ? (
+              <p role="alert">Recherche indisponible.</p>
+            ) : matches.length === 0 ? (
+              <p>Aucun utilisateur trouvé.</p>
+            ) : (
+              <div className="admin-licences__panel">
+                {matches.map((reader) => (
+                  <button
+                    key={reader.profileId}
+                    type="button"
+                    className={
+                      candidate?.profileId === reader.profileId
+                        ? "active"
+                        : "secondary"
+                    }
+                    aria-pressed={candidate?.profileId === reader.profileId}
+                    onClick={() => setCandidate(reader)}
+                    disabled={busy}
+                  >
+                    {reader.name || reader.email} · {reader.email}
+                  </button>
+                ))}
+                {matches.length === 25 && (
+                  <small>
+                    Précisez votre recherche pour voir d'autres comptes.
+                  </small>
+                )}
+              </div>
+            ))}
           {candidate && (
             <article className="admin-licences__request">
               <strong>{candidate.name || candidate.email}</strong>
