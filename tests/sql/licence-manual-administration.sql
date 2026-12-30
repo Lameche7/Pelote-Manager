@@ -266,7 +266,7 @@ end $$;
 
 -- Read-only administrative roster adds members without fabricating requests.
 grant usage on schema licence_read_private to authenticated;
-\ir licence-admin-roster.draft.sql
+\ir ../../supabase/migrations/20261230162851_licence_complete_admin_roster.sql
 insert into public.club_seasons values ('00000000-0000-0000-0000-000000000015','00000000-0000-0000-0000-000000000010','Previous','2025-09-01','2026-08-31',false);
 insert into public.club_members(id,club_id,licence_number,last_name,first_name,birth_date,gender,licence_number_normalized,last_name_normalized,first_name_normalized,is_active) values
  ('00000000-0000-0000-0000-000000000016','00000000-0000-0000-0000-000000000010','A16','Aucun','Dossier','1990-01-01','male','a16','aucun','dossier',true),
