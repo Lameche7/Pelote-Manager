@@ -158,8 +158,8 @@ grant select on public.licence_requests to authenticated;
 alter table storage.objects enable row level security;
 grant select,insert on storage.objects to authenticated;
 create policy local_admin_read on storage.objects for select to authenticated using (exists(select 1 from public.licence_requests r where r.document_path=name and public.has_club_permission(r.club_id,'members.manage')));
-\ir licence-manual-provider.draft.sql
-\ir licence-manual-operations.draft.sql
+\ir ../../supabase/migrations/20261230151846_licence_manual_payment_provider.sql
+\ir ../../supabase/migrations/20261230151859_licence_manual_administration.sql
 create policy platform_insert on storage.objects for insert to authenticated with check (public.platform_can_access_licence_object(name,'insert'));
 CREATE OR REPLACE FUNCTION public.admin_attach_licence_document(target_request_id uuid, target_path text, original_name text, mime_type text)
  RETURNS void
