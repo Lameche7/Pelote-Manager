@@ -15,11 +15,13 @@ import { WhistleIcon } from "@/features/refereeing/components/WhistleIcon";
 import { PushActivationNudge } from "@/features/notifications/components/PushActivationNudge";
 import { ROUTES } from "@/shared/config";
 import { useVolunteerAccess } from "@/features/volunteers/useVolunteerAccess";
+import { useLicenceReadAccess } from "@/features/licences/services/useLicenceReadAccess";
 import "./UserSpaceShell.css";
 
 export function UserSpaceShell({ children }: PropsWithChildren) {
   const location = useLocation();
   const { canAccess } = useVolunteerAccess();
+  const { canReadLicences } = useLicenceReadAccess();
   const showDashboardPushNudge = location.pathname === ROUTES.userSpace;
 
   return (
@@ -54,6 +56,11 @@ export function UserSpaceShell({ children }: PropsWithChildren) {
         <NavLink to={ROUTES.myLicence}>
           <BadgeCheck aria-hidden="true" /> Ma licence
         </NavLink>
+        {canReadLicences && (
+          <NavLink to={ROUTES.myLicenceRead}>
+            <BadgeCheck aria-hidden="true" /> Suivi des licences
+          </NavLink>
+        )}
         <NavLink to={ROUTES.myNotifications}>
           <Bell aria-hidden="true" /> Notifications
         </NavLink>
