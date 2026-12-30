@@ -74,6 +74,7 @@ import { NetworkDiscoveryPage, NetworkSubscriptionPage } from "@/features/networ
 import { isMarketingHostname } from "@/shared/config/domains";
 import { NetworkClubPage, NetworkTournamentPage } from "@/features/network/pages/NetworkDetailsPages";
 import { MyLicencePage } from "@/features/licences/pages/MyLicencePage";
+import { LicenceReadPage } from "@/features/licences/pages/LicenceReadPage";
 import { NotificationsPage } from "@/features/notifications/pages/NotificationsPage";
 import { PlatformProtectedRoute } from "@/features/platform/auth/PlatformProtectedRoute";
 import { PlatformProviderLayout } from "@/features/platform/auth/PlatformProviderLayout";
@@ -227,6 +228,14 @@ export const routes = [
         element: (
           <ProtectedRoute allowedRoles={allAuthenticatedRoles}>
             <MyLicencePage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: ROUTES.myLicenceRead,
+        element: (
+          <ProtectedRoute allowedRoles={allAuthenticatedRoles}>
+            <LicenceReadPage />
           </ProtectedRoute>
         ),
       },
