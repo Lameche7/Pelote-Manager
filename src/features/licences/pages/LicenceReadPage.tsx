@@ -78,73 +78,120 @@ function Status({
   );
 }
 
+function LicenceType({ row }: { row: LicenceFollowupRow }) {
+  if (row.type === "first_application")
+    return <Status tone="neutral">Première licence</Status>;
+  return row.type === "renewal" ? "Renouvellement" : "Non renseigné";
+}
+
+function PaymentStatus({ row }: { row: LicenceFollowupRow }) {
+  if (row.paid) return <Status tone="ok">Payé</Status>;
+  return row.started ? (
+    <Status tone="warning">Non réglé</Status>
+  ) : (
+    <Status tone="neutral">Non renseigné</Status>
+  );
+}
+
+function DocumentStatus({ row }: { row: LicenceFollowupRow }) {
+  if (row.documentStatus === "received") return <Status tone="ok">Reçu</Status>;
+  if (row.documentStatus === "rejected")
+    return <Status tone="warning">Refusé</Status>;
+  if (row.documentStatus === "missing")
+    return <Status tone="warning">Attendu</Status>;
+  return <Status tone="neutral">Non renseigné</Status>;
+}
+
+function RegistrationStatus({ row }: { row: LicenceFollowupRow }) {
+  if (row.registered) return <Status tone="ok">Enregistrée</Status>;
+  return row.started ? (
+    <Status tone="neutral">En cours</Status>
+  ) : (
+    <Status tone="warning">Sans démarche</Status>
+  );
+}
+
+const rowKey = (row: LicenceFollowupRow, index: number) =>
+  `${row.lastName}-${row.firstName}-${row.licenceNumber}-${index}`;
+
 function LicenceTable({ rows }: { rows: LicenceFollowupRow[] }) {
   if (rows.length === 0) return <p>Aucun dossier à afficher.</p>;
   return (
-    <div className="licence-read__table">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Nom</th>
-            <th scope="col">Prénom</th>
-            <th scope="col">N° licence</th>
-            <th scope="col">Type</th>
-            <th scope="col">Paiement</th>
-            <th scope="col">Justificatif</th>
-            <th scope="col">Licence</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr
-              key={`${row.lastName}-${row.firstName}-${row.licenceNumber}-${index}`}
-            >
-              <td>{row.lastName}</td>
-              <td>{row.firstName}</td>
-              <td>{row.licenceNumber || "Non attribué"}</td>
-              <td>
-                {row.type === "first_application" ? (
-                  <Status tone="neutral">Première licence</Status>
-                ) : row.type === "renewal" ? (
-                  "Renouvellement"
-                ) : (
-                  "Non renseigné"
-                )}
-              </td>
-              <td>
-                {row.paid ? (
-                  <Status tone="ok">Payé</Status>
-                ) : row.started ? (
-                  <Status tone="warning">Non réglé</Status>
-                ) : (
-                  <Status tone="neutral">Non renseigné</Status>
-                )}
-              </td>
-              <td>
-                {row.documentStatus === "received" ? (
-                  <Status tone="ok">Reçu</Status>
-                ) : row.documentStatus === "rejected" ? (
-                  <Status tone="warning">Refusé</Status>
-                ) : row.documentStatus === "missing" ? (
-                  <Status tone="warning">Attendu</Status>
-                ) : (
-                  <Status tone="neutral">Non renseigné</Status>
-                )}
-              </td>
-              <td>
-                {row.registered ? (
-                  <Status tone="ok">Enregistrée</Status>
-                ) : row.started ? (
-                  <Status tone="neutral">En cours</Status>
-                ) : (
-                  <Status tone="warning">Sans démarche</Status>
-                )}
-              </td>
+    <>
+      <div className="licence-read__table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Nom</th>
+              <th scope="col">Prénom</th>
+              <th scope="col">N° licence</th>
+              <th scope="col">Type</th>
+              <th scope="col">Paiement</th>
+              <th scope="col">Justificatif</th>
+              <th scope="col">Licence</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={rowKey(row, index)}>
+                <th scope="row">{row.lastName}</th>
+                <td>{row.firstName}</td>
+                <td>{row.licenceNumber || "Non attribué"}</td>
+                <td>
+                  <LicenceType row={row} />
+                </td>
+                <td>
+                  <PaymentStatus row={row} />
+                </td>
+                <td>
+                  <DocumentStatus row={row} />
+                </td>
+                <td>
+                  <RegistrationStatus row={row} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="licence-read__cards" role="list">
+        {rows.map((row, index) => (
+          <li key={rowKey(row, index)} className="licence-read__card">
+            <div className="licence-read__identity">
+              <strong>
+                {row.lastName} {row.firstName}
+              </strong>
+              <div className="licence-read__meta">
+                <span>N° licence : {row.licenceNumber || "Non attribué"}</span>
+                <span>
+                  <LicenceType row={row} />
+                </span>
+              </div>
+            </div>
+            <dl className="licence-read__facts">
+              <div>
+                <dt>Paiement</dt>
+                <dd>
+                  <PaymentStatus row={row} />
+                </dd>
+              </div>
+              <div>
+                <dt>Justificatif</dt>
+                <dd>
+                  <DocumentStatus row={row} />
+                </dd>
+              </div>
+              <div>
+                <dt>Licence</dt>
+                <dd>
+                  <RegistrationStatus row={row} />
+                </dd>
+              </div>
+            </dl>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -250,7 +297,7 @@ export function LicenceReadView({
                 ))}
               </select>
             </label>
-            <label>
+            <label className="licence-read__search">
               Rechercher
               <input
                 type="search"
@@ -289,7 +336,29 @@ export function LicenceReadView({
                   </button>
                 ))}
               </div>
-              <p role="status">{visible.length} ligne(s) affichée(s)</p>
+              <div className="licence-read__mobile-filter">
+                <label>
+                  Filtrer les dossiers
+                  <select
+                    value={filter}
+                    onChange={(event) => {
+                      const next = filters.find(
+                        (item) => item.id === event.target.value,
+                      );
+                      if (next) setFilter(next.id);
+                    }}
+                  >
+                    {filters.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label} ({rows.filter(item.matches).length})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <p className="licence-read__count" role="status">
+                {visible.length} dossier(s) affiché(s)
+              </p>
               <LicenceTable rows={visible} />
             </section>
           )}
