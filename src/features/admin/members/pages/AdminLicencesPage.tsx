@@ -21,6 +21,11 @@ import { ADMIN_PERMISSIONS } from "@/features/admin/config/adminPermissions";
 import { LicenceReadAccessPanel } from "@/features/licences/components/LicenceReadAccessPanel";
 import { LicenceReadView } from "@/features/licences/pages/LicenceReadPage";
 import {
+  buildLicenceRoster,
+  licenceRosterRows,
+  type LicenceRosterFilter,
+} from "../domain/licenceRoster";
+import {
   buildLicencePrintHtml,
   type LicenceExportKind,
 } from "../domain/licencePrint";
@@ -34,6 +39,7 @@ import {
   type AdminLicenceRequest,
   type AdminLicenceSettings,
   type LicenceRenewalCandidate,
+  type LicenceMemberWithoutRequest,
   type ManualLicencePaymentMethod,
 } from "@/features/licences/services/licenceService";
 import {
@@ -44,16 +50,7 @@ import { ROUTES } from "@/shared/config";
 import "./AdminLicencesPage.css";
 
 type Tab = "requests" | "settings" | "access" | "preview";
-type RequestFilter =
-  | "all"
-  | "in_progress"
-  | "pending_documents"
-  | "pending_payment"
-  | "ready_for_review"
-  | "document_rejected"
-  | "approved"
-  | "licensed"
-  | "cancelled";
+type RequestFilter = LicenceRosterFilter;
 
 const inProgress = (request: AdminLicenceRequest) =>
   !["approved", "licensed", "cancelled"].includes(request.status);
@@ -137,11 +134,13 @@ export function AdminLicencesPage({
   const [documentRequestId, setDocumentRequestId] = useState<string | null>(
     null,
   );
-  const [createOpen, setCreateOpen] = useState(false);
-  const [candidateSearch, setCandidateSearch] = useState("");
-  const [candidates, setCandidates] = useState<
-    LicenceRenewalCandidate[] | null
-  >(null);
+  const [missingMembers, setMissingMembers] = useState<{
+    clubId: string;
+    seasonId: string;
+    requestSnapshot: AdminLicenceRequest[];
+    members: LicenceMemberWithoutRequest[];
+    error: string | null;
+  } | null>(null);
   const [paymentDraft, setPaymentDraft] = useState<{
     requestId: string;
     action: "record" | "cancel";
@@ -228,6 +227,50 @@ export function AdminLicencesPage({
     setCampaignOpen(campaign?.isOpen ?? false);
   }, [campaign?.isOpen, campaign?.updatedAt, seasonId]);
 
+  const rosterClubId = access?.clubId;
+  useEffect(() => {
+    if (!rosterClubId || !requestsSeasonId || settings?.clubId !== rosterClubId)
+      return;
+    let cancelled = false;
+    const snapshot = requests;
+    void licenceService
+      .listMembersWithoutRequest(rosterClubId, requestsSeasonId)
+      .then((members) => {
+        if (!cancelled)
+          setMissingMembers({
+            clubId: rosterClubId,
+            seasonId: requestsSeasonId,
+            requestSnapshot: snapshot,
+            members,
+            error: null,
+          });
+      })
+      .catch((caught) => {
+        if (!cancelled)
+          setMissingMembers({
+            clubId: rosterClubId,
+            seasonId: requestsSeasonId,
+            requestSnapshot: snapshot,
+            members: [],
+            error:
+              caught instanceof Error
+                ? caught.message
+                : "Impossible de charger les licenciés sans dossier.",
+          });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rosterClubId, requestsSeasonId, requests, settings?.clubId]);
+
+  const rosterResult =
+    missingMembers &&
+    missingMembers.clubId === rosterClubId &&
+    missingMembers.seasonId === requestsSeasonId &&
+    missingMembers.requestSnapshot === requests
+      ? missingMembers
+      : null;
+  const rosterReady = Boolean(rosterResult && !rosterResult.error);
   const paymentMethods = settings?.paymentMethods ?? [];
   const templateRequired = campaignOpen && !campaign?.applicationFormPath;
   const seasonRequests = requests.filter(
@@ -250,36 +293,17 @@ export function AdminLicencesPage({
   const activeRequests = seasonRequests.filter(
     (request) => request.status !== "cancelled",
   );
-  const normalize = (value: string) =>
-    value
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "")
-      .toLowerCase();
-  const searchTerm = normalize(search.trim());
-  const visibleRequests = seasonRequests
-    .filter(
-      (request) =>
-        (requestFilter === "all" ||
-          (requestFilter === "in_progress"
-            ? inProgress(request)
-            : request.status === requestFilter)) &&
-        normalize(
-          [
-            request.lastName,
-            request.firstName,
-            request.email,
-            request.licenceNumber,
-          ]
-            .filter(Boolean)
-            .join(" "),
-        ).includes(searchTerm),
-    )
-    .sort((a, b) => {
-      const order =
-        a.lastName.localeCompare(b.lastName, "fr") ||
-        a.firstName.localeCompare(b.firstName, "fr");
-      return ascending ? order : -order;
-    });
+  const roster = buildLicenceRoster(
+    seasonRequests,
+    rosterResult?.members ?? [],
+  );
+  const visibleRows = licenceRosterRows(
+    roster,
+    requestFilter,
+    search,
+    ascending,
+  );
+  const noDossierCount = roster.filter((row) => row.kind === "member").length;
   const summary = summaries.find((item) => item.seasonId === requestsSeasonId);
   const requestCampaign = settings?.campaigns.find(
     (item) => item.seasonId === requestsSeasonId,
@@ -306,9 +330,23 @@ export function AdminLicencesPage({
   const counters: Array<{
     label: string;
     filter: RequestFilter;
-    count: number;
+    count: number | null;
   }> = [
-    { label: "Demandes totales", filter: "all", count: seasonRequests.length },
+    {
+      label: "Tous les licenciés",
+      filter: "all",
+      count: rosterReady ? roster.length : null,
+    },
+    {
+      label: "Dossiers initiés",
+      filter: "initiated",
+      count: seasonRequests.length,
+    },
+    {
+      label: "Sans dossier",
+      filter: "no_dossier",
+      count: rosterReady ? noDossierCount : null,
+    },
     {
       label: "En cours",
       filter: "in_progress",
@@ -327,39 +365,12 @@ export function AdminLicencesPage({
     ).map(([label, filter]) => ({
       label,
       filter,
-      count: seasonRequests.filter((request) => request.status === filter)
-        .length,
+      count:
+        filter === "licensed" && !rosterReady
+          ? null
+          : licenceRosterRows(roster, filter, "").length,
     })),
   ];
-
-  const findCandidates = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (
-      !access ||
-      !requestCampaign ||
-      busy ||
-      candidateSearch.trim().length < 2
-    )
-      return;
-    setBusy(true);
-    setError("");
-    setCandidates(null);
-    try {
-      setCandidates(
-        await licenceService.searchRenewalCandidates(
-          access.clubId,
-          requestsSeasonId,
-          candidateSearch.trim(),
-        ),
-      );
-    } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Recherche impossible.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const createRenewal = async (member: LicenceRenewalCandidate) => {
     if (!access || !requestCampaign || busy) return;
@@ -372,11 +383,8 @@ export function AdminLicencesPage({
         requestsSeasonId,
         member.id,
       );
-      setCreateOpen(false);
-      setCandidateSearch("");
-      setCandidates(null);
       setRequestFilter("all");
-      setSearch(member.licenceNumber);
+      setDocumentRequestId(null);
       setPaymentDraft({ requestId: id, action: "record" });
       setMessage(
         "Dossier créé. Vous pouvez enregistrer le règlement et le document.",
@@ -737,9 +745,6 @@ export function AdminLicencesPage({
                 onChange={(event) => {
                   setRequestsSeasonId(event.target.value);
                   setRequestFilter("all");
-                  setCreateOpen(false);
-                  setCandidates(null);
-                  setCandidateSearch("");
                   setPaymentDraft(null);
                   setDocumentRequestId(null);
                 }}
@@ -797,7 +802,7 @@ export function AdminLicencesPage({
                 onClick={() => setRequestFilter(filter)}
               >
                 <span>{label}</span>
-                <strong>{count}</strong>
+                <strong>{count ?? "—"}</strong>
               </button>
             ))}
           </div>
@@ -1128,81 +1133,22 @@ export function AdminLicencesPage({
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
-            <span role="status">{visibleRequests.length} dossier(s)</span>
-            <button
-              type="button"
-              disabled={busy || !requestCampaign}
-              onClick={() => {
-                setCreateOpen(!createOpen);
-                setCandidates(null);
-                setCandidateSearch("");
-              }}
-            >
-              {createOpen ? "Fermer" : "Créer un dossier"}
-            </button>
+            <span role="status">
+              {visibleRows.length} licencié(s)
+              {!rosterReady && " · liste partielle"}
+            </span>
           </div>
-          {createOpen && requestCampaign && (
-            <section className="admin-licences__panel">
-              <h2>Créer un dossier de renouvellement</h2>
-              <p>
-                Pour un licencié du club sans dossier, même sans compte
-                Pilotoki.
-              </p>
-              <form
-                className="admin-licences__toolbar"
-                onSubmit={(event) => void findCandidates(event)}
-              >
-                <label>
-                  Rechercher par nom, prénom ou numéro de licence
-                  <input
-                    type="search"
-                    value={candidateSearch}
-                    minLength={2}
-                    required
-                    disabled={busy}
-                    onChange={(event) => {
-                      setCandidateSearch(event.target.value);
-                      setCandidates(null);
-                    }}
-                    placeholder="Ex. Dupont"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={busy || candidateSearch.trim().length < 2}
-                >
-                  Rechercher
-                </button>
-              </form>
-              {candidates?.length === 0 && (
-                <p>Aucun licencié sans dossier ne correspond.</p>
-              )}
-              {candidates && candidates.length > 0 && (
-                <div className="admin-licences__panel">
-                  {candidates.map((member) => (
-                    <div key={member.id} className="admin-licences__toolbar">
-                      <div>
-                        <strong>
-                          {member.lastName} {member.firstName}
-                        </strong>
-                        <small>
-                          Licence {member.licenceNumber} ·{" "}
-                          {euro(requestCampaign.renewalPriceCents)}
-                        </small>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void createRenewal(member)}
-                      >
-                        Créer le dossier
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+          {rosterResult?.error ? (
+            <p
+              className="admin-licences__alert admin-licences__alert--error"
+              role="alert"
+            >
+              La liste des licenciés sans dossier n’a pas pu être chargée.
+              Actualisez pour réessayer.
+            </p>
+          ) : !rosterReady && requestsSeasonId ? (
+            <p role="status">Chargement des licenciés sans dossier…</p>
+          ) : null}
           {(paymentRequest || documentRequest) && (
             <div className="admin-licences__quick-actions" ref={quickActionRef}>
               {paymentDraft && paymentRequest && inProgress(paymentRequest) && (
@@ -1358,277 +1304,349 @@ export function AdminLicencesPage({
                 </tr>
               </thead>
               <tbody>
-                {visibleRequests.length === 0 && (
+                {visibleRows.length === 0 && rosterReady && (
                   <tr>
-                    <td colSpan={6}>
-                      Aucun dossier de licence pour cette sélection.
-                    </td>
+                    <td colSpan={6}>Aucun licencié pour cette sélection.</td>
                   </tr>
                 )}
-                {visibleRequests.map((request) => (
-                  <Fragment key={request.id}>
-                    <tr>
-                      <th scope="row">
-                        {request.lastName} {request.firstName}
-                        <small>
-                          {request.licenceNumber
-                            ? `Licence ${request.licenceNumber}`
-                            : request.email}
-                        </small>
-                      </th>
-                      <td title={typeLabel(request)}>
-                        {request.type === "renewal" ? "Renouv." : "Première"}
-                      </td>
-                      <td>
-                        <span
-                          className="admin-licences__state"
-                          data-state={
-                            request.status === "document_rejected"
-                              ? "warning"
-                              : request.documentPath
-                                ? "success"
-                                : "warning"
-                          }
-                        >
-                          {request.status === "document_rejected"
-                            ? "Refusé"
-                            : request.documentPath
-                              ? "Reçu"
-                              : "Manquant"}
-                        </span>
-                        {request.documentOriginalName && (
-                          <small title={request.documentOriginalName}>
-                            {request.documentOriginalName}
+                {visibleRows.map((row) => {
+                  if (row.kind === "member") {
+                    const member = row.member;
+                    return (
+                      <tr
+                        key={`member-${member.id}`}
+                        className="admin-licences__without-request"
+                      >
+                        <th scope="row">
+                          {member.lastName} {member.firstName}
+                          <small>
+                            Licence {member.licenceNumber}
+                            {!member.isActive && " · Fiche inactive"}
                           </small>
-                        )}
-                      </td>
-                      <td>
-                        <span
-                          className="admin-licences__state"
-                          data-state={
-                            request.paymentStatus === "paid"
-                              ? "success"
-                              : "warning"
-                          }
-                        >
-                          {request.paymentStatus === "paid"
-                            ? request.paymentProvider === "manual"
-                              ? "Payé hors appli"
-                              : "Payé"
-                            : request.paymentStatus === "refunded"
-                              ? "Remboursé"
-                              : request.status === "cancelled"
-                                ? "Annulé"
-                                : "À régler"}
-                        </span>
-                        <small>
-                          {euro(request.amountCents)}
-                          {request.paymentStatus === "paid" &&
-                          request.manualPaymentMethod
-                            ? ` · ${manualMethods[request.manualPaymentMethod]}`
-                            : ""}
-                        </small>
-                      </td>
-                      <td>
-                        <strong>{statusLabel(request)}</strong>
-                        {request.rejectionReason && (
-                          <small className="admin-licences__warning">
-                            <FileWarning aria-hidden="true" />{" "}
-                            {request.rejectionReason}
-                          </small>
-                        )}
-                      </td>
-                      <td>
-                        <div className="admin-licences__row-actions">
-                          {request.documentPath && (
-                            <button
-                              className="secondary"
-                              disabled={busy}
-                              onClick={() => void openDocument(request)}
-                            >
-                              <Download aria-hidden="true" /> Voir
-                            </button>
-                          )}
-                          {!["approved", "licensed", "cancelled"].includes(
-                            request.status,
-                          ) && (
-                            <button
-                              type="button"
-                              className="secondary"
-                              disabled={busy}
-                              onClick={() => {
-                                setPaymentDraft(null);
-                                setDocumentRequestId(request.id);
-                              }}
-                            >
-                              {request.documentPath
-                                ? "Remplacer le document"
-                                : "Ajouter un document"}
-                            </button>
-                          )}
-                          {inProgress(request) &&
-                            request.paymentStatus !== "paid" && (
+                        </th>
+                        <td>Renouv.</td>
+                        <td>
+                          <span className="admin-licences__state admin-licences__state--neutral">
+                            Non renseigné
+                          </span>
+                        </td>
+                        <td>
+                          <span className="admin-licences__state admin-licences__state--neutral">
+                            Non renseigné
+                          </span>
+                        </td>
+                        <td>
+                          <strong
+                            className="admin-licences__state"
+                            data-state={
+                              member.registered ? "success" : "warning"
+                            }
+                          >
+                            {member.registered
+                              ? "Licence enregistrée"
+                              : "Sans démarche"}
+                          </strong>
+                          {member.registered && <small>Sans dossier</small>}
+                        </td>
+                        <td>
+                          <div className="admin-licences__row-actions">
+                            {member.isActive ? (
                               <button
                                 type="button"
                                 className="secondary"
-                                disabled={busy}
-                                onClick={() =>
-                                  setPaymentDraft({
-                                    requestId: request.id,
-                                    action: "record",
-                                  })
+                                disabled={
+                                  busy ||
+                                  !requestCampaign ||
+                                  requestCampaign.renewalPriceCents <= 0
                                 }
-                              >
-                                Règlement hors appli
-                              </button>
-                            )}
-                          {inProgress(request) &&
-                            request.paymentStatus === "paid" &&
-                            request.paymentProvider === "manual" && (
-                              <button
-                                type="button"
-                                className="secondary"
-                                disabled={busy}
-                                onClick={() =>
-                                  setPaymentDraft({
-                                    requestId: request.id,
-                                    action: "cancel",
-                                  })
+                                title={
+                                  !requestCampaign
+                                    ? "Configurez d’abord la campagne"
+                                    : requestCampaign.renewalPriceCents <= 0
+                                      ? "Configurez le tarif de renouvellement"
+                                      : undefined
                                 }
+                                onClick={() => void createRenewal(member)}
                               >
-                                Annuler la saisie
-                              </button>
-                            )}
-                          {request.status === "ready_for_review" && (
-                            <>
-                              <button
-                                className="secondary"
-                                disabled={busy}
-                                onClick={() =>
-                                  setReviewDetails({
-                                    requestId: request.id,
-                                    action: "reject",
-                                    value: "",
-                                  })
-                                }
-                              >
-                                Refuser le document
-                              </button>
-                              <button
-                                disabled={busy}
-                                onClick={() => void review(request, "approve")}
-                              >
-                                Valider le dossier
-                              </button>
-                            </>
-                          )}
-                          {request.status === "approved" &&
-                            (request.type === "renewal" ? (
-                              <button
-                                disabled={busy}
-                                onClick={() =>
-                                  void review(request, "mark_licensed")
-                                }
-                              >
-                                <BadgeCheck aria-hidden="true" />{" "}
-                                {"Confirmer le renouvellement"}
+                                Créer le dossier
                               </button>
                             ) : (
-                              <button
-                                disabled={busy}
-                                onClick={() =>
-                                  setReviewDetails({
-                                    requestId: request.id,
-                                    action: "mark_licensed",
-                                    value: "",
-                                  })
-                                }
-                              >
-                                <BadgeCheck aria-hidden="true" />{" "}
-                                {"Enregistrer la licence"}
-                              </button>
-                            ))}
-                        </div>
-                      </td>
-                    </tr>
-                    {reviewDetails?.requestId === request.id && (
+                              <small>Fiche inactive</small>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  }
+                  const request = row.request;
+                  return (
+                    <Fragment key={`request-${request.id}`}>
                       <tr>
-                        <td colSpan={6}>
-                          {reviewDetails?.requestId === request.id && (
-                            <form
-                              className="admin-licences__panel"
-                              onSubmit={(event) =>
-                                void submitReviewDetails(event, request)
-                              }
-                            >
-                              <RequiredFieldsNotice />
-                              {reviewDetails.action === "reject" ? (
-                                <label>
-                                  <span>
-                                    Motif du refus <RequiredFieldMark />
-                                  </span>
-                                  <textarea
-                                    rows={3}
-                                    value={reviewDetails.value}
-                                    onChange={(event) =>
-                                      setReviewDetails((current) =>
-                                        current
-                                          ? {
-                                              ...current,
-                                              value: event.target.value,
-                                            }
-                                          : current,
-                                      )
-                                    }
-                                    required
-                                    autoFocus
-                                  />
-                                </label>
-                              ) : (
-                                <label>
-                                  <span>
-                                    Numéro de licence FFPB <RequiredFieldMark />
-                                  </span>
-                                  <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    autoComplete="off"
-                                    value={reviewDetails.value}
-                                    onChange={(event) =>
-                                      setReviewDetails((current) =>
-                                        current
-                                          ? {
-                                              ...current,
-                                              value: event.target.value,
-                                            }
-                                          : current,
-                                      )
-                                    }
-                                    required
-                                    autoFocus
-                                  />
-                                </label>
-                              )}
-                              <footer>
-                                <button type="submit" disabled={busy}>
-                                  Confirmer
-                                </button>
+                        <th scope="row">
+                          {request.lastName} {request.firstName}
+                          <small>
+                            {request.licenceNumber
+                              ? `Licence ${request.licenceNumber}`
+                              : request.email}
+                          </small>
+                        </th>
+                        <td title={typeLabel(request)}>
+                          {request.type === "renewal" ? "Renouv." : "Première"}
+                        </td>
+                        <td>
+                          <span
+                            className="admin-licences__state"
+                            data-state={
+                              request.status === "document_rejected"
+                                ? "warning"
+                                : request.documentPath
+                                  ? "success"
+                                  : "warning"
+                            }
+                          >
+                            {request.status === "document_rejected"
+                              ? "Refusé"
+                              : request.documentPath
+                                ? "Reçu"
+                                : "Manquant"}
+                          </span>
+                          {request.documentOriginalName && (
+                            <small title={request.documentOriginalName}>
+                              {request.documentOriginalName}
+                            </small>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className="admin-licences__state"
+                            data-state={
+                              request.paymentStatus === "paid"
+                                ? "success"
+                                : "warning"
+                            }
+                          >
+                            {request.paymentStatus === "paid"
+                              ? request.paymentProvider === "manual"
+                                ? "Payé hors appli"
+                                : "Payé"
+                              : request.paymentStatus === "refunded"
+                                ? "Remboursé"
+                                : request.status === "cancelled"
+                                  ? "Annulé"
+                                  : "À régler"}
+                          </span>
+                          <small>
+                            {euro(request.amountCents)}
+                            {request.paymentStatus === "paid" &&
+                            request.manualPaymentMethod
+                              ? ` · ${manualMethods[request.manualPaymentMethod]}`
+                              : ""}
+                          </small>
+                        </td>
+                        <td>
+                          <strong>{statusLabel(request)}</strong>
+                          {request.rejectionReason && (
+                            <small className="admin-licences__warning">
+                              <FileWarning aria-hidden="true" />{" "}
+                              {request.rejectionReason}
+                            </small>
+                          )}
+                        </td>
+                        <td>
+                          <div className="admin-licences__row-actions">
+                            {request.documentPath && (
+                              <button
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() => void openDocument(request)}
+                              >
+                                <Download aria-hidden="true" /> Voir
+                              </button>
+                            )}
+                            {!["approved", "licensed", "cancelled"].includes(
+                              request.status,
+                            ) && (
+                              <button
+                                type="button"
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() => {
+                                  setPaymentDraft(null);
+                                  setDocumentRequestId(request.id);
+                                }}
+                              >
+                                {request.documentPath
+                                  ? "Remplacer le document"
+                                  : "Ajouter un document"}
+                              </button>
+                            )}
+                            {inProgress(request) &&
+                              request.paymentStatus !== "paid" && (
                                 <button
                                   type="button"
                                   className="secondary"
                                   disabled={busy}
-                                  onClick={() => setReviewDetails(null)}
+                                  onClick={() =>
+                                    setPaymentDraft({
+                                      requestId: request.id,
+                                      action: "record",
+                                    })
+                                  }
                                 >
-                                  Annuler
+                                  Règlement hors appli
                                 </button>
-                              </footer>
-                            </form>
-                          )}
+                              )}
+                            {inProgress(request) &&
+                              request.paymentStatus === "paid" &&
+                              request.paymentProvider === "manual" && (
+                                <button
+                                  type="button"
+                                  className="secondary"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    setPaymentDraft({
+                                      requestId: request.id,
+                                      action: "cancel",
+                                    })
+                                  }
+                                >
+                                  Annuler la saisie
+                                </button>
+                              )}
+                            {request.status === "ready_for_review" && (
+                              <>
+                                <button
+                                  className="secondary"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    setReviewDetails({
+                                      requestId: request.id,
+                                      action: "reject",
+                                      value: "",
+                                    })
+                                  }
+                                >
+                                  Refuser le document
+                                </button>
+                                <button
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void review(request, "approve")
+                                  }
+                                >
+                                  Valider le dossier
+                                </button>
+                              </>
+                            )}
+                            {request.status === "approved" &&
+                              (request.type === "renewal" ? (
+                                <button
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void review(request, "mark_licensed")
+                                  }
+                                >
+                                  <BadgeCheck aria-hidden="true" />{" "}
+                                  {"Confirmer le renouvellement"}
+                                </button>
+                              ) : (
+                                <button
+                                  disabled={busy}
+                                  onClick={() =>
+                                    setReviewDetails({
+                                      requestId: request.id,
+                                      action: "mark_licensed",
+                                      value: "",
+                                    })
+                                  }
+                                >
+                                  <BadgeCheck aria-hidden="true" />{" "}
+                                  {"Enregistrer la licence"}
+                                </button>
+                              ))}
+                          </div>
                         </td>
                       </tr>
-                    )}
-                  </Fragment>
-                ))}
+                      {reviewDetails?.requestId === request.id && (
+                        <tr>
+                          <td colSpan={6}>
+                            {reviewDetails?.requestId === request.id && (
+                              <form
+                                className="admin-licences__panel"
+                                onSubmit={(event) =>
+                                  void submitReviewDetails(event, request)
+                                }
+                              >
+                                <RequiredFieldsNotice />
+                                {reviewDetails.action === "reject" ? (
+                                  <label>
+                                    <span>
+                                      Motif du refus <RequiredFieldMark />
+                                    </span>
+                                    <textarea
+                                      rows={3}
+                                      value={reviewDetails.value}
+                                      onChange={(event) =>
+                                        setReviewDetails((current) =>
+                                          current
+                                            ? {
+                                                ...current,
+                                                value: event.target.value,
+                                              }
+                                            : current,
+                                        )
+                                      }
+                                      required
+                                      autoFocus
+                                    />
+                                  </label>
+                                ) : (
+                                  <label>
+                                    <span>
+                                      Numéro de licence FFPB{" "}
+                                      <RequiredFieldMark />
+                                    </span>
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      autoComplete="off"
+                                      value={reviewDetails.value}
+                                      onChange={(event) =>
+                                        setReviewDetails((current) =>
+                                          current
+                                            ? {
+                                                ...current,
+                                                value: event.target.value,
+                                              }
+                                            : current,
+                                        )
+                                      }
+                                      required
+                                      autoFocus
+                                    />
+                                  </label>
+                                )}
+                                <footer>
+                                  <button type="submit" disabled={busy}>
+                                    Confirmer
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="secondary"
+                                    disabled={busy}
+                                    onClick={() => setReviewDetails(null)}
+                                  >
+                                    Annuler
+                                  </button>
+                                </footer>
+                              </form>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

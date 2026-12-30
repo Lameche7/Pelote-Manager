@@ -263,3 +263,45 @@ do $$ begin
  if (select count(*) from public.payments where provider='stripe' and status='paid')<>1 then raise exception 'real payment modified'; end if;
  if has_function_privilege('anon','public.admin_set_licence_manual_payment(uuid,uuid,text,text,date,text)','execute') then raise exception 'anon execute granted'; end if;
 end $$;
+
+-- Read-only administrative roster adds members without fabricating requests.
+grant usage on schema licence_read_private to authenticated;
+\ir ../../supabase/migrations/20261230162851_licence_complete_admin_roster.sql
+insert into public.club_seasons values ('00000000-0000-0000-0000-000000000015','00000000-0000-0000-0000-000000000010','Previous','2025-09-01','2026-08-31',false);
+insert into public.club_members(id,club_id,licence_number,last_name,first_name,birth_date,gender,licence_number_normalized,last_name_normalized,first_name_normalized,is_active) values
+ ('00000000-0000-0000-0000-000000000016','00000000-0000-0000-0000-000000000010','A16','Aucun','Dossier','1990-01-01','male','a16','aucun','dossier',true),
+ ('00000000-0000-0000-0000-000000000017','00000000-0000-0000-0000-000000000010','A17','Licence','Active','1990-01-01','male','a17','licence','active',false),
+ ('00000000-0000-0000-0000-000000000018','00000000-0000-0000-0000-000000000010','A18','Ancien','Licencie','1990-01-01','male','a18','ancien','licencie',false),
+ ('00000000-0000-0000-0000-000000000019','00000000-0000-0000-0000-000000000010','A19','Archive','Hors saison','1990-01-01','male','a19','archive','hors saison',false);
+insert into public.club_member_seasons(club_member_id,club_id,club_season_id,category,is_licensed) values
+ ('00000000-0000-0000-0000-000000000017','00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011','senior',true),
+ ('00000000-0000-0000-0000-000000000018','00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000015','senior',true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+set role authenticated;
+do $$
+declare a uuid:='00000000-0000-0000-0000-000000000010'; sa uuid:='00000000-0000-0000-0000-000000000011'; b uuid:='00000000-0000-0000-0000-000000000020'; sb uuid:='00000000-0000-0000-0000-000000000021'; rows jsonb; member_id uuid:='00000000-0000-0000-0000-000000000016';
+begin
+ rows:=public.admin_list_members_without_licence_request(a,sa);
+ if jsonb_array_length(rows)<>3 then raise exception 'expected three missing dossiers: %',rows; end if;
+ if not rows @> '[{"licenceNumber":"A16","registered":false,"isActive":true},{"licenceNumber":"A17","registered":true,"isActive":false},{"licenceNumber":"A18","registered":false,"isActive":false}]'::jsonb then raise exception 'wrong roster content'; end if;
+ if jsonb_array_length(public.admin_list_members_without_licence_request(a,'00000000-0000-0000-0000-000000000015'))<>4 then raise exception 'wrong historical season or active members'; end if;
+ if rows::text ~ 'A12|A14|A19|B22|email|profileId|document' then raise exception 'duplicate or extra fields exposed'; end if;
+ begin perform public.admin_list_members_without_licence_request(b,sb); raise exception 'foreign club read'; exception when insufficient_privilege then null; end;
+ begin perform public.admin_list_members_without_licence_request(a,sb); raise exception 'foreign season read'; exception when no_data_found then null; end;
+ perform public.admin_create_licence_renewal(a,sa,member_id);
+ rows:=public.admin_list_members_without_licence_request(a,sa);
+ if jsonb_array_length(rows)<>2 or rows::text like '%A16%' then raise exception 'created member still in missing roster'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000009',false);
+do $$ begin
+ if jsonb_array_length(public.admin_list_members_without_licence_request('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011'))<>2 then raise exception 'superadmin lease denied'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+do $$ begin
+ begin perform public.admin_list_members_without_licence_request('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000011'); raise exception 'reader gained privileged roster'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$ begin
+ if has_function_privilege('anon','public.admin_list_members_without_licence_request(uuid,uuid)','execute') then raise exception 'anonymous roster exposed'; end if;
+ if (select count(*) from public.licence_requests)<>3 then raise exception 'roster read changed dossiers'; end if;
+end $$;
