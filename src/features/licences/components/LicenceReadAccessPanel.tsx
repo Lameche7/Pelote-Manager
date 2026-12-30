@@ -66,8 +66,8 @@ export function LicenceReadAccessPanel({ clubId }: { clubId: string }) {
     <section className="admin-licences__panel">
       <h2>Accès en lecture seule</h2>
       <p>
-        Les personnes habilitées verront uniquement les listes des licences
-        payées dans leur espace personnel. Aucun droit administratif ni accès
+        Les personnes habilitées verront uniquement le tableau de suivi des
+        licences dans leur espace personnel. Aucun droit administratif ni accès
         aux documents ne sera attribué.
       </p>
       {readers.isPending || readers.isFetching ? (
