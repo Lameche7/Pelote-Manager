@@ -233,6 +233,20 @@ export function AdminLicencesPage({
   const seasonRequests = requests.filter(
     (request) => request.seasonId === requestsSeasonId,
   );
+  const paymentRequest = seasonRequests.find(
+    (request) => request.id === paymentDraft?.requestId,
+  );
+  const documentRequest = seasonRequests.find(
+    (request) => request.id === documentRequestId,
+  );
+  const quickActionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!loading && (paymentDraft || documentRequestId))
+      quickActionRef.current?.scrollIntoView({
+        block: "start",
+        behavior: "smooth",
+      });
+  }, [loading, paymentDraft, documentRequestId]);
   const activeRequests = seasonRequests.filter(
     (request) => request.status !== "cancelled",
   );
@@ -727,6 +741,7 @@ export function AdminLicencesPage({
                   setCandidates(null);
                   setCandidateSearch("");
                   setPaymentDraft(null);
+                  setDocumentRequestId(null);
                 }}
               >
                 {settings.seasons.map((season) => (
@@ -1188,6 +1203,137 @@ export function AdminLicencesPage({
               )}
             </section>
           )}
+          {(paymentRequest || documentRequest) && (
+            <div className="admin-licences__quick-actions" ref={quickActionRef}>
+              {paymentDraft && paymentRequest && inProgress(paymentRequest) && (
+                <form
+                  key={paymentRequest.id + paymentDraft.action}
+                  className="admin-licences__panel admin-licences__quick-action"
+                  onSubmit={(event) =>
+                    void saveManualPayment(event, paymentRequest)
+                  }
+                >
+                  <h3>
+                    {paymentDraft.action === "record"
+                      ? "Enregistrer un règlement hors application"
+                      : "Annuler la saisie du règlement"}
+                  </h3>
+                  <p>
+                    <strong>
+                      {paymentRequest.lastName} {paymentRequest.firstName}
+                    </strong>
+                  </p>
+                  {paymentDraft.action === "record" ? (
+                    <>
+                      <p>
+                        Montant intégral reçu :{" "}
+                        <strong>{euro(paymentRequest.amountCents)}</strong>.
+                        Aucun débit ne sera déclenché.
+                      </p>
+                      <div className="admin-licences__form-grid">
+                        <label>
+                          Mode de règlement
+                          <select name="method" required defaultValue="">
+                            <option value="" disabled>
+                              Choisir
+                            </option>
+                            {Object.entries(manualMethods).map(
+                              ([key, label]) => (
+                                <option key={key} value={key}>
+                                  {label}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                        <label>
+                          Date de règlement
+                          <input
+                            type="date"
+                            name="paidOn"
+                            defaultValue={localToday()}
+                            max={localToday()}
+                            required
+                          />
+                        </label>
+                      </div>
+                      <label className="admin-licences__switch">
+                        <input type="checkbox" required />
+                        Je confirme avoir reçu l'intégralité du règlement.
+                      </label>
+                    </>
+                  ) : (
+                    <p>
+                      Cette action corrige le suivi administratif uniquement,
+                      sans remboursement.
+                    </p>
+                  )}
+                  <label>
+                    {paymentDraft.action === "record"
+                      ? "Note (facultative)"
+                      : "Motif de l’annulation"}
+                    <textarea
+                      name="note"
+                      rows={2}
+                      maxLength={500}
+                      required={paymentDraft.action === "cancel"}
+                    />
+                  </label>
+                  <footer>
+                    <button type="submit" disabled={busy}>
+                      {paymentDraft.action === "record"
+                        ? "Confirmer le règlement"
+                        : "Confirmer l’annulation"}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => setPaymentDraft(null)}
+                    >
+                      Fermer
+                    </button>
+                  </footer>
+                </form>
+              )}
+              {documentRequest && inProgress(documentRequest) && (
+                <form
+                  key={documentRequest.id}
+                  className="admin-licences__panel admin-licences__quick-action"
+                  onSubmit={(event) =>
+                    void uploadDocument(event, documentRequest)
+                  }
+                >
+                  <h3>
+                    Document · {documentRequest.lastName}{" "}
+                    {documentRequest.firstName}
+                  </h3>
+                  <label>
+                    Choisir un justificatif (PDF ou image)
+                    <input
+                      name="document"
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png,image/webp"
+                      required
+                    />
+                  </label>
+                  <footer>
+                    <button type="submit" disabled={busy}>
+                      Enregistrer le document
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => setDocumentRequestId(null)}
+                    >
+                      Annuler
+                    </button>
+                  </footer>
+                </form>
+              )}
+            </div>
+          )}
           <div className="admin-licences__table-scroll">
             <table className="admin-licences__table">
               <thead>
@@ -1310,7 +1456,10 @@ export function AdminLicencesPage({
                               type="button"
                               className="secondary"
                               disabled={busy}
-                              onClick={() => setDocumentRequestId(request.id)}
+                              onClick={() => {
+                                setPaymentDraft(null);
+                                setDocumentRequestId(request.id);
+                              }}
                             >
                               {request.documentPath
                                 ? "Remplacer le document"
@@ -1402,133 +1551,9 @@ export function AdminLicencesPage({
                         </div>
                       </td>
                     </tr>
-                    {(documentRequestId === request.id ||
-                      reviewDetails?.requestId === request.id ||
-                      paymentDraft?.requestId === request.id) && (
+                    {reviewDetails?.requestId === request.id && (
                       <tr>
                         <td colSpan={6}>
-                          {paymentDraft?.requestId === request.id && (
-                            <form
-                              className="admin-licences__panel"
-                              onSubmit={(event) =>
-                                void saveManualPayment(event, request)
-                              }
-                            >
-                              <h3>
-                                {paymentDraft.action === "record"
-                                  ? "Enregistrer un règlement hors application"
-                                  : "Annuler la saisie du règlement"}
-                              </h3>
-                              {paymentDraft.action === "record" ? (
-                                <>
-                                  <p>
-                                    Montant intégral reçu :{" "}
-                                    <strong>{euro(request.amountCents)}</strong>
-                                    . Aucun débit ne sera déclenché.
-                                  </p>
-                                  <div className="admin-licences__form-grid">
-                                    <label>
-                                      Mode de règlement
-                                      <select
-                                        name="method"
-                                        required
-                                        defaultValue=""
-                                      >
-                                        <option value="" disabled>
-                                          Choisir
-                                        </option>
-                                        {Object.entries(manualMethods).map(
-                                          ([key, label]) => (
-                                            <option key={key} value={key}>
-                                              {label}
-                                            </option>
-                                          ),
-                                        )}
-                                      </select>
-                                    </label>
-                                    <label>
-                                      Date de règlement
-                                      <input
-                                        type="date"
-                                        name="paidOn"
-                                        defaultValue={localToday()}
-                                        max={localToday()}
-                                        required
-                                      />
-                                    </label>
-                                  </div>
-                                  <label className="admin-licences__switch">
-                                    <input type="checkbox" required />
-                                    Je confirme avoir reçu l'intégralité du
-                                    règlement.
-                                  </label>
-                                </>
-                              ) : (
-                                <p>
-                                  Cette action corrige le suivi administratif
-                                  uniquement, sans remboursement.
-                                </p>
-                              )}
-                              <label>
-                                {paymentDraft.action === "record"
-                                  ? "Note (facultative)"
-                                  : "Motif de l’annulation"}
-                                <textarea
-                                  name="note"
-                                  rows={2}
-                                  maxLength={500}
-                                  required={paymentDraft.action === "cancel"}
-                                />
-                              </label>
-                              <footer>
-                                <button type="submit" disabled={busy}>
-                                  {paymentDraft.action === "record"
-                                    ? "Confirmer le règlement"
-                                    : "Confirmer l’annulation"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="secondary"
-                                  disabled={busy}
-                                  onClick={() => setPaymentDraft(null)}
-                                >
-                                  Fermer
-                                </button>
-                              </footer>
-                            </form>
-                          )}
-                          {documentRequestId === request.id && (
-                            <form
-                              className="admin-licences__panel"
-                              onSubmit={(event) =>
-                                void uploadDocument(event, request)
-                              }
-                            >
-                              <label>
-                                Document du licencié
-                                <input
-                                  name="document"
-                                  type="file"
-                                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                                  required
-                                />
-                              </label>
-                              <footer>
-                                <button type="submit" disabled={busy}>
-                                  Enregistrer le document
-                                </button>
-                                <button
-                                  type="button"
-                                  className="secondary"
-                                  disabled={busy}
-                                  onClick={() => setDocumentRequestId(null)}
-                                >
-                                  Annuler
-                                </button>
-                              </footer>
-                            </form>
-                          )}
-
                           {reviewDetails?.requestId === request.id && (
                             <form
                               className="admin-licences__panel"
