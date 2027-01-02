@@ -46,7 +46,7 @@ test("administrative panels require current server permission and club scope", (
   );
   assert.match(
     actions,
-    /const clearPermission = \(\) => \{[\s\S]*?setContacts\(null\)/,
+    /const clearPermission = \(\) => \{[\s\S]*?setContactsOpen\(false\)/,
   );
   assert.match(
     access,
