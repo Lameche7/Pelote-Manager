@@ -31,6 +31,7 @@ export type AdminTournamentRescheduleRequest = {
   status:
     "pending" | "approved" | "rejected" | "cancelled" | "stale" | "applied";
   original: {
+    resourceId: string;
     playDate: string;
     startsAt: string;
     endsAt: string;
@@ -38,6 +39,7 @@ export type AdminTournamentRescheduleRequest = {
     opponentLabel: string;
   };
   target: {
+    resourceId: string;
     playDate: string;
     startsAt: string;
     endsAt: string;
@@ -106,6 +108,7 @@ const mapRequest = (row: Row): AdminTournamentRescheduleRequest => {
     proposalKind,
     status: status(row.status),
     original: {
+      resourceId: String(match.resource_id ?? ""),
       playDate: String(match.play_date ?? ""),
       startsAt: time(match.starts_at),
       endsAt: time(match.ends_at),
@@ -113,6 +116,7 @@ const mapRequest = (row: Row): AdminTournamentRescheduleRequest => {
       opponentLabel: String(match.opponent_label ?? "Équipe"),
     },
     target: {
+      resourceId: String(proposal.resource_id ?? ""),
       playDate: String(proposal.play_date ?? ""),
       startsAt: time(proposal.starts_at),
       endsAt: time(proposal.ends_at),

@@ -43,6 +43,7 @@ import { resolveCalendarCompetition } from "../services/calendarCompetitionServi
 import { refereeingService } from "@/features/refereeing/services/refereeingService";
 import { adminTournamentUnprogrammedService } from "@/features/admin/tournaments/services/adminTournamentUnprogrammedService";
 import { loadAdminCalendarMatchContacts, type MatchContact } from "@/features/reservations/services/adminCalendarMatchContactsService";
+import { matchContactPhones, matchContactSmsHref } from "@/features/reservations/domain/matchContactPhones";
 import { adminCalendarChampionshipService, type ChampionshipCalendarCandidate } from "@/features/reservations/services/adminCalendarChampionshipService";
 import { tournamentAdminService } from "@/features/admin/tournaments/services/tournamentAdminService";
 import { adminAccessService, type ClubAccess } from "@/features/admin/access/adminAccessService";
@@ -627,7 +628,7 @@ export function ReservationsPage() {
     }
   };
   const copyMatchPhones = async () => {
-    const phones = [...new Set((matchContacts ?? []).map((contact) => contact.phone?.trim()).filter((phone): phone is string => Boolean(phone)))];
+    const phones = matchContactPhones(matchContacts ?? []);
     if (!phones.length) return;
     try {
       await navigator.clipboard.writeText(phones.join(", "));
@@ -1358,11 +1359,11 @@ export function ReservationsPage() {
                     {contact.name} : {contact.phone ? <a href={`tel:${contact.phone.replace(/[^+0-9]/g, "")}`}>{contact.phone}</a> : "Numéro non renseigné"}
                   </p>
                 ))}
-                {matchContacts.some((contact) => contact.phone) && (
+                {matchContactPhones(matchContacts).length > 0 && (
                   <>
                     <a
                       className="reservation-slot-actions__button"
-                      href={`sms:${[...new Set(matchContacts.map((c) => c.phone?.replace(/[^+0-9]/g, "")).filter((phone): phone is string => Boolean(phone)))].join(",")}`}
+                      href={matchContactSmsHref(matchContacts)}
                     >
                       Préparer un SMS collectif
                     </a>
@@ -1370,7 +1371,7 @@ export function ReservationsPage() {
                     <button className="reservation-slot-actions__button" type="button" onClick={() => void copyMatchPhones()}>
                       {copiedContacts ? "Numéros copiés" : "Copier tous les numéros"}
                     </button>
-                    <textarea readOnly aria-label="Numéros à copier" value={[...new Set(matchContacts.map((c) => c.phone?.trim()).filter((phone): phone is string => Boolean(phone)))].join(", ")} rows={2} />
+                    <textarea readOnly aria-label="Numéros à copier" value={matchContactPhones(matchContacts).join(", ")} rows={2} />
                   </>
                 )}
               </section>
@@ -1516,3 +1517,4 @@ export function ReservationsPage() {
     </section>
   );
 }
+
