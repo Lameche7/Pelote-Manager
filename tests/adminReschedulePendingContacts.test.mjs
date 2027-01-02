@@ -26,18 +26,20 @@ test("copy and SMS recipients use the same unique valid numbers", () => {
 });
 
 test("reports reuse calendar contacts, include swap opponents and refresh pending decisions before retrieving numbers", async () => {
-  const [service, reportPage, contacts, reservations] = await Promise.all([
-    read(
-      "src/features/admin/tournaments/services/adminTournamentRescheduleContactsService.ts",
-    ),
-    read(
-      "src/features/admin/tournaments/pages/AdminTournamentReschedulePage.tsx",
-    ),
-    read(
-      "src/features/admin/tournaments/components/AdminTournamentRescheduleContacts.tsx",
-    ),
-    read("src/features/reservations/pages/ReservationsPage.tsx"),
-  ]);
+  const [service, reportPage, contacts, reservations, calendarContacts] =
+    await Promise.all([
+      read(
+        "src/features/admin/tournaments/services/adminTournamentRescheduleContactsService.ts",
+      ),
+      read(
+        "src/features/admin/tournaments/pages/AdminTournamentReschedulePage.tsx",
+      ),
+      read(
+        "src/features/admin/tournaments/components/AdminTournamentRescheduleContacts.tsx",
+      ),
+      read("src/features/reservations/pages/ReservationsPage.tsx"),
+      read("src/features/reservations/components/MatchContactsDialog.tsx"),
+    ]);
   assert.match(
     service,
     /adminTournamentRescheduleService\.list\(\s*tournamentId,\s*clubId/,
@@ -59,5 +61,6 @@ test("reports reuse calendar contacts, include swap opponents and refresh pendin
   assert.match(contacts, /approval\.pushActiveCount === 0/);
   assert.match(contacts, /navigator\.clipboard\.writeText/);
   assert.match(contacts, /matchContactSmsHref\(contacts\)/);
-  assert.match(reservations, /matchContactSmsHref\(matchContacts\)/);
+  assert.match(reservations, /<MatchContactsDialog/);
+  assert.match(calendarContacts, /matchContactSmsHref\(matchContacts\)/);
 });

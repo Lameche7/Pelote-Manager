@@ -42,8 +42,7 @@ import { resolveCalendarPlayerActions } from "../services/calendarPlayerActionsS
 import { resolveCalendarCompetition } from "../services/calendarCompetitionService";
 import { refereeingService } from "@/features/refereeing/services/refereeingService";
 import { adminTournamentUnprogrammedService } from "@/features/admin/tournaments/services/adminTournamentUnprogrammedService";
-import { loadAdminCalendarMatchContacts, type MatchContact } from "@/features/reservations/services/adminCalendarMatchContactsService";
-import { matchContactPhones, matchContactSmsHref } from "@/features/reservations/domain/matchContactPhones";
+import { MatchContactsDialog } from "@/features/reservations/components/MatchContactsDialog";
 import { adminCalendarChampionshipService, type ChampionshipCalendarCandidate } from "@/features/reservations/services/adminCalendarChampionshipService";
 import { tournamentAdminService } from "@/features/admin/tournaments/services/tournamentAdminService";
 import { adminAccessService, type ClubAccess } from "@/features/admin/access/adminAccessService";
@@ -604,40 +603,7 @@ export function ReservationsPage() {
       setCompetitionError(cause instanceof Error ? cause.message : "Impossible d’ouvrir la compétition.");
     } finally { setCompetitionBusy(false); }
   };
-  const [matchContacts, setMatchContacts] = useState<MatchContact[] | null>(null);
-  const [contactBusy, setContactBusy] = useState(false);
-  const [contactError, setContactError] = useState("");
-  const [copiedContacts, setCopiedContacts] = useState(false);
-  useEffect(() => {
-    setMatchContacts(null);
-    setContactError("");
-    setCopiedContacts(false);
-  }, [inspectedSlot]);
-  const openMatchContacts = async () => {
-    if (!inspectedSlot || !canAdminReservations || inspectedSlot.status !== "occupied") return;
-    setContactBusy(true);
-    setMatchContacts(null);
-    setContactError("");
-    setCopiedContacts(false);
-    try {
-      setMatchContacts(await loadAdminCalendarMatchContacts(inspectedSlot));
-    } catch (cause) {
-      setContactError(cause instanceof Error ? cause.message : "Coordonnées indisponibles.");
-    } finally {
-      setContactBusy(false);
-    }
-  };
-  const copyMatchPhones = async () => {
-    const phones = matchContactPhones(matchContacts ?? []);
-    if (!phones.length) return;
-    try {
-      await navigator.clipboard.writeText(phones.join(", "));
-      setCopiedContacts(true);
-      setContactError("");
-    } catch {
-      setContactError("Copie automatique indisponible : sélectionne les numéros ci-dessous.");
-    }
-  };
+  const [contactsOpen, setContactsOpen] = useState(false);
   const [adminScore, setAdminScore] = useState<{
     kind: "tournament" | "championship";
     id: string;
@@ -889,6 +855,9 @@ export function ReservationsPage() {
     ? (adminAccess?.permissions ?? [])
     : [];
   const canAdminReservations = adminPermissions.includes(ADMIN_PERMISSIONS.reservations);
+  useEffect(() => {
+    setContactsOpen(false);
+  }, [inspectedSlot, canAdminReservations, isAuthenticated]);
   const canAdminTournaments = adminPermissions.includes(ADMIN_PERMISSIONS.tournaments);
   const canAdminChampionships = adminPermissions.includes(ADMIN_PERMISSIONS.championships);
   const [delegatedLiveClubId, setDelegatedLiveClubId] = useState<string | null>(null);
@@ -1326,8 +1295,8 @@ export function ReservationsPage() {
                     <>
                       <Link className="reservation-slot-actions__button" to={`${ROUTES.adminSlotExchange}?resource=${encodeURIComponent(inspectedSlot.resourceId)}&startsAt=${encodeURIComponent(inspectedSlot.startsAt)}&endsAt=${encodeURIComponent(inspectedSlot.endsAt)}`}>Échanger des créneaux</Link>
                       {(inspectedSlot.occupationType === "match" || inspectedSlot.occupationType === "championship_match") && (
-                        <button className="reservation-slot-actions__button" type="button" disabled={contactBusy} onClick={() => void openMatchContacts()}>
-                          {contactBusy ? "Chargement…" : "Contacter"}
+                        <button className="reservation-slot-actions__button" type="button" aria-haspopup="dialog" onClick={() => setContactsOpen(true)}>
+                          Contacter
                         </button>
                       )}
 
@@ -1349,32 +1318,12 @@ export function ReservationsPage() {
                 </div>
               </div>
             )}
-            {contactError && <p role="alert">{contactError}</p>}
-            {matchContacts && inspectedSlot.status === "occupied" && (
-              <section className="reservation-slot-actions">
-                <h3>Contacter les joueurs</h3>
-                {matchContacts.length === 0 && <p>Aucun joueur identifié.</p>}
-                {matchContacts.map((contact, index) => (
-                  <p key={`${contact.team}-${contact.name}-${index}`}>
-                    {contact.name} : {contact.phone ? <a href={`tel:${contact.phone.replace(/[^+0-9]/g, "")}`}>{contact.phone}</a> : "Numéro non renseigné"}
-                  </p>
-                ))}
-                {matchContactPhones(matchContacts).length > 0 && (
-                  <>
-                    <a
-                      className="reservation-slot-actions__button"
-                      href={matchContactSmsHref(matchContacts)}
-                    >
-                      Préparer un SMS collectif
-                    </a>
-                    <p>Vérifie que tous les destinataires sont présents dans Google Messages avant l’envoi. Selon Android, le lien peut ne reprendre que le premier numéro.</p>
-                    <button className="reservation-slot-actions__button" type="button" onClick={() => void copyMatchPhones()}>
-                      {copiedContacts ? "Numéros copiés" : "Copier tous les numéros"}
-                    </button>
-                    <textarea readOnly aria-label="Numéros à copier" value={matchContactPhones(matchContacts).join(", ")} rows={2} />
-                  </>
-                )}
-              </section>
+            {contactsOpen && isAuthenticated && canAdminReservations && inspectedSlot.status === "occupied" && (inspectedSlot.occupationType === "match" || inspectedSlot.occupationType === "championship_match") && (
+              <MatchContactsDialog
+                key={`${inspectedSlot.resourceId}-${inspectedSlot.startsAt}-${inspectedSlot.endsAt}`}
+                slot={inspectedSlot}
+                onClose={() => setContactsOpen(false)}
+              />
             )}
             {(inspectedSlot.status === "locked" || (inspectedSlot.status === "available" && inspectedSlot.reservationAccess === "championship")) && canAdminReservations && (
               <div className="reservation-slot-actions reservation-slot-actions--admin">
@@ -1517,4 +1466,5 @@ export function ReservationsPage() {
     </section>
   );
 }
+
 

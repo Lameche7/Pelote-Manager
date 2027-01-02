@@ -5,10 +5,7 @@ import { AdminTournamentReschedulePage } from "@/features/admin/tournaments/page
 import { supabase } from "@/infrastructure/supabase/client";
 import { platformSupabase } from "@/infrastructure/platform/platformClient";
 import { platformAdminLeaseService } from "@/features/platform/services/platformAdminLeaseService";
-import {
-  loadAdminCalendarMatchContacts,
-  type MatchContact,
-} from "../services/adminCalendarMatchContactsService";
+import { MatchContactsDialog } from "./MatchContactsDialog";
 import { adminTournamentUnprogrammedService } from "@/features/admin/tournaments/services/adminTournamentUnprogrammedService";
 import { ROUTES } from "@/shared/config";
 import { useAuth } from "@/shared/hooks/useAuth";
@@ -36,7 +33,7 @@ export function PlanningMatchActions({
     useState<Awaited<ReturnType<typeof resolveCalendarPlayerActions>>>(null);
   const [competition, setCompetition] =
     useState<Awaited<ReturnType<typeof resolveCalendarCompetition>>>(null);
-  const [contacts, setContacts] = useState<MatchContact[] | null>(null);
+  const [contactsOpen, setContactsOpen] = useState(false);
   const [candidates, setCandidates] = useState<RefereeCandidate[] | null>(null);
   const [selectedReferee, setSelectedReferee] = useState("");
   const [adminClub, setAdminClub] = useState<string | null>(null);
@@ -52,7 +49,7 @@ export function PlanningMatchActions({
     setPlatformAdmin(false);
     setCandidates(null);
     setSelectedReferee("");
-    setContacts(null);
+    setContactsOpen(false);
     if (isAuthenticated && clubId) {
       const checkPermission = async () => {
         try {
@@ -73,7 +70,7 @@ export function PlanningMatchActions({
       const clearPermission = () => {
         setAdminClub(null);
         setAdminPanel(null);
-        setContacts(null);
+        setContactsOpen(false);
         setCandidates(null);
         setSelectedReferee("");
       };
@@ -98,6 +95,9 @@ export function PlanningMatchActions({
       active = false;
     };
   }, [clubId, isAuthenticated, leaseVersion]);
+  useEffect(() => {
+    setContactsOpen(false);
+  }, [slot]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -193,20 +193,6 @@ export function PlanningMatchActions({
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Délégation indisponible.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-  const openContacts = async () => {
-    if (!isAuthenticated || !clubId || adminClub !== clubId || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      setContacts(await loadAdminCalendarMatchContacts(slot, clubId));
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Contacts indisponibles.",
       );
     } finally {
       setBusy(false);
@@ -388,23 +374,19 @@ export function PlanningMatchActions({
             className="reservation-slot-actions__button"
             type="button"
             disabled={busy}
-            onClick={() => void openContacts()}
+            aria-haspopup="dialog"
+            onClick={() => setContactsOpen(true)}
           >
             Contacter les joueurs
           </button>
-          {contacts?.map((contact, index) => (
-            <p key={`${contact.team}-${index}`}>
-              {contact.name} :{" "}
-              {contact.phone ? (
-                <a href={`tel:${contact.phone.replace(/[^+0-9]/g, "")}`}>
-                  {contact.phone}
-                </a>
-              ) : (
-                "Numéro non renseigné"
-              )}
-            </p>
-          ))}
-          {contacts?.length === 0 && <p>Aucun joueur identifié.</p>}
+          {contactsOpen && (
+            <MatchContactsDialog
+              key={`${clubId}-${slot.resourceId}-${slot.startsAt}-${slot.endsAt}`}
+              slot={slot}
+              clubId={clubId}
+              onClose={() => setContactsOpen(false)}
+            />
+          )}
         </div>
       )}
       {isAuthenticated && clubId && adminClub === clubId && competition && (
