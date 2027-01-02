@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { AdminTournamentRescheduleContacts } from "../components/AdminTournamentRescheduleContacts";
 import { AdminTournamentUnprogrammedPanel } from "../components/AdminTournamentUnprogrammedPanel";
 import { AdminTournamentManualRescheduleForm } from "@/features/admin/tournaments/components/AdminTournamentManualRescheduleForm";
 import {
@@ -417,6 +418,15 @@ export function AdminTournamentReschedulePage({
                   </div>
                 ))}
               </div>
+
+              {pendingApprovals.length > 0 && request.status === "pending" && (
+                <AdminTournamentRescheduleContacts
+                  key={`${clubId ?? "legacy"}:${request.id}:${pendingApprovals.map((approval) => approval.teamId).join(",")}`}
+                  requestId={request.id}
+                  tournamentId={request.tournamentId}
+                  clubId={clubId}
+                />
+              )}
 
               {pendingApprovals.length > 0 && request.status === "pending" && (
                 <div className="admin-reschedules__offline">

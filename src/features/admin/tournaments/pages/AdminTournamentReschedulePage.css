@@ -327,3 +327,65 @@
   width: 100%;
   min-height: 2.6rem;
 }
+
+.admin-reschedules__contacts {
+  display: grid;
+  min-width: 0;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+}
+.admin-reschedules__contacts p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.admin-reschedules__contacts button,
+.admin-reschedules__contact-actions a {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.6rem;
+  background: #fff;
+  color: #172033;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+.admin-reschedules__contacts-filter,
+.admin-reschedules__contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+.admin-reschedules__contact-team {
+  display: grid;
+  gap: 0.3rem;
+  border-top: 1px solid #dce3ec;
+  padding-top: 0.65rem;
+}
+.admin-reschedules__contact-team small {
+  color: #5f6b7a;
+}
+.admin-reschedules__contact-team button {
+  justify-self: start;
+}
+.admin-reschedules__contacts textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem;
+  border-radius: 0.6rem;
+  border: 1px solid #cbd5e1;
+  font: inherit;
+  background: #fff;
+}
+@media (max-width: 760px) {
+  .admin-reschedules__contact-actions {
+    display: grid;
+  }
+  .admin-reschedules__contact-team button {
+    justify-self: stretch;
+  }
+}
